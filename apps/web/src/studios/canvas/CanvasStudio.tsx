@@ -16,6 +16,7 @@ import {
   useViewport,
 } from '@xyflow/react';
 import type {
+  ArtifactType,
   CanvasData,
   CanvasNode,
   CanvasPage,
@@ -27,10 +28,12 @@ import {
   ArrowUp,
   Code,
   Copy,
+  ExternalLink,
   FileText,
   Frame,
   Globe,
   ImagePlus,
+  Layers,
   LayoutGrid,
   Maximize2,
   MessageSquare,
@@ -41,6 +44,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,6 +54,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
@@ -60,13 +65,19 @@ import {
   SelectionActionBar,
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
-import { uploadAsset } from '../../lib/api.js';
+import {
+  createCanvasSubArtifact,
+  getArtifact,
+  getCanvasSubSecrets,
+  uploadAsset,
+} from '../../lib/api.js';
 import { PageFrameNode } from './nodes/PageFrameNode.js';
 import { HtmlNode } from './nodes/HtmlNode.js';
 import { ImageNode } from './nodes/ImageNode.js';
 import { VideoNode } from './nodes/VideoNode.js';
 import { MarkdownNode } from './nodes/MarkdownNode.js';
 import { CodeNode } from './nodes/CodeNode.js';
+import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -93,6 +104,7 @@ const NODE_TYPES = {
   video: VideoNode,
   markdown: MarkdownNode,
   code: CodeNode,
+  artifact: ArtifactNode,
 };
 
 function isNodeInsidePage(node: CanvasNode, page: CanvasPage): boolean {
@@ -172,6 +184,16 @@ function CanvasInner({
   const [fullscreenNodeId, setFullscreenNodeId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ url: string; title: string } | null>(null);
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
+  const [subSecrets, setSubSecrets] = useState<Record<string, string>>({});
+  const [subRefreshTick, setSubRefreshTick] = useState(0);
+  const [addArtifactOpen, setAddArtifactOpen] = useState(false);
+  const [addArtifactTab, setAddArtifactTab] = useState<'create' | 'link'>('create');
+  const [draftSubType, setDraftSubType] = useState<ArtifactType>('doc');
+  const [draftSubTitle, setDraftSubTitle] = useState('');
+  const [draftLinkInput, setDraftLinkInput] = useState('');
+  const [draftSpawnPos, setDraftSpawnPos] = useState<{ x: number; y: number } | null>(null);
+  const [creatingSubArtifact, setCreatingSubArtifact] = useState(false);
+  const [addArtifactError, setAddArtifactError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -179,6 +201,28 @@ function CanvasInner({
     id?: string;
     flowPos?: { x: number; y: number };
   } | null>(null);
+
+  const missingSubSecretKey = useMemo(
+    () =>
+      data.nodes
+        .filter((n) => n.kind === 'artifact' && !subSecrets[n.artifactId])
+        .map((n) => (n.kind === 'artifact' ? n.artifactId : ''))
+        .join(','),
+    [data.nodes, subSecrets],
+  );
+
+  useEffect(() => {
+    if (!canEdit || !editSecret) return;
+    let active = true;
+    getCanvasSubSecrets(artifactId, editSecret).then((secrets) => {
+      if (active && Object.keys(secrets).length > 0) {
+        setSubSecrets((prev) => ({ ...secrets, ...prev }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [artifactId, canEdit, editSecret, missingSubSecretKey]);
 
   const sandboxOrigin = useMemo(() => resolveClientSandboxOrigin(), []);
   const dataRef = useRef(data);
@@ -460,6 +504,23 @@ function CanvasInner({
                 onDeleteNode: handleDeleteNode,
               },
             };
+          case 'artifact':
+            return {
+              ...common,
+              type: 'artifact',
+              data: {
+                nodeId: n.id,
+                artifactId: n.artifactId,
+                artifactType: n.artifactType,
+                title: n.title,
+                subtitle: n.subtitle,
+                childEditSecret: subSecrets[n.artifactId] ?? null,
+                canEdit,
+                refreshTick: subRefreshTick,
+                onFullscreen: (id: string) => setFullscreenNodeId(id),
+                onDeleteNode: handleDeleteNode,
+              },
+            };
         }
       });
 
@@ -477,6 +538,8 @@ function CanvasInner({
       handleUpdateCode,
       handleUpdateMarkdown,
       sandboxOrigin,
+      subRefreshTick,
+      subSecrets,
     ],
   );
 
@@ -868,8 +931,94 @@ function CanvasInner({
     }
   };
 
+  const openAddSubArtifact = (pos?: { x: number; y: number }) => {
+    setDraftSpawnPos(pos ?? null);
+    setAddArtifactError(null);
+    setDraftSubTitle('');
+    setDraftLinkInput('');
+    setAddArtifactOpen(true);
+  };
+
+  const handleSubmitSubArtifact = async () => {
+    if (!canEdit) return;
+    setCreatingSubArtifact(true);
+    setAddArtifactError(null);
+    try {
+      const pos = draftSpawnPos || centerFlowPosition();
+      if (addArtifactTab === 'create') {
+        const title = draftSubTitle.trim() || `Untitled ${draftSubType}`;
+        const created = await createCanvasSubArtifact(
+          artifactId,
+          {
+            type: draftSubType,
+            title,
+            x: pos.x - (draftSpawnPos ? 0 : 280),
+            y: pos.y - (draftSpawnPos ? 0 : 200),
+          },
+          editSecret,
+        );
+        setSubSecrets((prev) => ({
+          ...prev,
+          [created.child.id]: created.child.editSecret,
+        }));
+        setAddArtifactOpen(false);
+        setTimeout(() => {
+          rf.fitBounds(
+            {
+              x: created.node.x,
+              y: created.node.y,
+              width: created.node.width,
+              height: created.node.height,
+            },
+            { padding: 0.25, duration: 350 },
+          );
+        }, 120);
+      } else {
+        const raw = draftLinkInput.trim();
+        const uuidMatch = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(raw);
+        if (!uuidMatch) {
+          throw new Error('Paste a valid /a/<uuid> URL or artifact UUID.');
+        }
+        const targetId = uuidMatch[1]!;
+        const secretMatch = /edit=([^&]+)/.exec(raw);
+        const pastedSecret = secretMatch ? decodeURIComponent(secretMatch[1]!) : null;
+        const targetArt = await getArtifact(targetId, pastedSecret);
+        if (pastedSecret) {
+          setSubSecrets((prev) => ({ ...prev, [targetId]: pastedSecret }));
+        }
+        const node: CanvasNode = {
+          id: `art-${targetId.slice(0, 8)}-${Date.now().toString(36)}`,
+          kind: 'artifact',
+          artifactId: targetId,
+          artifactType: targetArt.type,
+          title: targetArt.title,
+          x: pos.x - (draftSpawnPos ? 0 : 280),
+          y: pos.y - (draftSpawnPos ? 0 : 200),
+          width: targetArt.type === 'canvas' ? 440 : 620,
+          height: targetArt.type === 'canvas' ? 260 : 420,
+        };
+        const cur = dataRef.current;
+        onChange(
+          { ...cur, nodes: [...cur.nodes, node] },
+          { checkpoint: true, message: `Linked ${targetArt.type} "${targetArt.title}"` },
+        );
+        setAddArtifactOpen(false);
+        setTimeout(() => {
+          rf.fitBounds(
+            { x: node.x, y: node.y, width: node.width, height: node.height },
+            { padding: 0.25, duration: 350 },
+          );
+        }, 80);
+      }
+    } catch (err) {
+      setAddArtifactError(err instanceof Error ? err.message : 'Failed to add sub-artifact');
+    } finally {
+      setCreatingSubArtifact(false);
+    }
+  };
+
   const fullscreenNode = fullscreenNodeId
-    ? data.nodes.find((n) => n.id === fullscreenNodeId && n.kind === 'html')
+    ? data.nodes.find((n) => n.id === fullscreenNodeId && (n.kind === 'html' || n.kind === 'artifact'))
     : null;
 
   const selectedPage =
@@ -942,6 +1091,28 @@ function CanvasInner({
               { padding: 0.25, duration: 350 },
             ),
         },
+        ...(node.kind === 'artifact'
+          ? [
+              ...(node.artifactType !== 'canvas'
+                ? [
+                    {
+                      label: 'Expand studio',
+                      icon: <Maximize2 className="size-3.5 text-primary" />,
+                      onSelect: () => setFullscreenNodeId(node.id),
+                    },
+                  ]
+                : []),
+              {
+                label: 'Open in new tab',
+                icon: <ExternalLink className="size-3.5 text-muted-foreground" />,
+                onSelect: () => {
+                  const sec = subSecrets[node.artifactId];
+                  const href = `/a/${node.artifactId}${sec ? `#edit=${encodeURIComponent(sec)}` : ''}`;
+                  window.open(href, '_blank', 'noopener,noreferrer');
+                },
+              },
+            ]
+          : []),
         {
           label: 'Copy content',
           icon: <Copy className="size-3.5 text-muted-foreground" />,
@@ -1015,6 +1186,11 @@ function CanvasInner({
           label: 'Add Code snippet here',
           icon: <Code className="h-3.5 w-3.5 text-cyan-500" />,
           onSelect: () => addCodeCard(pos),
+        },
+        {
+          label: 'Add Sub-Artifact…',
+          icon: <Layers className="size-3.5 text-primary" />,
+          onSelect: () => openAddSubArtifact(pos),
         },
       );
     }
@@ -1134,7 +1310,7 @@ function CanvasInner({
                     >
                       <span className="truncate">{n.title || n.id}</span>
                       <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px] uppercase">
-                        {n.kind}
+                        {n.kind === 'artifact' ? n.artifactType : n.kind}
                       </Badge>
                     </Button>
                   ))}
@@ -1248,6 +1424,26 @@ function CanvasInner({
                     onClick={() => handleEditHtml(selectedNode.id)}
                   />
                 )}
+                {selectedNode?.kind === 'artifact' && (
+                  <>
+                    {selectedNode.artifactType !== 'canvas' && (
+                      <SelectionActionButton
+                        icon={<Maximize2 className="size-3 text-primary" />}
+                        label="Expand"
+                        onClick={() => setFullscreenNodeId(selectedNode.id)}
+                      />
+                    )}
+                    <SelectionActionButton
+                      icon={<ExternalLink className="size-3 text-muted-foreground" />}
+                      label="Open"
+                      onClick={() => {
+                        const sec = subSecrets[selectedNode.artifactId];
+                        const href = `/a/${selectedNode.artifactId}${sec ? `#edit=${encodeURIComponent(sec)}` : ''}`;
+                        window.open(href, '_blank', 'noopener,noreferrer');
+                      }}
+                    />
+                  </>
+                )}
                 {canEdit && selectedNode && (
                   <SelectionActionButton
                     icon={<Copy className="size-3 text-muted-foreground" />}
@@ -1272,7 +1468,7 @@ function CanvasInner({
 
           {canEdit && (
             <Panel position="bottom-center">
-              <div className="flex flex-wrap items-center gap-1 rounded-[8px] border border-border bg-popover/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md">
+              <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-popover/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md">
                 <Button variant="ghost" size="sm" onClick={() => addPage()}>
                   <Frame data-icon="inline-start" className="text-primary" /> Page
                 </Button>
@@ -1293,6 +1489,9 @@ function CanvasInner({
                 >
                   <ImagePlus data-icon="inline-start" className="text-pink-500" />
                   {uploading ? 'Uploading...' : 'Media'}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => openAddSubArtifact()}>
+                  <Layers data-icon="inline-start" className="text-indigo-400" /> Sub-Artifact
                 </Button>
                 <Separator orientation="vertical" className="mx-1 h-4" />
                 <Button
@@ -1382,9 +1581,133 @@ function CanvasInner({
       </Dialog>
 
       <Dialog
-        open={Boolean(fullscreenNode && fullscreenNode.kind === 'html')}
+        open={addArtifactOpen}
         onOpenChange={(open) => {
-          if (!open) setFullscreenNodeId(null);
+          setAddArtifactOpen(open);
+          if (!open) setAddArtifactError(null);
+        }}
+      >
+        <DialogContent className="max-w-lg sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Sub-Artifact to Canvas</DialogTitle>
+          </DialogHeader>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={addArtifactTab === 'create' ? 'paper' : 'outline'}
+              onClick={() => {
+                setAddArtifactTab('create');
+                setAddArtifactError(null);
+              }}
+            >
+              Create New
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={addArtifactTab === 'link' ? 'paper' : 'outline'}
+              onClick={() => {
+                setAddArtifactTab('link');
+                setAddArtifactError(null);
+              }}
+            >
+              Link Existing
+            </Button>
+          </div>
+
+          {addArtifactTab === 'create' ? (
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-1.5">
+                {ARTIFACT_TYPE_CATALOG.map((item) => {
+                  const Icon = item.Icon;
+                  const active = draftSubType === item.type;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => setDraftSubType(item.type)}
+                      className={cn(
+                        'flex items-start gap-2.5 rounded-[8px] border px-2.5 py-2 text-left transition-colors',
+                        active
+                          ? 'border-foreground/50 bg-[#161718]'
+                          : 'border-border bg-card hover:bg-accent/50',
+                      )}
+                    >
+                      <Icon className={cn('mt-0.5 size-4 shrink-0', item.accentClass)} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-[510] text-foreground">
+                          {item.label}
+                        </span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {item.hint}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <Field>
+                <FieldLabel>Title</FieldLabel>
+                <Input
+                  value={draftSubTitle}
+                  onChange={(e) => setDraftSubTitle(e.target.value)}
+                  placeholder={`e.g. ${draftSubType === 'sheet' ? 'Q3 Financial Model' : 'Architecture Spec'}`}
+                />
+              </Field>
+            </div>
+          ) : (
+            <Field>
+              <FieldLabel>Artifact URL or UUID</FieldLabel>
+              <Input
+                value={draftLinkInput}
+                onChange={(e) => setDraftLinkInput(e.target.value)}
+                placeholder="https://artifacts.kedalen.dev/a/<uuid> or raw UUID"
+                className="font-mono text-xs"
+              />
+            </Field>
+          )}
+
+          {addArtifactError && (
+            <p className="text-xs text-destructive">{addArtifactError}</p>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAddArtifactOpen(false)}
+              disabled={creatingSubArtifact}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="cta"
+              onClick={() => void handleSubmitSubArtifact()}
+              disabled={creatingSubArtifact}
+            >
+              {creatingSubArtifact
+                ? 'Placing...'
+                : addArtifactTab === 'create'
+                  ? 'Create & Place'
+                  : 'Link & Place'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(fullscreenNode)}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (fullscreenNode?.kind === 'artifact') {
+              setSubRefreshTick((t) => t + 1);
+            }
+            setFullscreenNodeId(null);
+          }
         }}
       >
         {fullscreenNode && fullscreenNode.kind === 'html' && (
@@ -1397,6 +1720,31 @@ function CanvasInner({
               title={fullscreenNode.title}
               sandbox="allow-scripts allow-forms allow-popups allow-modals"
               className="min-h-0 flex-1 rounded-xl border border-border bg-white"
+            />
+          </DialogContent>
+        )}
+        {fullscreenNode && fullscreenNode.kind === 'artifact' && (
+          <DialogContent className="flex h-[90vh] max-w-6xl flex-col gap-3 sm:max-w-6xl">
+            <DialogHeader className="flex flex-row items-center justify-between gap-3 pr-8">
+              <div className="flex min-w-0 items-center gap-2">
+                <Badge variant="outline" className="font-mono text-[10px] uppercase">
+                  {fullscreenNode.artifactType}
+                </Badge>
+                <DialogTitle className="truncate">{fullscreenNode.title}</DialogTitle>
+              </div>
+              <a
+                href={`/a/${fullscreenNode.artifactId}${subSecrets[fullscreenNode.artifactId] ? `#edit=${encodeURIComponent(subSecrets[fullscreenNode.artifactId]!)}` : ''}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border border-border px-2.5 text-xs font-[510] text-foreground transition-colors hover:bg-accent"
+              >
+                Open in Tab <ExternalLink className="size-3" />
+              </a>
+            </DialogHeader>
+            <iframe
+              src={`/a/${fullscreenNode.artifactId}?embed=1${subSecrets[fullscreenNode.artifactId] ? `#edit=${encodeURIComponent(subSecrets[fullscreenNode.artifactId]!)}` : ''}`}
+              title={fullscreenNode.title}
+              className="min-h-0 flex-1 rounded-[10px] border border-border bg-background"
             />
           </DialogContent>
         )}

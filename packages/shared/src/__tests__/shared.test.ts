@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ArtifactTypeSchema,
+  CanvasCreateSubArtifactRequestSchema,
   CanvasDataSchema,
+  CanvasNodeSchema,
   CommentAnchorSchema,
   SheetDataSchema,
   SlidesDataSchema,
@@ -133,5 +135,35 @@ describe('@afa/shared', () => {
     });
     expect(anchor.selector).toBe('[data-testid="primary-cta"]');
     expect(anchor.timecodeSec).toBe(12.5);
+  });
+
+  it('validates linked sub-artifact canvas nodes and sub-artifact create requests', () => {
+    const node = CanvasNodeSchema.parse({
+      id: 'art-1',
+      kind: 'artifact',
+      artifactId: sampleUuid,
+      artifactType: 'dashboard',
+      title: 'Q3 Revenue KPIs',
+      subtitle: 'Live telemetry',
+      x: 120,
+      y: 80,
+      width: 680,
+      height: 440,
+      pageId: 'p1',
+    });
+    expect(node.kind).toBe('artifact');
+    if (node.kind === 'artifact') {
+      expect(node.artifactType).toBe('dashboard');
+      expect(node.artifactId).toBe(sampleUuid);
+    }
+
+    const req = CanvasCreateSubArtifactRequestSchema.parse({
+      type: 'board',
+      title: 'Launch Checklist',
+      x: 80,
+      y: 100,
+    });
+    expect(req.type).toBe('board');
+    expect(req.title).toBe('Launch Checklist');
   });
 });

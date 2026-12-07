@@ -136,6 +136,12 @@ export class ArtifactDO extends DurableObject<Env> {
           answers_json TEXT NOT NULL,
           created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS sub_artifact_secrets (
+          child_id TEXT PRIMARY KEY,
+          edit_secret TEXT NOT NULL,
+          write_token TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
       `);
     });
   }
@@ -587,6 +593,50 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ edge, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/canvas/sub-secret' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'canvas') {
+        return Response.json({ error: 'Not a canvas artifact' }, { status: 400 });
+      }
+      const body = (await request.json().catch(() => null)) as {
+        childId?: string;
+        editSecret?: string;
+        writeToken?: string;
+      } | null;
+      if (!body?.childId || !body.editSecret || !body.writeToken) {
+        return Response.json({ error: 'Missing sub-artifact secret payload' }, { status: 400 });
+      }
+      this.sql.exec(
+        'INSERT INTO sub_artifact_secrets (child_id, edit_secret, write_token, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(child_id) DO UPDATE SET edit_secret = excluded.edit_secret, write_token = excluded.write_token',
+        body.childId,
+        body.editSecret,
+        body.writeToken,
+        Date.now(),
+      );
+      return Response.json({ ok: true });
+    }
+
+    if (path === '/canvas/sub-secrets' && request.method === 'GET') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'canvas') {
+        return Response.json({ error: 'Not a canvas artifact' }, { status: 400 });
+      }
+      const rows = this.sql
+        .exec<{ child_id: string; edit_secret: string }>(
+          'SELECT child_id, edit_secret FROM sub_artifact_secrets',
+        )
+        .toArray();
+      const secrets: Record<string, string> = {};
+      for (const row of rows) {
+        secrets[row.child_id] = row.edit_secret;
+      }
+      return Response.json({ secrets });
     }
 
     if (path === '/doc/markdown' && request.method === 'POST') {

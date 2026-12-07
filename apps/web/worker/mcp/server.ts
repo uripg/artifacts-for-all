@@ -3,6 +3,7 @@ import {
   ArtifactTypeSchema,
   BoardMoveCardRequestSchema,
   BoardUpsertCardRequestSchema,
+  CanvasCreateSubArtifactRequestSchema,
   CanvasEdgeSchema,
   CanvasNodeSchema,
   CanvasPageSchema,
@@ -19,7 +20,7 @@ import { z } from 'zod';
 import type { Env } from '../types.js';
 import { randomToken, sha256Hex } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
-import { forwardToDo, getArtifactStub, verifyFactoryApiKey } from '../routes/api.js';
+import { createCanvasSubArtifact, forwardToDo, getArtifactStub, verifyFactoryApiKey } from '../routes/api.js';
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -122,7 +123,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'canvas_upsert_node',
     description:
-      'Create or update a node (html, image, video, markdown, code) on an infinite canvas. HTML nodes can reference uploaded R2 assets via afa-asset://<assetId>.',
+      'Create or update a node (html, image, video, markdown, code, or linked artifact) on an infinite canvas. HTML nodes can reference uploaded R2 assets via afa-asset://<assetId>. Artifact nodes reference an existing artifact via artifactId and artifactType.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -131,11 +132,50 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         node: {
           type: 'object',
           description:
-            'Canvas node object with id, kind (html|image|video|markdown|code), x, y, width, height, and kind-specific fields.',
+            'Canvas node object with id, kind (html|image|video|markdown|code|artifact), x, y, width, height, and kind-specific fields.',
         },
         message: { type: 'string' },
       },
       required: ['id', 'node'],
+    },
+  },
+  {
+    name: 'canvas_add_sub_artifact',
+    description:
+      'Create a real standalone sub-artifact (doc, sheet, slides, app, dashboard, review, diagram, media, board, form, or nested canvas link) AND place it onto an existing canvas in one call with smart default dimensions and auto-grid positioning. Returns the placed node and child artifact id/url/writeToken so you can continue editing it with artifact-specific tools.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Parent canvas artifact UUID' },
+        writeToken: { type: 'string' },
+        type: {
+          type: 'string',
+          enum: [
+            'doc',
+            'sheet',
+            'slides',
+            'app',
+            'dashboard',
+            'review',
+            'diagram',
+            'media',
+            'board',
+            'form',
+            'canvas',
+          ],
+        },
+        title: { type: 'string' },
+        subtitle: { type: 'string' },
+        data: { type: 'object', description: 'Optional initial type-specific data payload' },
+        nodeId: { type: 'string', description: 'Optional custom node ID for connecting edges' },
+        x: { type: 'number' },
+        y: { type: 'number' },
+        width: { type: 'number' },
+        height: { type: 'number' },
+        pageId: { type: 'string' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'type', 'title'],
     },
   },
   {
@@ -567,6 +607,33 @@ async function callMcpTool(
         message: typeof args.message === 'string' ? args.message : undefined,
       });
       return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'canvas_add_sub_artifact': {
+      const id = String(args.id || '');
+      const input = CanvasCreateSubArtifactRequestSchema.parse({
+        nodeId: args.nodeId,
+        type: args.type,
+        title: args.title,
+        subtitle: args.subtitle,
+        data: args.data,
+        x: args.x,
+        y: args.y,
+        width: args.width,
+        height: args.height,
+        pageId: args.pageId,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const result = await createCanvasSubArtifact({
+        env,
+        request,
+        parentId: id,
+        headers,
+        input,
+      });
+      return toolResult(result.body, result.status >= 400);
     }
 
     case 'canvas_remove_node': {

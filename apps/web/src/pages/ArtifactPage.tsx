@@ -74,6 +74,7 @@ const FormStudio = lazy(() =>
 interface ArtifactPageProps {
   artifactId: string;
   theme: 'dark' | 'light';
+  embed?: boolean;
   onToggleTheme: () => void;
   onNavigateHome: () => void;
 }
@@ -139,6 +140,7 @@ function buildStandaloneCanvasHtml(title: string, artifactId: string, data: Canv
 export function ArtifactPage({
   artifactId,
   theme,
+  embed = false,
   onToggleTheme,
   onNavigateHome,
 }: ArtifactPageProps) {
@@ -193,17 +195,19 @@ export function ArtifactPage({
             })
             .catch(() => {});
         }
-        upsertRecentArtifact({
-          id: res.id,
-          type: res.type,
-          title: res.title,
-          url: `${window.location.origin}/a/${res.id}`,
-          editUrl:
-            res.canEdit && editSecret
-              ? `${window.location.origin}/a/${res.id}#edit=${editSecret}`
-              : undefined,
-          updatedAt: res.updatedAt,
-        });
+        if (!embed) {
+          upsertRecentArtifact({
+            id: res.id,
+            type: res.type,
+            title: res.title,
+            url: `${window.location.origin}/a/${res.id}`,
+            editUrl:
+              res.canEdit && editSecret
+                ? `${window.location.origin}/a/${res.id}#edit=${editSecret}`
+                : undefined,
+            updatedAt: res.updatedAt,
+          });
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load artifact');
@@ -211,7 +215,7 @@ export function ArtifactPage({
     return () => {
       active = false;
     };
-  }, [artifactId, editSecret]);
+  }, [artifactId, editSecret, embed]);
 
   useEffect(() => {
     let closed = false;
@@ -612,23 +616,25 @@ export function ArtifactPage({
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible">
-      <TopBar
-        title={artifact.title}
-        type={artifact.type}
-        version={artifact.version}
-        canEdit={artifact.canEdit}
-        connected={connected}
-        peers={peers}
-        unresolvedComments={unresolvedCount}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
-        onNavigateHome={onNavigateHome}
-        onRenameTitle={handleRenameTitle}
-        onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
-        onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
-        onOpenShare={() => setShareOpen(true)}
-        exportOptions={exportOptions}
-      />
+      {!embed && (
+        <TopBar
+          title={artifact.title}
+          type={artifact.type}
+          version={artifact.version}
+          canEdit={artifact.canEdit}
+          connected={connected}
+          peers={peers}
+          unresolvedComments={unresolvedCount}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+          onNavigateHome={onNavigateHome}
+          onRenameTitle={handleRenameTitle}
+          onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
+          onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
+          onOpenShare={() => setShareOpen(true)}
+          exportOptions={exportOptions}
+        />
+      )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible">
         <main className="min-w-0 flex-1 print:overflow-visible">

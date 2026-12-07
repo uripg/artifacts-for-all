@@ -145,6 +145,7 @@ Usage:
   afa canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
   afa canvas add-html <id> --file <htmlPath> --title <title> [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--viewport desktop|tablet|mobile|custom]
   afa canvas add-markdown <id> (--content <text> | --file <mdPath>) [--title <title>] [--x N] [--y N]
+  afa canvas add-artifact <id> --type <type> --title <title> [--file <jsonOrMdPath>] [--link <existingArtifactId>] [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--json]
   afa doc push <id> --file <mdPath> [--append]
   afa sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
   afa slides add <id> --file <slideJsonPath> [--index N]
@@ -157,6 +158,14 @@ Usage:
   afa reply <id> <commentId> --body <text> [--resolve]
   afa delete <id>
 `);
+}
+
+async function readArtifactDataFile(type: ArtifactType, filePath: string): Promise<unknown> {
+  const raw = await fs.readFile(filePath, 'utf8');
+  if (type === 'doc' && filePath.endsWith('.md')) {
+    return { markdown: raw };
+  }
+  return JSON.parse(raw);
 }
 
 async function main() {
@@ -204,12 +213,7 @@ async function main() {
     const filePath = strFlag(flags, 'file');
     let data: unknown;
     if (filePath) {
-      const raw = await fs.readFile(filePath, 'utf8');
-      if (type === 'doc' && filePath.endsWith('.md')) {
-        data = { markdown: raw };
-      } else {
-        data = JSON.parse(raw);
-      }
+      data = await readArtifactDataFile(type, filePath);
     }
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -363,6 +367,73 @@ async function main() {
         body: JSON.stringify({ node, author: 'afa-cli' }),
       });
       console.log(JSON.stringify(res.data.node, null, 2));
+      return;
+    }
+
+    if (action === 'add-artifact') {
+      const typeFlag = strFlag(flags, 'type');
+      if (!typeFlag) throw new Error('Missing --type <artifactType>');
+      const subType = ArtifactTypeSchema.parse(typeFlag) as ArtifactType;
+      const linkId = strFlag(flags, 'link');
+      const title = strFlag(flags, 'title') || `Untitled ${subType}`;
+
+      if (linkId) {
+        const node = {
+          id: strFlag(flags, 'id') || `art-${linkId.slice(0, 8)}`,
+          kind: 'artifact',
+          artifactId: linkId,
+          artifactType: subType,
+          title,
+          subtitle: strFlag(flags, 'subtitle'),
+          pageId: strFlag(flags, 'page'),
+          x: numFlag(flags, 'x', 80),
+          y: numFlag(flags, 'y', 100),
+          width: numFlag(flags, 'width', 620),
+          height: numFlag(flags, 'height', 420),
+        };
+        const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/nodes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+          body: JSON.stringify({ node, author: 'afa-cli' }),
+        });
+        console.log(JSON.stringify(res.data.node, null, 2));
+        return;
+      }
+
+      const filePath = strFlag(flags, 'file');
+      const data = filePath ? await readArtifactDataFile(subType, filePath) : undefined;
+      const payload: Record<string, unknown> = {
+        type: subType,
+        title,
+        subtitle: strFlag(flags, 'subtitle'),
+        data,
+        pageId: strFlag(flags, 'page'),
+        author: 'afa-cli',
+      };
+      if (strFlag(flags, 'id')) payload.nodeId = strFlag(flags, 'id');
+      if (flags.x !== undefined) payload.x = numFlag(flags, 'x', 80);
+      if (flags.y !== undefined) payload.y = numFlag(flags, 'y', 100);
+      if (flags.width !== undefined) payload.width = numFlag(flags, 'width', 620);
+      if (flags.height !== undefined) payload.height = numFlag(flags, 'height', 420);
+
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/sub-artifacts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+        body: JSON.stringify(payload),
+      });
+      const child = res.data.child as { id: string; writeToken: string; editSecret: string; url: string; editUrl: string };
+      cfg.tokens[child.id] = {
+        writeToken: child.writeToken,
+        editSecret: child.editSecret,
+      };
+      await saveConfig(cfg);
+      if (flags.json) {
+        console.log(JSON.stringify(res.data, null, 2));
+      } else {
+        console.log(`Added ${subType} sub-artifact ${child.id} to canvas ${id}`);
+        console.log(`View URL: ${child.url}`);
+        console.log(`Edit URL: ${child.editUrl}`);
+      }
       return;
     }
 

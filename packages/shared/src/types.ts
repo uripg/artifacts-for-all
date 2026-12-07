@@ -79,12 +79,22 @@ export const CodeCanvasNodeSchema = z.object({
   code: z.string(),
 });
 
+export const ArtifactCanvasNodeSchema = z.object({
+  ...BaseNodeFields,
+  kind: z.literal('artifact'),
+  artifactId: z.string().uuid(),
+  artifactType: ArtifactTypeSchema,
+  title: z.string().min(1),
+  subtitle: z.string().optional(),
+});
+
 export const CanvasNodeSchema = z.discriminatedUnion('kind', [
   HtmlCanvasNodeSchema,
   ImageCanvasNodeSchema,
   VideoCanvasNodeSchema,
   MarkdownCanvasNodeSchema,
   CodeCanvasNodeSchema,
+  ArtifactCanvasNodeSchema,
 ]);
 export type CanvasNode = z.infer<typeof CanvasNodeSchema>;
 export type HtmlCanvasNode = z.infer<typeof HtmlCanvasNodeSchema>;
@@ -92,6 +102,7 @@ export type ImageCanvasNode = z.infer<typeof ImageCanvasNodeSchema>;
 export type VideoCanvasNode = z.infer<typeof VideoCanvasNodeSchema>;
 export type MarkdownCanvasNode = z.infer<typeof MarkdownCanvasNodeSchema>;
 export type CodeCanvasNode = z.infer<typeof CodeCanvasNodeSchema>;
+export type ArtifactCanvasNode = z.infer<typeof ArtifactCanvasNodeSchema>;
 
 export const CanvasEdgeSchema = z.object({
   id: z.string().min(1),
@@ -1220,6 +1231,22 @@ export const CanvasUpsertEdgeRequestSchema = z.object({
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
 });
+
+export const CanvasCreateSubArtifactRequestSchema = z.object({
+  nodeId: z.string().min(1).optional(),
+  type: ArtifactTypeSchema,
+  title: z.string().min(1).max(200),
+  subtitle: z.string().max(240).optional(),
+  data: z.unknown().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+  pageId: z.string().optional(),
+  author: z.string().max(80).optional(),
+  message: z.string().max(240).optional(),
+});
+export type CanvasCreateSubArtifactRequest = z.infer<typeof CanvasCreateSubArtifactRequestSchema>;
 
 export const DocUpdateMarkdownRequestSchema = z.object({
   markdown: z.string(),

@@ -1,8 +1,10 @@
 import type {
+  ArtifactCanvasNode,
   ArtifactComment,
   ArtifactType,
   ArtifactView,
   AssetMeta,
+  CanvasCreateSubArtifactRequest,
   CommentAnchor,
   FormAnswerValue,
   FormResponse,
@@ -202,4 +204,50 @@ export async function clearFormResponses(
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to clear responses');
+}
+
+export async function createCanvasSubArtifact(
+  canvasId: string,
+  payload: CanvasCreateSubArtifactRequest,
+  editSecret?: string | null,
+): Promise<{
+  node: ArtifactCanvasNode;
+  child: {
+    id: string;
+    type: ArtifactType;
+    title: string;
+    url: string;
+    editUrl: string;
+    writeToken: string;
+    editSecret: string;
+  };
+  artifact: ArtifactView;
+}> {
+  const res = await fetch(`/api/v1/artifacts/${canvasId}/canvas/sub-artifacts`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders({ editSecret }),
+    },
+    body: JSON.stringify({ ...payload, author: 'human' }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+  return data;
+}
+
+export async function getCanvasSubSecrets(
+  canvasId: string,
+  editSecret?: string | null,
+): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(`/api/v1/artifacts/${canvasId}/canvas/sub-secrets`, {
+      headers: authHeaders({ editSecret }),
+    });
+    if (!res.ok) return {};
+    const data = (await res.json()) as { secrets?: Record<string, string> };
+    return data.secrets || {};
+  } catch {
+    return {};
+  }
 }

@@ -1,8 +1,12 @@
 import { Hono } from 'hono';
 import {
+  type ArtifactType,
   AppUpsertFileRequestSchema,
   BoardMoveCardRequestSchema,
   BoardUpsertCardRequestSchema,
+  type CanvasCreateSubArtifactRequest,
+  CanvasCreateSubArtifactRequestSchema,
+  CanvasDataSchema,
   CanvasUpsertEdgeRequestSchema,
   CanvasUpsertNodeRequestSchema,
   CanvasUpsertPageRequestSchema,
@@ -93,6 +97,148 @@ export async function forwardToDo(
     init.body = JSON.stringify(body);
   }
   return stub.fetch(`https://do.internal${path}`, init);
+}
+
+const SUB_ARTIFACT_DEFAULT_SIZES: Record<ArtifactType, { width: number; height: number }> = {
+  doc: { width: 520, height: 420 },
+  sheet: { width: 640, height: 420 },
+  slides: { width: 620, height: 400 },
+  app: { width: 680, height: 480 },
+  dashboard: { width: 680, height: 440 },
+  review: { width: 640, height: 440 },
+  diagram: { width: 620, height: 420 },
+  media: { width: 560, height: 400 },
+  board: { width: 680, height: 440 },
+  form: { width: 500, height: 440 },
+  canvas: { width: 440, height: 260 },
+};
+
+export async function createCanvasSubArtifact(params: {
+  env: Env;
+  request: Request;
+  parentId: string;
+  headers: Headers;
+  input: CanvasCreateSubArtifactRequest;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { env, request, parentId, headers, input } = params;
+  const parentStub = getArtifactStub(env, parentId);
+  if (!parentStub) {
+    return { status: 400, body: { error: 'Invalid canvas artifact ID' } };
+  }
+
+  const parentRes = await forwardToDo(parentStub, '/get', 'GET', headers);
+  if (!parentRes.ok) {
+    const err = (await parentRes.json().catch(() => ({ error: 'Failed to load canvas' }))) as Record<
+      string,
+      unknown
+    >;
+    return { status: parentRes.status, body: err };
+  }
+
+  const parent = (await parentRes.json()) as {
+    type?: string;
+    canEdit?: boolean;
+    data?: unknown;
+  };
+  if (parent.type !== 'canvas') {
+    return { status: 400, body: { error: 'Parent artifact is not a canvas' } };
+  }
+  if (!parent.canEdit) {
+    return { status: 403, body: { error: 'Unauthorized: canvas edit credentials required' } };
+  }
+
+  const defaults = SUB_ARTIFACT_DEFAULT_SIZES[input.type];
+  const width = input.width ?? defaults.width;
+  const height = input.height ?? defaults.height;
+  const parentCanvas = CanvasDataSchema.parse(parent.data);
+  const idx = parentCanvas.nodes.length;
+  const x = input.x ?? 80 + (idx % 2) * 740;
+  const y = input.y ?? 100 + Math.floor(idx / 2) * 520;
+
+  const childId = crypto.randomUUID();
+  const childWriteToken = randomToken(24, 'afa_');
+  const childEditSecret = randomToken(18);
+  const [writeTokenHash, editSecretHash] = await Promise.all([
+    sha256Hex(childWriteToken),
+    sha256Hex(childEditSecret),
+  ]);
+
+  const childStub = getArtifactStub(env, childId)!;
+  const childRes = await childStub.fetch('https://do.internal/init', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: childId,
+      type: input.type,
+      title: input.title,
+      data: input.data,
+      writeTokenHash,
+      editSecretHash,
+      author: input.author || 'agent',
+      message: input.message,
+    }),
+  });
+  if (!childRes.ok) {
+    const err = (await childRes.json().catch(() => ({ error: 'Failed to create sub-artifact' }))) as Record<
+      string,
+      unknown
+    >;
+    return { status: childRes.status, body: err };
+  }
+
+  await forwardToDo(parentStub, '/canvas/sub-secret', 'POST', headers, {
+    childId,
+    editSecret: childEditSecret,
+    writeToken: childWriteToken,
+  });
+
+  const nodeId = input.nodeId || `art-${childId.slice(0, 8)}`;
+  const node = {
+    id: nodeId,
+    kind: 'artifact' as const,
+    artifactId: childId,
+    artifactType: input.type,
+    title: input.title,
+    subtitle: input.subtitle,
+    x,
+    y,
+    width,
+    height,
+    pageId: input.pageId,
+  };
+
+  const nodeRes = await forwardToDo(parentStub, '/canvas/node', 'POST', headers, {
+    node,
+    author: input.author || 'agent',
+    message: input.message || `Added ${input.type} sub-artifact "${input.title}"`,
+  });
+  if (!nodeRes.ok) {
+    const err = (await nodeRes.json().catch(() => ({ error: 'Failed to place sub-artifact node' }))) as Record<
+      string,
+      unknown
+    >;
+    return { status: nodeRes.status, body: err };
+  }
+
+  const nodeJson = (await nodeRes.json()) as { artifact?: unknown };
+  const childUrls = buildArtifactUrls(resolveAppOrigin(request, env), childId, childEditSecret);
+
+  return {
+    status: 201,
+    body: {
+      node,
+      child: {
+        id: childId,
+        type: input.type,
+        title: input.title,
+        url: childUrls.url,
+        editUrl: childUrls.editUrl,
+        writeToken: childWriteToken,
+        editSecret: childEditSecret,
+      },
+      artifact: nodeJson.artifact,
+    },
+  };
 }
 
 function parseByteRange(
@@ -262,6 +408,30 @@ apiRouter.post('/artifacts/:id/canvas/edges', async (c) => {
     return c.json({ error: 'Invalid edge payload', details: parsed.error.flatten() }, 400);
   }
   return forwardToDo(stub, '/canvas/edge', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/canvas/sub-artifacts', async (c) => {
+  const id = c.req.param('id');
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = CanvasCreateSubArtifactRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid sub-artifact payload', details: parsed.error.flatten() }, 400);
+  }
+  const result = await createCanvasSubArtifact({
+    env: c.env,
+    request: c.req.raw,
+    parentId: id,
+    headers: c.req.raw.headers,
+    input: parsed.data,
+  });
+  return c.json(result.body, result.status as 201 | 400 | 403 | 404 | 500);
+});
+
+apiRouter.get('/artifacts/:id/canvas/sub-secrets', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  return forwardToDo(stub, '/canvas/sub-secrets', 'GET', c.req.raw.headers);
 });
 
 apiRouter.post('/artifacts/:id/doc/markdown', async (c) => {
