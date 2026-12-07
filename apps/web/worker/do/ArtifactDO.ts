@@ -32,6 +32,10 @@ interface WsAttachment {
   role: 'viewer' | 'editor';
   name: string;
   color: string;
+  cursor?: PeerPresence['cursor'];
+  docSelection?: PeerPresence['docSelection'];
+  sheetSelection?: PeerPresence['sheetSelection'];
+  slideState?: PeerPresence['slideState'];
 }
 
 const PEER_COLORS = [
@@ -268,6 +272,10 @@ export class ArtifactDO extends DurableObject<Env> {
           name: att.name,
           color: att.color,
           role: att.role,
+          cursor: att.cursor,
+          docSelection: att.docSelection,
+          sheetSelection: att.sheetSelection,
+          slideState: att.slideState,
         });
       }
     }
@@ -582,6 +590,8 @@ export class ArtifactDO extends DurableObject<Env> {
           cells: {},
         };
         sheetData.sheets.push(tab);
+      } else if (parsed.sheetName) {
+        tab.name = parsed.sheetName;
       }
       for (const [cellKey, cellVal] of Object.entries(parsed.cells)) {
         const cleanKey = cellKey.trim().toUpperCase();
@@ -976,8 +986,23 @@ export class ArtifactDO extends DurableObject<Env> {
     if (msg.type === 'presence') {
       if (typeof msg.name === 'string' && msg.name.trim()) {
         att.name = msg.name.trim().slice(0, 40);
-        ws.serializeAttachment(att);
       }
+      if ('cursor' in msg) {
+        att.cursor =
+          msg.cursor && typeof msg.cursor === 'object'
+            ? (msg.cursor as PeerPresence['cursor'])
+            : undefined;
+      }
+      if ('docSelection' in msg) {
+        att.docSelection = msg.docSelection as PeerPresence['docSelection'];
+      }
+      if ('sheetSelection' in msg) {
+        att.sheetSelection = msg.sheetSelection as PeerPresence['sheetSelection'];
+      }
+      if ('slideState' in msg) {
+        att.slideState = msg.slideState as PeerPresence['slideState'];
+      }
+      ws.serializeAttachment(att);
       this.broadcastJson(
         {
           type: 'presence',
@@ -986,7 +1011,10 @@ export class ArtifactDO extends DurableObject<Env> {
             name: att.name,
             color: att.color,
             role: att.role,
-            cursor: msg.cursor,
+            cursor: att.cursor,
+            docSelection: att.docSelection,
+            sheetSelection: att.sheetSelection,
+            slideState: att.slideState,
           },
         },
         ws,

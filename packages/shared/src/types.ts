@@ -288,8 +288,15 @@ export const CommentAnchorSchema = z.object({
   x: z.number().optional(),
   y: z.number().optional(),
   slideId: z.string().optional(),
+  elementId: z.string().optional(),
   cell: z.string().optional(),
+  sheetId: z.string().optional(),
+  sheetName: z.string().optional(),
+  from: z.number().optional(),
+  to: z.number().optional(),
+  quote: z.string().optional(),
   blockId: z.string().optional(),
+  label: z.string().optional(),
 });
 export type CommentAnchor = z.infer<typeof CommentAnchorSchema>;
 
@@ -407,5 +414,19 @@ export interface PeerPresence {
   name: string;
   color: string;
   role: 'viewer' | 'editor';
-  cursor?: { x: number; y: number };
+  cursor?: { x: number; y: number; sheetId?: string; sheetName?: string } | null;
+  docSelection?: { from: number; to: number };
+  sheetSelection?: {
+    sheetId: string;
+    sheetName?: string;
+    startRow: number;
+    endRow: number;
+    startCol: number;
+    endCol: number;
+    a1: string;
+  };
+  slideState?: {
+    slideId: string;
+    elementId?: string | null;
+  };
 }

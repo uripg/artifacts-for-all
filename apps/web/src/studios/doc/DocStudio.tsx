@@ -7,11 +7,12 @@ import Image from '@tiptap/extension-image';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Placeholder from '@tiptap/extension-placeholder';
-import type { DocData } from '@afa/shared';
+import type { CommentAnchor, DocData, PeerPresence } from '@afa/shared';
 import {
   Bold,
   CheckSquare,
   Code,
+  Copy,
   Heading1,
   Heading2,
   Heading3,
@@ -19,7 +20,9 @@ import {
   Italic,
   List,
   ListOrdered,
+  MessageSquare,
   Minus,
+  MousePointer2,
   Plus,
   Quote,
   Redo,
@@ -28,14 +31,26 @@ import {
   Table as TableIcon,
   Undo,
 } from 'lucide-react';
+import {
+  ContextMenu,
+  type ContextMenuEntry,
+  SelectionActionBar,
+  SelectionActionButton,
+} from '../../components/ContextMenu.js';
 import { uploadAsset } from '../../lib/api.js';
+import { RemotePresenceExtension, remotePresenceKey } from './RemotePresenceExtension.js';
 
 interface DocStudioProps {
   artifactId: string;
   data: DocData;
   canEdit: boolean;
   editSecret: string | null;
+  peers: PeerPresence[];
+  jumpAnchor?: { anchor: CommentAnchor; seq: number } | null;
   onChange: (nextData: DocData, opts?: { checkpoint?: boolean; message?: string }) => void;
+  onPresenceUpdate?: (patch: Partial<Omit<PeerPresence, 'clientId' | 'color' | 'role'>>) => void;
+  onSelectionAnchorChange?: (anchor: CommentAnchor | null) => void;
+  onOpenComments?: () => void;
 }
 
 export function DocStudio({
@@ -43,13 +58,72 @@ export function DocStudio({
   data,
   canEdit,
   editSecret,
+  peers,
+  jumpAnchor,
   onChange,
+  onPresenceUpdate,
+  onSelectionAnchorChange,
+  onOpenComments,
 }: DocStudioProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pageCardRef = useRef<HTMLDivElement>(null);
   const lastEmittedMdRef = useRef<string>(data.markdown || '');
+  const isApplyingRemoteRef = useRef(false);
   const debounceRef = useRef<number | null>(null);
+  const onPresenceRef = useRef(onPresenceUpdate);
+  onPresenceRef.current = onPresenceUpdate;
+  const onSelectionAnchorRef = useRef(onSelectionAnchorChange);
+  onSelectionAnchorRef.current = onSelectionAnchorChange;
   const [uploading, setUploading] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
+  const [selectionBubble, setSelectionBubble] = useState<{
+    left: number;
+    top: number;
+    text: string;
+  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    selectedText: string;
+  } | null>(null);
+
+  const computeBubbleCoords = (rawText: string, fromPos?: number, toPos?: number) => {
+    const card = pageCardRef.current;
+    if (!card) return;
+    const cardRect = card.getBoundingClientRect();
+    if (cardRect.width <= 0) return;
+
+    let rect: { left: number; right: number; top: number } | null = null;
+    const domSel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (domSel && domSel.rangeCount > 0 && card.contains(domSel.anchorNode)) {
+      const r = domSel.getRangeAt(0).getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) {
+        rect = { left: r.left, right: r.right, top: r.top };
+      }
+    }
+    if (!rect && editor && typeof fromPos === 'number' && typeof toPos === 'number') {
+      try {
+        const c1 = editor.view.coordsAtPos(fromPos);
+        const c2 = editor.view.coordsAtPos(toPos);
+        rect = {
+          left: Math.min(c1.left, c2.left),
+          right: Math.max(c1.right, c2.right),
+          top: Math.min(c1.top, c2.top),
+        };
+      } catch {
+        rect = null;
+      }
+    }
+
+    const midX = rect ? (rect.left + rect.right) / 2 - cardRect.left : cardRect.width / 2;
+    const topY = rect ? rect.top - cardRect.top - 44 : 12;
+    const halfPad = Math.min(130, cardRect.width / 2);
+    setSelectionBubble({
+      left: Math.max(halfPad, Math.min(cardRect.width - halfPad, midX)),
+      top: Math.max(8, topY),
+      text: rawText,
+    });
+  };
 
   const editor = useEditor({
     extensions: [
@@ -65,6 +139,7 @@ export function DocStudio({
       Placeholder.configure({
         placeholder: 'Start writing, or use Markdown shortcuts (#, -, [ ], ```)...',
       }),
+      RemotePresenceExtension,
     ],
     editable: canEdit,
     content: data.markdown || '',
@@ -105,6 +180,29 @@ export function DocStudio({
         });
       }, 220);
     },
+    onSelectionUpdate({ editor: ed }) {
+      if (isApplyingRemoteRef.current) return;
+      const { from, to } = ed.state.selection;
+      onPresenceRef.current?.({ docSelection: { from, to } });
+      if (from !== to) {
+        const raw = ed.state.doc.textBetween(from, to, ' ').replace(/\s+/g, ' ').trim();
+        if (raw) {
+          const quote = raw.length > 140 ? `${raw.slice(0, 137)}...` : raw;
+          const label = raw.length > 36 ? `“${raw.slice(0, 33)}...”` : `“${raw}”`;
+          onSelectionAnchorRef.current?.({ from, to, quote, label });
+          computeBubbleCoords(raw, from, to);
+        }
+      } else {
+        const domSel = typeof window !== 'undefined' ? window.getSelection() : null;
+        const inDoc = Boolean(
+          domSel?.anchorNode && pageCardRef.current?.contains(domSel.anchorNode),
+        );
+        if (ed.isFocused || inDoc) {
+          onSelectionAnchorRef.current?.(null);
+          setSelectionBubble(null);
+        }
+      }
+    },
   });
 
   useEffect(() => {
@@ -119,9 +217,39 @@ export function DocStudio({
     const incoming = data.markdown || '';
     if (incoming !== lastEmittedMdRef.current && incoming !== editor.getMarkdown()) {
       lastEmittedMdRef.current = incoming;
-      editor.commands.setContent(incoming, { contentType: 'markdown' });
+      isApplyingRemoteRef.current = true;
+      try {
+        editor.commands.setContent(incoming, { contentType: 'markdown' });
+      } finally {
+        isApplyingRemoteRef.current = false;
+      }
     }
   }, [editor, data.markdown]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const tr = editor.state.tr.setMeta(remotePresenceKey, peers);
+    editor.view.dispatch(tr);
+  }, [editor, peers]);
+
+  useEffect(() => {
+    if (!editor || !jumpAnchor) return;
+    const { anchor } = jumpAnchor;
+    if (typeof anchor.from === 'number' && typeof anchor.to === 'number') {
+      const max = editor.state.doc.content.size;
+      const from = Math.max(0, Math.min(anchor.from, max));
+      const to = Math.max(from, Math.min(anchor.to, max));
+      editor.chain().setTextSelection({ from, to }).scrollIntoView().run();
+      try {
+        const domInfo = editor.view.domAtPos(from);
+        const el =
+          domInfo.node instanceof Element ? domInfo.node : domInfo.node.parentElement;
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {
+        // ignore invalid DOM position
+      }
+    }
+  }, [editor, jumpAnchor]);
 
   const handleImageUpload = async (file: File) => {
     if (!editor || !canEdit) return;
@@ -144,6 +272,16 @@ export function DocStudio({
     );
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectionBubble(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   if (!editor) {
     return (
       <div className="flex h-full items-center justify-center text-xs text-zinc-500">
@@ -151,6 +289,85 @@ export function DocStudio({
       </div>
     );
   }
+
+  const buildDocMenuItems = (): ContextMenuEntry[] => {
+    const selectedText = contextMenu?.selectedText || '';
+    const items: ContextMenuEntry[] = [
+      {
+        label: selectedText ? 'Comment on selection' : 'Comment on document',
+        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        onSelect: () => onOpenComments?.(),
+      },
+      {
+        label: selectedText ? 'Copy selection' : 'Copy Markdown',
+        icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+        onSelect: () =>
+          void navigator.clipboard?.writeText(selectedText || editor.getMarkdown()),
+      },
+    ];
+    if (canEdit && selectedText) {
+      items.push(
+        { type: 'separator' },
+        {
+          label: 'Bold',
+          icon: <Bold className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          onSelect: () => editor.chain().focus().toggleBold().run(),
+        },
+        {
+          label: 'Italic',
+          icon: <Italic className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          onSelect: () => editor.chain().focus().toggleItalic().run(),
+        },
+        {
+          label: 'Strikethrough',
+          icon: <Strikethrough className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          onSelect: () => editor.chain().focus().toggleStrike().run(),
+        },
+        {
+          label: 'Inline Code',
+          icon: <Code className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          onSelect: () => editor.chain().focus().toggleCode().run(),
+        },
+      );
+    }
+    if (canEdit) {
+      items.push(
+        { type: 'separator' },
+        {
+          label: 'Heading 2',
+          icon: <Heading2 className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
+        },
+        {
+          label: 'Bullet List',
+          icon: <List className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => editor.chain().focus().toggleBulletList().run(),
+        },
+        {
+          label: 'Checklist',
+          icon: <CheckSquare className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => editor.chain().focus().toggleTaskList().run(),
+        },
+        {
+          label: 'Quote',
+          icon: <Quote className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => editor.chain().focus().toggleBlockquote().run(),
+        },
+        {
+          label: 'Code Block',
+          icon: <Code className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => editor.chain().focus().toggleCodeBlock().run(),
+        },
+        {
+          label: 'Insert Table',
+          icon: <TableIcon className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () =>
+            editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+        },
+      );
+    }
+    return items;
+  };
 
   const inTable = editor.isActive('table');
 
@@ -404,11 +621,149 @@ export function DocStudio({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-8 print:overflow-visible print:p-0">
-        <div className="mx-auto max-w-3xl rounded-2xl border border-zinc-200 bg-white px-8 py-10 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 print:border-0 print:shadow-none">
+      <div
+        className="flex-1 overflow-y-auto px-4 py-8 print:overflow-visible print:p-0"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const domSel = typeof window !== 'undefined' ? window.getSelection() : null;
+          const domText =
+            domSel && pageCardRef.current?.contains(domSel.anchorNode)
+              ? domSel.toString().replace(/\s+/g, ' ').trim()
+              : '';
+          const selectedText = domText || selectionBubble?.text || '';
+          setContextMenu({ x: e.clientX, y: e.clientY, selectedText });
+        }}
+      >
+        <div
+          ref={pageCardRef}
+          onMouseUp={() => {
+            if (!editor || !pageCardRef.current) return;
+            const domSel = typeof window !== 'undefined' ? window.getSelection() : null;
+            if (!domSel || domSel.rangeCount === 0) return;
+            if (!pageCardRef.current.contains(domSel.anchorNode)) return;
+            const raw = domSel.toString().replace(/\s+/g, ' ').trim();
+            if (!raw) {
+              if (editor.state.selection.from === editor.state.selection.to) {
+                onSelectionAnchorRef.current?.(null);
+                setSelectionBubble(null);
+              }
+              return;
+            }
+            try {
+              const range = domSel.getRangeAt(0);
+              const from = editor.view.posAtDOM(range.startContainer, range.startOffset);
+              const to = editor.view.posAtDOM(range.endContainer, range.endOffset);
+              const lo = Math.min(from, to);
+              const hi = Math.max(from, to);
+              if (hi > lo) {
+                const quote = raw.length > 140 ? `${raw.slice(0, 137)}...` : raw;
+                const label = raw.length > 36 ? `“${raw.slice(0, 33)}...”` : `“${raw}”`;
+                onPresenceRef.current?.({ docSelection: { from: lo, to: hi } });
+                onSelectionAnchorRef.current?.({ from: lo, to: hi, quote, label });
+                computeBubbleCoords(raw, lo, hi);
+              }
+            } catch {
+              // ignore out-of-editor DOM selection
+            }
+          }}
+          onPointerMove={(e) => {
+            if (!onPresenceRef.current || !pageCardRef.current) return;
+            const rect = pageCardRef.current.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+            const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+            onPresenceRef.current({ cursor: { x, y } });
+          }}
+          className="relative mx-auto max-w-3xl rounded-2xl border border-zinc-200 bg-white px-8 py-10 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 print:border-0 print:shadow-none"
+        >
           <EditorContent editor={editor} />
+
+          {selectionBubble && (
+            <div
+              className="print:hidden pointer-events-none absolute z-30"
+              style={{
+                left: `${selectionBubble.left}px`,
+                top: `${selectionBubble.top}px`,
+                transform: 'translateX(-50%)',
+              }}
+            >
+              <SelectionActionBar className="afa-doc-selection-actions">
+                {canEdit && (
+                  <>
+                    <SelectionActionButton
+                      icon={<Bold className="h-3 w-3" />}
+                      title="Bold"
+                      active={editor.isActive('bold')}
+                      onClick={() => editor.chain().focus().toggleBold().run()}
+                    />
+                    <SelectionActionButton
+                      icon={<Italic className="h-3 w-3" />}
+                      title="Italic"
+                      active={editor.isActive('italic')}
+                      onClick={() => editor.chain().focus().toggleItalic().run()}
+                    />
+                    <SelectionActionButton
+                      icon={<Strikethrough className="h-3 w-3" />}
+                      title="Strikethrough"
+                      active={editor.isActive('strike')}
+                      onClick={() => editor.chain().focus().toggleStrike().run()}
+                    />
+                    <SelectionActionButton
+                      icon={<Code className="h-3 w-3" />}
+                      title="Inline code"
+                      active={editor.isActive('code')}
+                      onClick={() => editor.chain().focus().toggleCode().run()}
+                    />
+                    <div className="mx-0.5 h-3.5 w-px bg-zinc-200 dark:bg-zinc-700" />
+                  </>
+                )}
+                <SelectionActionButton
+                  icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+                  label="Comment"
+                  onClick={() => onOpenComments?.()}
+                />
+                <SelectionActionButton
+                  icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                  label="Copy"
+                  onClick={() => void navigator.clipboard?.writeText(selectionBubble.text)}
+                />
+              </SelectionActionBar>
+            </div>
+          )}
+
+          <div className="print:hidden pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            {peers
+              .filter((p) => p.cursor)
+              .map((peer) => (
+                <div
+                  key={peer.clientId}
+                  className="afa-doc-cursor absolute flex items-center gap-1 transition-all duration-75"
+                  style={{ left: `${peer.cursor!.x}%`, top: `${peer.cursor!.y}%` }}
+                >
+                  <MousePointer2
+                    className="h-4 w-4 drop-shadow"
+                    style={{ color: peer.color, fill: peer.color }}
+                  />
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow"
+                    style={{ backgroundColor: peer.color }}
+                  >
+                    {peer.name}
+                  </span>
+                </div>
+              ))}
+          </div>
         </div>
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={buildDocMenuItems()}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   type ArtifactData,
   type ArtifactView,
   type CanvasData,
+  type CommentAnchor,
   type DocData,
   type PeerPresence,
   type SheetData,
@@ -132,11 +133,18 @@ export function ArtifactPage({
   const [error, setError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<'none' | 'comments' | 'history'>('none');
   const [shareOpen, setShareOpen] = useState(false);
-  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const [selectedAnchor, setSelectedAnchor] = useState<CommentAnchor | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<{ anchor: CommentAnchor; seq: number } | null>(null);
+  const [focusComposerSeq, setFocusComposerSeq] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
   const lastCursorSentRef = useRef(0);
   const pendingPatchTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setSelectedAnchor(null);
+    setJumpTarget(null);
+  }, [artifactId]);
 
   useEffect(() => {
     let active = true;
@@ -226,7 +234,13 @@ export function ArtifactPage({
           setPeers((prev) => {
             const exists = prev.some((p) => p.clientId === peer.clientId);
             return exists
-              ? prev.map((p) => (p.clientId === peer.clientId ? { ...p, ...peer } : p))
+              ? prev.map((p) =>
+                  p.clientId === peer.clientId
+                    ? msg.type === 'presence'
+                      ? peer
+                      : { ...p, ...peer }
+                    : p,
+                )
               : [...prev, peer];
           });
         }
@@ -294,14 +308,37 @@ export function ArtifactPage({
     setArtifact(updated);
   };
 
-  const handleCursorMove = useCallback((cursor: { x: number; y: number }) => {
-    const now = performance.now();
-    if (now - lastCursorSentRef.current < 50) return;
-    lastCursorSentRef.current = now;
-    const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'presence', cursor }));
-    }
+  const handlePresenceUpdate = useCallback(
+    (patch: Partial<Omit<PeerPresence, 'clientId' | 'color' | 'role'>>) => {
+      const hasOnlyCursor =
+        patch.cursor !== undefined &&
+        patch.cursor !== null &&
+        patch.docSelection === undefined &&
+        patch.sheetSelection === undefined &&
+        patch.slideState === undefined;
+
+      if (hasOnlyCursor) {
+        const now = performance.now();
+        if (now - lastCursorSentRef.current < 45) return;
+        lastCursorSentRef.current = now;
+      }
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'presence', ...patch }));
+      }
+    },
+    [],
+  );
+
+  const handleCursorMove = useCallback(
+    (cursor: { x: number; y: number }) => handlePresenceUpdate({ cursor }),
+    [handlePresenceUpdate],
+  );
+
+  const handleOpenComments = useCallback(() => {
+    setDrawer('comments');
+    setFocusComposerSeq((n) => n + 1);
   }, []);
 
   if (error) {
@@ -462,9 +499,11 @@ export function ArtifactPage({
                 canEdit={artifact.canEdit}
                 editSecret={editSecret}
                 peers={peers}
-                focusNodeId={focusNodeId}
+                jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
                 onCursorMove={handleCursorMove}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
               />
             )}
             {artifact.type === 'doc' && (
@@ -473,7 +512,12 @@ export function ArtifactPage({
                 data={artifact.data as DocData}
                 canEdit={artifact.canEdit}
                 editSecret={editSecret}
+                peers={peers}
+                jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
+                onPresenceUpdate={handlePresenceUpdate}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
               />
             )}
             {artifact.type === 'sheet' && (
@@ -482,7 +526,12 @@ export function ArtifactPage({
                 title={artifact.title}
                 data={artifact.data as SheetData}
                 canEdit={artifact.canEdit}
+                peers={peers}
+                jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
+                onPresenceUpdate={handlePresenceUpdate}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
               />
             )}
             {artifact.type === 'slides' && (
@@ -491,7 +540,12 @@ export function ArtifactPage({
                 data={artifact.data as SlidesData}
                 canEdit={artifact.canEdit}
                 editSecret={editSecret}
+                peers={peers}
+                jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
+                onPresenceUpdate={handlePresenceUpdate}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
               />
             )}
           </Suspense>
@@ -501,8 +555,12 @@ export function ArtifactPage({
           <CommentsDrawer
             artifactId={artifact.id}
             comments={comments}
+            selectedAnchor={selectedAnchor}
+            focusComposerSeq={focusComposerSeq}
             onClose={() => setDrawer('none')}
-            onFocusNode={(nodeId) => setFocusNodeId(nodeId)}
+            onJumpToAnchor={(anchor) =>
+              setJumpTarget((prev) => ({ anchor, seq: (prev?.seq ?? 0) + 1 }))
+            }
             onCommentsUpdated={setComments}
           />
         )}

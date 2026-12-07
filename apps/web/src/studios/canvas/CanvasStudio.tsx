@@ -19,21 +19,34 @@ import type {
   CanvasData,
   CanvasNode,
   CanvasPage,
+  CommentAnchor,
   HtmlViewport,
   PeerPresence,
 } from '@afa/shared';
 import {
+  ArrowUp,
   Code,
+  Copy,
   FileText,
   Frame,
   Globe,
   ImagePlus,
   LayoutGrid,
+  Maximize2,
+  MessageSquare,
   MousePointer2,
   PanelLeft,
+  Pencil,
   Save,
+  Trash2,
   X,
 } from 'lucide-react';
+import {
+  ContextMenu,
+  type ContextMenuEntry,
+  SelectionActionBar,
+  SelectionActionButton,
+} from '../../components/ContextMenu.js';
 import { uploadAsset } from '../../lib/api.js';
 import { PageFrameNode } from './nodes/PageFrameNode.js';
 import { HtmlNode } from './nodes/HtmlNode.js';
@@ -42,15 +55,22 @@ import { VideoNode } from './nodes/VideoNode.js';
 import { MarkdownNode } from './nodes/MarkdownNode.js';
 import { CodeNode } from './nodes/CodeNode.js';
 
+export interface JumpAnchorTarget {
+  anchor: CommentAnchor;
+  seq: number;
+}
+
 interface CanvasStudioProps {
   artifactId: string;
   data: CanvasData;
   canEdit: boolean;
   editSecret: string | null;
   peers: PeerPresence[];
-  focusNodeId?: string | null;
+  jumpAnchor?: JumpAnchorTarget | null;
   onChange: (nextData: CanvasData, opts?: { checkpoint?: boolean; message?: string }) => void;
   onCursorMove?: (cursor: { x: number; y: number }) => void;
+  onSelectionAnchorChange?: (anchor: CommentAnchor | null) => void;
+  onOpenComments?: () => void;
 }
 
 const NODE_TYPES = {
@@ -121,9 +141,11 @@ function CanvasInner({
   canEdit,
   editSecret,
   peers,
-  focusNodeId,
+  jumpAnchor,
   onChange,
   onCursorMove,
+  onSelectionAnchorChange,
+  onOpenComments,
 }: CanvasStudioProps) {
   const rf = useReactFlow();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -136,29 +158,82 @@ function CanvasInner({
   } | null>(null);
   const [fullscreenNodeId, setFullscreenNodeId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ url: string; title: string } | null>(null);
+  const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    target: 'pane' | 'node' | 'page';
+    id?: string;
+    flowPos?: { x: number; y: number };
+  } | null>(null);
 
   const sandboxOrigin = useMemo(() => resolveClientSandboxOrigin(), []);
   const dataRef = useRef(data);
   dataRef.current = data;
+  const onSelectionAnchorRef = useRef(onSelectionAnchorChange);
+  onSelectionAnchorRef.current = onSelectionAnchorChange;
 
-  useEffect(() => {
-    if (!focusNodeId) return;
-    const node = dataRef.current.nodes.find((n) => n.id === focusNodeId);
-    if (node) {
-      rf.fitBounds(
-        { x: node.x, y: node.y, width: node.width, height: node.height },
-        { padding: 0.2, duration: 400 },
-      );
+  const handleSelectionChange = useCallback(({ nodes }: { nodes: Node[] }) => {
+    if (!nodes || nodes.length === 0) {
+      setSelectedFlowId(null);
+      onSelectionAnchorRef.current?.(null);
       return;
     }
-    const page = dataRef.current.pages.find((p) => p.id === focusNodeId);
-    if (page) {
-      rf.fitBounds(
-        { x: page.x, y: page.y, width: page.width, height: page.height },
-        { padding: 0.12, duration: 400 },
-      );
+    const first = nodes[0]!;
+    setSelectedFlowId(first.id);
+    if (first.id.startsWith('page:')) {
+      const pageId = first.id.slice(5);
+      const page = dataRef.current.pages.find((p) => p.id === pageId);
+      onSelectionAnchorRef.current?.({
+        pageId,
+        x: page?.x,
+        y: page?.y,
+        label: page?.title || 'Page',
+      });
+      return;
     }
-  }, [focusNodeId, rf]);
+    const node = dataRef.current.nodes.find((n) => n.id === first.id);
+    onSelectionAnchorRef.current?.({
+      nodeId: first.id,
+      x: node?.x,
+      y: node?.y,
+      label: node?.title || node?.kind || first.id,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!jumpAnchor) return;
+    const { anchor } = jumpAnchor;
+    if (anchor.nodeId) {
+      const node = dataRef.current.nodes.find((n) => n.id === anchor.nodeId);
+      if (node) {
+        setSelectedFlowId(node.id);
+        setRfNodes((prev) => prev.map((item) => ({ ...item, selected: item.id === node.id })));
+        rf.fitBounds(
+          { x: node.x, y: node.y, width: node.width, height: node.height },
+          { padding: 0.2, duration: 400 },
+        );
+        return;
+      }
+    }
+    if (anchor.pageId) {
+      const page = dataRef.current.pages.find((p) => p.id === anchor.pageId);
+      if (page) {
+        setSelectedFlowId(`page:${page.id}`);
+        setRfNodes((prev) =>
+          prev.map((item) => ({ ...item, selected: item.id === `page:${page.id}` })),
+        );
+        rf.fitBounds(
+          { x: page.x, y: page.y, width: page.width, height: page.height },
+          { padding: 0.12, duration: 400 },
+        );
+        return;
+      }
+    }
+    if (typeof anchor.x === 'number' && typeof anchor.y === 'number') {
+      rf.setCenter(anchor.x, anchor.y, { zoom: 1, duration: 400 });
+    }
+  }, [jumpAnchor, rf]);
 
   const handleDeletePage = useCallback(
     (pageId: string) => {
@@ -617,14 +692,14 @@ function CanvasInner({
     };
   };
 
-  const addPage = () => {
+  const addPage = (pos?: { x: number; y: number }) => {
     const cur = dataRef.current;
     const idx = cur.pages.length;
     const page: CanvasPage = {
       id: `page-${Date.now().toString(36)}`,
       title: `Page ${idx + 1}`,
-      x: idx * 1400,
-      y: 0,
+      x: pos ? Math.round(pos.x) : idx * 1400,
+      y: pos ? Math.round(pos.y) : 0,
       width: 1280,
       height: 840,
     };
@@ -637,14 +712,14 @@ function CanvasInner({
     }, 50);
   };
 
-  const addHtmlFrame = () => {
-    const pos = centerFlowPosition();
+  const addHtmlFrame = (origin?: { x: number; y: number }) => {
+    const pos = origin || centerFlowPosition();
     const node: CanvasNode = {
       id: `html-${Date.now().toString(36)}`,
       kind: 'html',
       title: 'Interactive HTML',
-      x: pos.x - 320,
-      y: pos.y - 220,
+      x: pos.x - (origin ? 0 : 320),
+      y: pos.y - (origin ? 0 : 220),
       width: 640,
       height: 440,
       viewport: 'custom',
@@ -673,14 +748,14 @@ function CanvasInner({
     );
   };
 
-  const addMarkdownNote = () => {
-    const pos = centerFlowPosition();
+  const addMarkdownNote = (origin?: { x: number; y: number }) => {
+    const pos = origin || centerFlowPosition();
     const node: CanvasNode = {
       id: `md-${Date.now().toString(36)}`,
       kind: 'markdown',
       title: 'Markdown Note',
-      x: pos.x - 160,
-      y: pos.y - 120,
+      x: pos.x - (origin ? 0 : 160),
+      y: pos.y - (origin ? 0 : 120),
       width: 320,
       height: 240,
       content: '## Design Notes\n\nDouble-click to edit Markdown.',
@@ -692,15 +767,15 @@ function CanvasInner({
     );
   };
 
-  const addCodeCard = () => {
-    const pos = centerFlowPosition();
+  const addCodeCard = (origin?: { x: number; y: number }) => {
+    const pos = origin || centerFlowPosition();
     const node: CanvasNode = {
       id: `code-${Date.now().toString(36)}`,
       kind: 'code',
       title: 'Snippet',
       language: 'typescript',
-      x: pos.x - 200,
-      y: pos.y - 120,
+      x: pos.x - (origin ? 0 : 200),
+      y: pos.y - (origin ? 0 : 120),
       width: 400,
       height: 240,
       code: 'export function hello(name: string) {\n  return `Hello, ${name}!`;\n}',
@@ -710,6 +785,35 @@ function CanvasInner({
       { ...cur, nodes: [...cur.nodes, node] },
       { checkpoint: true, message: 'Added code card' },
     );
+  };
+
+  const duplicateNode = (nodeId: string) => {
+    if (!canEdit) return;
+    const cur = dataRef.current;
+    const src = cur.nodes.find((n) => n.id === nodeId);
+    if (!src) return;
+    const copy: CanvasNode = {
+      ...src,
+      id: `${src.kind}-${Date.now().toString(36)}`,
+      title: `${src.title || src.kind} (Copy)`,
+      x: src.x + 32,
+      y: src.y + 32,
+    };
+    onChange(
+      { ...cur, nodes: [...cur.nodes, copy] },
+      { checkpoint: true, message: `Duplicated ${src.title || src.kind}` },
+    );
+  };
+
+  const bringNodeToFront = (nodeId: string) => {
+    if (!canEdit) return;
+    const cur = dataRef.current;
+    const target = cur.nodes.find((n) => n.id === nodeId);
+    if (!target) return;
+    onChange({
+      ...cur,
+      nodes: [...cur.nodes.filter((n) => n.id !== nodeId), target],
+    });
   };
 
   const handleUploadFiles = async (files: FileList | File[], dropPos?: { x: number; y: number }) => {
@@ -755,9 +859,159 @@ function CanvasInner({
     ? data.nodes.find((n) => n.id === fullscreenNodeId && n.kind === 'html')
     : null;
 
+  const selectedPage =
+    selectedFlowId?.startsWith('page:')
+      ? data.pages.find((p) => p.id === selectedFlowId.slice(5)) ?? null
+      : null;
+  const selectedNode =
+    selectedFlowId && !selectedFlowId.startsWith('page:')
+      ? data.nodes.find((n) => n.id === selectedFlowId) ?? null
+      : null;
+
+  const buildCanvasMenuItems = (): ContextMenuEntry[] => {
+    if (!contextMenu) return [];
+    if (contextMenu.target === 'page' && contextMenu.id) {
+      const page = dataRef.current.pages.find((p) => p.id === contextMenu.id);
+      if (!page) return [];
+      const items: ContextMenuEntry[] = [
+        {
+          label: `Comment on ${page.title || 'Page'}`,
+          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          onSelect: () => onOpenComments?.(),
+        },
+        {
+          label: 'Fit page to view',
+          icon: <Maximize2 className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () =>
+            rf.fitBounds(
+              { x: page.x, y: page.y, width: page.width, height: page.height },
+              { padding: 0.12, duration: 350 },
+            ),
+        },
+      ];
+      if (canEdit) {
+        items.push(
+          { type: 'separator' },
+          {
+            label: 'Delete page frame',
+            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            danger: true,
+            onSelect: () => handleDeletePage(page.id),
+          },
+        );
+      }
+      return items;
+    }
+
+    if (contextMenu.target === 'node' && contextMenu.id) {
+      const node = dataRef.current.nodes.find((n) => n.id === contextMenu.id);
+      if (!node) return [];
+      const copyPayload =
+        node.kind === 'markdown'
+          ? node.content
+          : node.kind === 'code'
+            ? node.code
+            : node.kind === 'html'
+              ? node.html
+              : node.title || node.id;
+      const items: ContextMenuEntry[] = [
+        {
+          label: `Comment on ${node.title || node.kind}`,
+          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          onSelect: () => onOpenComments?.(),
+        },
+        {
+          label: 'Fit to view',
+          icon: <Maximize2 className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () =>
+            rf.fitBounds(
+              { x: node.x, y: node.y, width: node.width, height: node.height },
+              { padding: 0.25, duration: 350 },
+            ),
+        },
+        {
+          label: 'Copy content',
+          icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => void navigator.clipboard?.writeText(copyPayload),
+        },
+      ];
+      if (canEdit) {
+        items.push({ type: 'separator' });
+        if (node.kind === 'html') {
+          items.push({
+            label: 'Edit HTML',
+            icon: <Pencil className="h-3.5 w-3.5 text-emerald-500" />,
+            onSelect: () => handleEditHtml(node.id),
+          });
+        }
+        items.push(
+          {
+            label: 'Duplicate',
+            icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+            onSelect: () => duplicateNode(node.id),
+          },
+          {
+            label: 'Bring to front',
+            icon: <ArrowUp className="h-3.5 w-3.5 text-zinc-500" />,
+            onSelect: () => bringNodeToFront(node.id),
+          },
+          { type: 'separator' },
+          {
+            label: 'Delete',
+            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            danger: true,
+            onSelect: () => handleDeleteNode(node.id),
+          },
+        );
+      }
+      return items;
+    }
+
+    const pos = contextMenu.flowPos || centerFlowPosition();
+    const items: ContextMenuEntry[] = [
+      {
+        label: 'Comment on canvas',
+        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        onSelect: () => onOpenComments?.(),
+      },
+      {
+        label: 'Fit all in view',
+        icon: <Maximize2 className="h-3.5 w-3.5 text-zinc-500" />,
+        onSelect: () => rf.fitView({ padding: 0.12, duration: 350 }),
+      },
+    ];
+    if (canEdit) {
+      items.push(
+        { type: 'separator' },
+        {
+          label: 'Add Page frame here',
+          icon: <Frame className="h-3.5 w-3.5 text-indigo-500" />,
+          onSelect: () => addPage(pos),
+        },
+        {
+          label: 'Add HTML frame here',
+          icon: <Globe className="h-3.5 w-3.5 text-emerald-500" />,
+          onSelect: () => addHtmlFrame(pos),
+        },
+        {
+          label: 'Add Markdown note here',
+          icon: <FileText className="h-3.5 w-3.5 text-amber-500" />,
+          onSelect: () => addMarkdownNote(pos),
+        },
+        {
+          label: 'Add Code snippet here',
+          icon: <Code className="h-3.5 w-3.5 text-cyan-500" />,
+          onSelect: () => addCodeCard(pos),
+        },
+      );
+    }
+    return items;
+  };
+
   return (
     <div
       className="relative flex h-full w-full overflow-hidden bg-zinc-100 dark:bg-zinc-950"
+      onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (canEdit && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -802,12 +1056,22 @@ function CanvasInner({
                   {data.pages.map((p) => (
                     <button
                       key={p.id}
-                      onClick={() =>
+                      onClick={() => {
+                        setSelectedFlowId(`page:${p.id}`);
+                        setRfNodes((prev) =>
+                          prev.map((item) => ({ ...item, selected: item.id === `page:${p.id}` })),
+                        );
                         rf.fitBounds(
                           { x: p.x, y: p.y, width: p.width, height: p.height },
                           { padding: 0.12, duration: 350 },
-                        )
-                      }
+                        );
+                        onSelectionAnchorRef.current?.({
+                          pageId: p.id,
+                          x: p.x,
+                          y: p.y,
+                          label: p.title || 'Page',
+                        });
+                      }}
                       className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-900"
                     >
                       <Frame className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
@@ -826,12 +1090,22 @@ function CanvasInner({
                 {data.nodes.map((n) => (
                   <button
                     key={n.id}
-                    onClick={() =>
+                    onClick={() => {
+                      setSelectedFlowId(n.id);
+                      setRfNodes((prev) =>
+                        prev.map((item) => ({ ...item, selected: item.id === n.id })),
+                      );
                       rf.fitBounds(
                         { x: n.x, y: n.y, width: n.width, height: n.height },
                         { padding: 0.25, duration: 350 },
-                      )
-                    }
+                      );
+                      onSelectionAnchorRef.current?.({
+                        nodeId: n.id,
+                        x: n.x,
+                        y: n.y,
+                        label: n.title || n.kind,
+                      });
+                    }}
                     className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-900"
                   >
                     <span className="truncate">{n.title || n.id}</span>
@@ -852,6 +1126,41 @@ function CanvasInner({
           edges={flowEdges}
           nodeTypes={NODE_TYPES}
           onNodesChange={onNodesChange}
+          onSelectionChange={handleSelectionChange}
+          onNodeContextMenu={(e, node) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelectedFlowId(node.id);
+            setRfNodes((prev) =>
+              prev.map((item) => ({ ...item, selected: item.id === node.id })),
+            );
+            if (node.id.startsWith('page:')) {
+              const pageId = node.id.slice(5);
+              const page = dataRef.current.pages.find((p) => p.id === pageId);
+              onSelectionAnchorRef.current?.({
+                pageId,
+                x: page?.x,
+                y: page?.y,
+                label: page?.title || 'Page',
+              });
+              setContextMenu({ x: e.clientX, y: e.clientY, target: 'page', id: pageId });
+            } else {
+              const n = dataRef.current.nodes.find((it) => it.id === node.id);
+              onSelectionAnchorRef.current?.({
+                nodeId: node.id,
+                x: n?.x,
+                y: n?.y,
+                label: n?.title || n?.kind || node.id,
+              });
+              setContextMenu({ x: e.clientX, y: e.clientY, target: 'node', id: node.id });
+            }
+          }}
+          onPaneContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const flowPos = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+            setContextMenu({ x: e.clientX, y: e.clientY, target: 'pane', flowPos });
+          }}
           onNodeDragStop={() => {
             draggingPageRef.current = null;
           }}
@@ -878,29 +1187,83 @@ function CanvasInner({
             </Panel>
           )}
 
+          {(selectedNode || selectedPage) && (
+            <Panel position="top-center">
+              <SelectionActionBar className="afa-canvas-selection-actions">
+                <span className="max-w-44 truncate rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                  {selectedNode
+                    ? selectedNode.title || selectedNode.kind
+                    : selectedPage?.title || 'Page'}
+                </span>
+                <SelectionActionButton
+                  icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+                  label="Comment"
+                  onClick={() => onOpenComments?.()}
+                />
+                <SelectionActionButton
+                  icon={<Maximize2 className="h-3 w-3 text-zinc-500" />}
+                  label="Zoom"
+                  onClick={() => {
+                    const target = selectedNode || selectedPage;
+                    if (!target) return;
+                    rf.fitBounds(
+                      { x: target.x, y: target.y, width: target.width, height: target.height },
+                      { padding: selectedNode ? 0.25 : 0.12, duration: 350 },
+                    );
+                  }}
+                />
+                {canEdit && selectedNode?.kind === 'html' && (
+                  <SelectionActionButton
+                    icon={<Pencil className="h-3 w-3 text-emerald-500" />}
+                    label="Edit HTML"
+                    onClick={() => handleEditHtml(selectedNode.id)}
+                  />
+                )}
+                {canEdit && selectedNode && (
+                  <SelectionActionButton
+                    icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                    label="Duplicate"
+                    onClick={() => duplicateNode(selectedNode.id)}
+                  />
+                )}
+                {canEdit && (
+                  <SelectionActionButton
+                    icon={<Trash2 className="h-3 w-3" />}
+                    label="Delete"
+                    danger
+                    onClick={() => {
+                      if (selectedNode) handleDeleteNode(selectedNode.id);
+                      else if (selectedPage) handleDeletePage(selectedPage.id);
+                    }}
+                  />
+                )}
+              </SelectionActionBar>
+            </Panel>
+          )}
+
           {canEdit && (
             <Panel position="bottom-center">
               <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white/95 p-1.5 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
                 <button
-                  onClick={addPage}
+                  onClick={() => addPage()}
                   className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Frame className="h-3.5 w-3.5 text-indigo-500" /> Page
                 </button>
                 <button
-                  onClick={addHtmlFrame}
+                  onClick={() => addHtmlFrame()}
                   className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Globe className="h-3.5 w-3.5 text-emerald-500" /> HTML
                 </button>
                 <button
-                  onClick={addMarkdownNote}
+                  onClick={() => addMarkdownNote()}
                   className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <FileText className="h-3.5 w-3.5 text-amber-500" /> Note
                 </button>
                 <button
-                  onClick={addCodeCard}
+                  onClick={() => addCodeCard()}
                   className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Code className="h-3.5 w-3.5 text-cyan-500" /> Code
@@ -1029,6 +1392,15 @@ function CanvasInner({
             className="max-h-[85vh] max-w-[90vw] rounded-xl shadow-2xl"
           />
         </div>
+      )}
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={buildCanvasMenuItems()}
+          onClose={() => setContextMenu(null)}
+        />
       )}
     </div>
   );

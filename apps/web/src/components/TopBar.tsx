@@ -145,6 +145,29 @@ export function TopBar({
             <WifiOff className="h-3.5 w-3.5 text-amber-500" />
           )}
           <span className="text-zinc-600 dark:text-zinc-300">{peers.length + 1}</span>
+          {peers.length > 0 && (
+            <div className="ml-0.5 flex -space-x-1">
+              {peers.slice(0, 5).map((p) => {
+                const detail = p.sheetSelection
+                  ? `${p.sheetSelection.a1}${p.sheetSelection.sheetName ? ` · ${p.sheetSelection.sheetName}` : ''}`
+                  : p.slideState
+                    ? `Slide ${p.slideState.slideId}`
+                    : p.docSelection
+                      ? `Doc pos ${p.docSelection.to}`
+                      : 'Active';
+                return (
+                  <span
+                    key={p.clientId}
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white ring-1 ring-white dark:ring-zinc-950"
+                    style={{ backgroundColor: p.color }}
+                    title={`${p.name} (${p.role}) — ${detail}`}
+                  >
+                    {p.name.slice(0, 1).toUpperCase()}
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <button

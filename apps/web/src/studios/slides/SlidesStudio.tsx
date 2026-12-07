@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SlideElement, SlideItem, SlidesData, SlidesTheme } from '@afa/shared';
+import type {
+  CommentAnchor,
+  PeerPresence,
+  SlideElement,
+  SlideItem,
+  SlidesData,
+  SlidesTheme,
+} from '@afa/shared';
 import {
   ArrowDown,
   ArrowLeft,
@@ -10,7 +17,10 @@ import {
   Grid,
   ImagePlus,
   List,
+  MessageSquare,
+  MousePointer2,
   Palette,
+  Pencil,
   Play,
   Plus,
   Save,
@@ -20,6 +30,12 @@ import {
   Type,
   X,
 } from 'lucide-react';
+import {
+  ContextMenu,
+  type ContextMenuEntry,
+  SelectionActionBar,
+  SelectionActionButton,
+} from '../../components/ContextMenu.js';
 import { uploadAsset } from '../../lib/api.js';
 
 interface SlidesStudioProps {
@@ -27,7 +43,12 @@ interface SlidesStudioProps {
   data: SlidesData;
   canEdit: boolean;
   editSecret: string | null;
+  peers: PeerPresence[];
+  jumpAnchor?: { anchor: CommentAnchor; seq: number } | null;
   onChange: (nextData: SlidesData, opts?: { checkpoint?: boolean; message?: string }) => void;
+  onPresenceUpdate?: (patch: Partial<Omit<PeerPresence, 'clientId' | 'color' | 'role'>>) => void;
+  onSelectionAnchorChange?: (anchor: CommentAnchor | null) => void;
+  onOpenComments?: () => void;
 }
 
 const THEMES: Record<
@@ -169,8 +190,17 @@ function SlideStage({
   sandboxOrigin,
   editable,
   selectedElementId,
+  peers = [],
   onSelectElement,
   onChangeSlide,
+  onCursorMove,
+  onElementContextMenu,
+  onStageContextMenu,
+  onOpenComments,
+  onCopyElement,
+  onDuplicateElement,
+  onBringElementFront,
+  onDeleteElement,
 }: {
   artifactId: string;
   slide: SlideItem;
@@ -178,8 +208,17 @@ function SlideStage({
   sandboxOrigin: string;
   editable: boolean;
   selectedElementId: string | null;
+  peers?: PeerPresence[];
   onSelectElement?: (id: string | null) => void;
   onChangeSlide?: (nextSlide: SlideItem, checkpoint?: boolean) => void;
+  onCursorMove?: (cursor: { x: number; y: number }) => void;
+  onElementContextMenu?: (e: React.MouseEvent, el: SlideElement) => void;
+  onStageContextMenu?: (e: React.MouseEvent) => void;
+  onOpenComments?: () => void;
+  onCopyElement?: (el: SlideElement) => void;
+  onDuplicateElement?: (elId: string) => void;
+  onBringElementFront?: (elId: string) => void;
+  onDeleteElement?: (elId: string) => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [editingElId, setEditingElId] = useState<string | null>(null);
@@ -228,9 +267,51 @@ function SlideStage({
     window.addEventListener('pointerup', onUp);
   };
 
+  const stagePeers = peers.filter((p) => p.slideState?.slideId === slide.id);
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onCursorMove) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    onCursorMove({
+      x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+      y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
+    });
+  };
+
+  const renderRemoteCursors = () => (
+    <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+      {stagePeers
+        .filter((p) => p.cursor)
+        .map((peer) => (
+          <div
+            key={peer.clientId}
+            className="afa-slide-cursor absolute flex items-center gap-1 transition-all duration-75"
+            style={{ left: `${peer.cursor!.x}%`, top: `${peer.cursor!.y}%` }}
+          >
+            <MousePointer2
+              className="h-4 w-4 drop-shadow"
+              style={{ color: peer.color, fill: peer.color }}
+            />
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow"
+              style={{ backgroundColor: peer.color }}
+            >
+              {peer.name}
+            </span>
+          </div>
+        ))}
+    </div>
+  );
+
   if (slide.html) {
     return (
       <div
+        onPointerMove={handleStagePointerMove}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onStageContextMenu?.(e);
+        }}
         className="relative aspect-video w-full overflow-hidden rounded-xl border shadow-2xl"
         style={{ background: bgStyle, borderColor: theme.border }}
       >
@@ -240,16 +321,25 @@ function SlideStage({
           sandbox="allow-scripts allow-forms allow-popups allow-modals"
           className="h-full w-full border-0"
         />
+        {renderRemoteCursors()}
       </div>
     );
   }
 
   const isTitleLayout = slide.layout === 'title';
+  const selectedEl = selectedElementId
+    ? slide.elements.find((item) => item.id === selectedElementId) ?? null
+    : null;
 
   return (
     <div
       ref={stageRef}
       onClick={() => onSelectElement?.(null)}
+      onPointerMove={handleStagePointerMove}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onStageContextMenu?.(e);
+      }}
       className="relative aspect-video w-full select-none overflow-hidden rounded-xl border shadow-2xl"
       style={{ background: bgStyle, color: theme.text, borderColor: theme.border }}
     >
@@ -305,13 +395,29 @@ function SlideStage({
       )}
 
       {slide.elements.map((el) => {
-        const selected = editable && selectedElementId === el.id;
+        const selected = selectedElementId === el.id;
         const editing = editable && editingElId === el.id;
+        const remoteSelector = stagePeers.find((p) => p.slideState?.elementId === el.id);
 
         return (
           <div
             key={el.id}
-            onPointerDown={(e) => startDrag(e, el, 'move')}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              if (!editable) {
+                e.stopPropagation();
+                onSelectElement?.(el.id);
+                return;
+              }
+              startDrag(e, el, 'move');
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onSelectElement?.(el.id);
+              onElementContextMenu?.(e, el);
+            }}
             onDoubleClick={(e) => {
               if (!editable) return;
               e.stopPropagation();
@@ -322,11 +428,22 @@ function SlideStage({
               top: `${el.y}%`,
               width: `${el.w}%`,
               height: `${el.h}%`,
+              ...(remoteSelector && !selected
+                ? { outline: `2px dashed ${remoteSelector.color}`, outlineOffset: '2px' }
+                : {}),
             }}
             className={`absolute rounded-lg p-2 transition-shadow ${
               selected ? 'ring-2 ring-indigo-500' : editable ? 'hover:ring-1 hover:ring-indigo-500/40' : ''
             }`}
           >
+            {remoteSelector && (
+              <span
+                className="afa-slide-peer-el-tag pointer-events-none absolute -top-5 left-0 z-20 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white shadow"
+                style={{ backgroundColor: remoteSelector.color }}
+              >
+                {remoteSelector.name}
+              </span>
+            )}
             {el.kind === 'text' &&
               (editing && onChangeSlide ? (
                 <textarea
@@ -471,7 +588,7 @@ function SlideStage({
               />
             )}
 
-            {selected && (
+            {editable && selected && (
               <div
                 onPointerDown={(e) => startDrag(e, el, 'resize')}
                 className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-full border border-white bg-indigo-500 shadow"
@@ -481,6 +598,67 @@ function SlideStage({
           </div>
         );
       })}
+
+      {selectedEl && onOpenComments && (
+        <div
+          className="pointer-events-none absolute z-30"
+          style={
+            selectedEl.y < 12
+              ? { left: '50%', top: '10px', transform: 'translateX(-50%)' }
+              : {
+                  left: `${Math.min(82, Math.max(18, selectedEl.x + selectedEl.w / 2))}%`,
+                  top: `${Math.max(2, selectedEl.y - 8)}%`,
+                  transform: 'translateX(-50%)',
+                }
+          }
+        >
+          <SelectionActionBar className="afa-slides-selection-actions">
+            <SelectionActionButton
+              icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+              label="Comment"
+              onClick={onOpenComments}
+            />
+            {onCopyElement && (
+              <SelectionActionButton
+                icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                label="Copy"
+                onClick={() => onCopyElement(selectedEl)}
+              />
+            )}
+            {editable && selectedEl.kind === 'text' && (
+              <SelectionActionButton
+                icon={<Pencil className="h-3 w-3 text-emerald-500" />}
+                label="Edit"
+                onClick={() => setEditingElId(selectedEl.id)}
+              />
+            )}
+            {editable && onDuplicateElement && (
+              <SelectionActionButton
+                icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                label="Duplicate"
+                onClick={() => onDuplicateElement(selectedEl.id)}
+              />
+            )}
+            {editable && onBringElementFront && (
+              <SelectionActionButton
+                icon={<ArrowUp className="h-3 w-3 text-zinc-500" />}
+                label="Front"
+                onClick={() => onBringElementFront(selectedEl.id)}
+              />
+            )}
+            {editable && onDeleteElement && (
+              <SelectionActionButton
+                icon={<Trash2 className="h-3 w-3" />}
+                label="Delete"
+                danger
+                onClick={() => onDeleteElement(selectedEl.id)}
+              />
+            )}
+          </SelectionActionBar>
+        </div>
+      )}
+
+      {renderRemoteCursors()}
     </div>
   );
 }
@@ -490,7 +668,12 @@ export function SlidesStudio({
   data,
   canEdit,
   editSecret,
+  peers,
+  jumpAnchor,
   onChange,
+  onPresenceUpdate,
+  onSelectionAnchorChange,
+  onOpenComments,
 }: SlidesStudioProps) {
   const slides = useMemo(
     () =>
@@ -508,6 +691,13 @@ export function SlidesStudio({
   const [presenterNotes, setPresenterNotes] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    target: 'stage' | 'element' | 'thumb';
+    elementId?: string;
+    slideIdx?: number;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sandboxOrigin = useMemo(() => resolveClientSandboxOrigin(), []);
@@ -517,6 +707,49 @@ export function SlidesStudio({
   const themeKey = (
     data.theme && data.theme in THEMES ? data.theme : 'dark'
   ) as SlidesTheme;
+
+  const onPresenceRef = useRef(onPresenceUpdate);
+  onPresenceRef.current = onPresenceUpdate;
+  const onSelectionAnchorRef = useRef(onSelectionAnchorChange);
+  onSelectionAnchorRef.current = onSelectionAnchorChange;
+
+  useEffect(() => {
+    onPresenceRef.current?.({
+      slideState: { slideId: activeSlide.id, elementId: selectedElId },
+    });
+  }, [activeSlide.id, selectedElId]);
+
+  useEffect(() => {
+    if (!jumpAnchor) return;
+    const { anchor } = jumpAnchor;
+    if (anchor.slideId) {
+      const idx = slides.findIndex((s) => s.id === anchor.slideId);
+      if (idx >= 0) setActiveIdx(idx);
+    }
+    setSelectedElId(anchor.elementId ?? null);
+  }, [jumpAnchor, slides]);
+
+  const handleSelectElement = (elId: string | null) => {
+    setSelectedElId(elId);
+    if (!elId) {
+      onSelectionAnchorRef.current?.(null);
+      return;
+    }
+    const el = activeSlide.elements.find((item) => item.id === elId);
+    const prefix = `Slide ${safeIdx + 1}`;
+    let label = `${prefix} · ${el?.kind || 'element'}`;
+    if (el?.kind === 'text') {
+      const snippet = el.text.replace(/\s+/g, ' ').trim();
+      if (snippet) {
+        label = `${prefix} · “${snippet.length > 24 ? `${snippet.slice(0, 21)}...` : snippet}”`;
+      }
+    }
+    onSelectionAnchorRef.current?.({
+      slideId: activeSlide.id,
+      elementId: elId,
+      label,
+    });
+  };
 
   useEffect(() => {
     if (!presenterOpen) return;
@@ -592,6 +825,246 @@ export function SlidesStudio({
     setSelectedElId(el.id);
   };
 
+  const getElementText = (el: SlideElement): string => {
+    if (el.kind === 'text') return el.text;
+    if (el.kind === 'bullets') return el.items.join('\n');
+    if (el.kind === 'code') return el.code;
+    if (el.kind === 'table') {
+      return [el.headers.join('\t'), ...el.rows.map((r) => r.join('\t'))].join('\n');
+    }
+    return activeSlide.title || el.kind;
+  };
+
+  const copyElementText = (el: SlideElement) => {
+    void navigator.clipboard?.writeText(getElementText(el));
+  };
+
+  const duplicateElement = (elId: string) => {
+    if (!canEdit) return;
+    const src = activeSlide.elements.find((e) => e.id === elId);
+    if (!src) return;
+    const copy: SlideElement = {
+      ...structuredClone(src),
+      id: `el-${Date.now().toString(36)}`,
+      x: Math.min(85, src.x + 4),
+      y: Math.min(85, src.y + 4),
+    };
+    updateSlide({ ...activeSlide, elements: [...activeSlide.elements, copy] }, true);
+    handleSelectElement(copy.id);
+  };
+
+  const bringElementToFront = (elId: string) => {
+    if (!canEdit) return;
+    const target = activeSlide.elements.find((e) => e.id === elId);
+    if (!target) return;
+    updateSlide({
+      ...activeSlide,
+      elements: [...activeSlide.elements.filter((e) => e.id !== elId), target],
+    });
+  };
+
+  const sendElementToBack = (elId: string) => {
+    if (!canEdit) return;
+    const target = activeSlide.elements.find((e) => e.id === elId);
+    if (!target) return;
+    updateSlide({
+      ...activeSlide,
+      elements: [target, ...activeSlide.elements.filter((e) => e.id !== elId)],
+    });
+  };
+
+  const deleteElement = (elId: string) => {
+    if (!canEdit) return;
+    updateSlide(
+      { ...activeSlide, elements: activeSlide.elements.filter((el) => el.id !== elId) },
+      true,
+    );
+    handleSelectElement(null);
+  };
+
+  const buildSlidesMenuItems = (): ContextMenuEntry[] => {
+    if (!contextMenu) return [];
+    if (contextMenu.target === 'element' && contextMenu.elementId) {
+      const el = activeSlide.elements.find((item) => item.id === contextMenu.elementId);
+      if (!el) return [];
+      const items: ContextMenuEntry[] = [
+        {
+          label: `Comment on Slide ${safeIdx + 1} ${el.kind}`,
+          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          onSelect: () => onOpenComments?.(),
+        },
+        {
+          label: 'Copy content',
+          icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+          onSelect: () => copyElementText(el),
+        },
+      ];
+      if (canEdit) {
+        items.push(
+          { type: 'separator' },
+          {
+            label: 'Duplicate element',
+            icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+            onSelect: () => duplicateElement(el.id),
+          },
+          {
+            label: 'Bring to front',
+            icon: <ArrowUp className="h-3.5 w-3.5 text-zinc-500" />,
+            onSelect: () => bringElementToFront(el.id),
+          },
+          {
+            label: 'Send to back',
+            icon: <ArrowDown className="h-3.5 w-3.5 text-zinc-500" />,
+            onSelect: () => sendElementToBack(el.id),
+          },
+          { type: 'separator' },
+          {
+            label: 'Delete element',
+            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            danger: true,
+            onSelect: () => deleteElement(el.id),
+          },
+        );
+      }
+      return items;
+    }
+
+    if (contextMenu.target === 'thumb' && typeof contextMenu.slideIdx === 'number') {
+      const idx = contextMenu.slideIdx;
+      const items: ContextMenuEntry[] = [
+        {
+          label: `Comment on Slide ${idx + 1}`,
+          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          onSelect: () => onOpenComments?.(),
+        },
+        {
+          label: 'Present from here',
+          icon: <Play className="h-3.5 w-3.5 text-emerald-500" />,
+          onSelect: () => {
+            setActiveIdx(idx);
+            setPresenterGrid(false);
+            setPresenterOpen(true);
+          },
+        },
+      ];
+      if (canEdit) {
+        items.push(
+          { type: 'separator' },
+          {
+            label: 'Duplicate slide',
+            icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+            onSelect: () => duplicateSlide(idx),
+          },
+          {
+            label: 'Move up',
+            icon: <ArrowUp className="h-3.5 w-3.5 text-zinc-500" />,
+            disabled: idx === 0,
+            onSelect: () => moveSlide(idx, -1),
+          },
+          {
+            label: 'Move down',
+            icon: <ArrowDown className="h-3.5 w-3.5 text-zinc-500" />,
+            disabled: idx === slides.length - 1,
+            onSelect: () => moveSlide(idx, 1),
+          },
+          { type: 'separator' },
+          {
+            label: 'Delete slide',
+            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            danger: true,
+            disabled: slides.length <= 1,
+            onSelect: () => deleteSlide(idx),
+          },
+        );
+      }
+      return items;
+    }
+
+    const items: ContextMenuEntry[] = [
+      {
+        label: `Comment on Slide ${safeIdx + 1}`,
+        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        onSelect: () => onOpenComments?.(),
+      },
+      {
+        label: 'Present from here',
+        icon: <Play className="h-3.5 w-3.5 text-emerald-500" />,
+        onSelect: () => {
+          setPresenterGrid(false);
+          setPresenterOpen(true);
+        },
+      },
+    ];
+    if (canEdit) {
+      items.push(
+        { type: 'separator' },
+        {
+          label: 'Add Text',
+          icon: <Type className="h-3.5 w-3.5 text-indigo-500" />,
+          onSelect: () =>
+            addElement({
+              id: `el-${Date.now().toString(36)}`,
+              kind: 'text',
+              x: 12,
+              y: 28,
+              w: 70,
+              h: 20,
+              text: 'New text block',
+              fontSize: 24,
+            }),
+        },
+        {
+          label: 'Add Bullets',
+          icon: <List className="h-3.5 w-3.5 text-emerald-500" />,
+          onSelect: () =>
+            addElement({
+              id: `el-${Date.now().toString(36)}`,
+              kind: 'bullets',
+              x: 10,
+              y: 25,
+              w: 75,
+              h: 45,
+              items: ['Key point 1', 'Key point 2'],
+            }),
+        },
+        {
+          label: 'Add Code',
+          icon: <Code className="h-3.5 w-3.5 text-cyan-500" />,
+          onSelect: () =>
+            addElement({
+              id: `el-${Date.now().toString(36)}`,
+              kind: 'code',
+              x: 10,
+              y: 25,
+              w: 75,
+              h: 45,
+              language: 'typescript',
+              code: 'console.log("Artifacts for All");',
+            }),
+        },
+        {
+          label: 'Add Table',
+          icon: <TableIcon className="h-3.5 w-3.5 text-amber-500" />,
+          onSelect: () =>
+            addElement({
+              id: `el-${Date.now().toString(36)}`,
+              kind: 'table',
+              x: 10,
+              y: 25,
+              w: 80,
+              h: 45,
+              headers: ['Metric', 'Value', 'Notes'],
+              rows: [
+                ['Latency', '14 ms', 'Cloudflare Edge'],
+                ['Storage', 'SQLite + R2', 'Isolated per UUID'],
+              ],
+            }),
+        },
+      );
+    }
+    return items;
+  };
+
   const handleMediaUpload = async (file: File) => {
     if (!canEdit) return;
     setUploading(true);
@@ -609,7 +1082,10 @@ export function SlidesStudio({
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-zinc-100 dark:bg-zinc-950">
+    <div
+      className="flex h-full w-full overflow-hidden bg-zinc-100 dark:bg-zinc-950"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <aside className="print:hidden flex w-56 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
           <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
@@ -661,6 +1137,21 @@ export function SlidesStudio({
                 onClick={() => {
                   setActiveIdx(idx);
                   setSelectedElId(null);
+                  onSelectionAnchorRef.current?.({
+                    slideId: s.id,
+                    label: s.title ? `Slide ${idx + 1} · ${s.title}` : `Slide ${idx + 1}`,
+                  });
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setActiveIdx(idx);
+                  setSelectedElId(null);
+                  onSelectionAnchorRef.current?.({
+                    slideId: s.id,
+                    label: s.title ? `Slide ${idx + 1} · ${s.title}` : `Slide ${idx + 1}`,
+                  });
+                  setContextMenu({ x: e.clientX, y: e.clientY, target: 'thumb', slideIdx: idx });
                 }}
                 className={`group relative cursor-pointer rounded-xl border p-1.5 transition ${
                   active
@@ -672,7 +1163,21 @@ export function SlidesStudio({
                   className="flex aspect-video w-full flex-col justify-between overflow-hidden rounded-lg p-2 text-[10px]"
                   style={{ background: s.background || t.bg, color: t.text }}
                 >
-                  <span className="font-mono opacity-50">{idx + 1}</span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono opacity-50">{idx + 1}</span>
+                    <div className="flex items-center gap-1">
+                      {peers
+                        .filter((p) => p.slideState?.slideId === s.id)
+                        .map((p) => (
+                          <span
+                            key={p.clientId}
+                            className="afa-slide-thumb-dot inline-block h-2 w-2 rounded-full ring-1 ring-white/80"
+                            style={{ backgroundColor: p.color }}
+                            title={`${p.name} is viewing slide ${idx + 1}`}
+                          />
+                        ))}
+                    </div>
+                  </div>
                   <span className="truncate font-semibold">{s.title || (s.html ? 'HTML Slide' : 'Untitled')}</span>
                 </div>
 
@@ -911,8 +1416,34 @@ export function SlidesStudio({
               sandboxOrigin={sandboxOrigin}
               editable={canEdit}
               selectedElementId={selectedElId}
-              onSelectElement={setSelectedElId}
+              peers={peers}
+              onSelectElement={handleSelectElement}
               onChangeSlide={(next, ckpt) => updateSlide(next, ckpt)}
+              onCursorMove={(cursor) => onPresenceUpdate?.({ cursor })}
+              onElementContextMenu={(e, el) =>
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  target: 'element',
+                  elementId: el.id,
+                })
+              }
+              onStageContextMenu={(e) => {
+                if (!selectedElId) {
+                  onSelectionAnchorRef.current?.({
+                    slideId: activeSlide.id,
+                    label: activeSlide.title
+                      ? `Slide ${safeIdx + 1} · ${activeSlide.title}`
+                      : `Slide ${safeIdx + 1}`,
+                  });
+                }
+                setContextMenu({ x: e.clientX, y: e.clientY, target: 'stage' });
+              }}
+              onOpenComments={() => onOpenComments?.()}
+              onCopyElement={copyElementText}
+              onDuplicateElement={duplicateElement}
+              onBringElementFront={bringElementToFront}
+              onDeleteElement={deleteElement}
             />
           </div>
         </div>
@@ -1050,6 +1581,15 @@ export function SlidesStudio({
             </button>
           </div>
         </div>
+      )}
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={buildSlidesMenuItems()}
+          onClose={() => setContextMenu(null)}
+        />
       )}
     </div>
   );
