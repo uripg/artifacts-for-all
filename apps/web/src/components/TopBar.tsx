@@ -5,6 +5,7 @@ import {
   BarChart3Icon,
   CheckIcon,
   ClipboardListIcon,
+  ClockIcon,
   DownloadIcon,
   EyeIcon,
   FileSpreadsheetIcon,
@@ -48,6 +49,7 @@ interface TopBarProps {
   title: string;
   type: ArtifactType;
   version: number;
+  expiresAt?: number | null;
   canEdit: boolean;
   connected: boolean;
   peers: PeerPresence[];
@@ -66,6 +68,7 @@ export function TopBar({
   title,
   type,
   version,
+  expiresAt,
   canEdit,
   connected,
   peers,
@@ -170,6 +173,17 @@ export function TopBar({
         <Badge variant="outline" className="hidden font-mono text-[11px] sm:inline-flex">
           v{version}
         </Badge>
+
+        {expiresAt && (
+          <Badge
+            variant="outline"
+            className="hidden gap-1 font-mono text-[10.5px] text-amber-400 md:inline-flex"
+            title="Free tier Pokkis auto-expire after 14 days"
+          >
+            <ClockIcon className="size-3" />
+            {Math.max(0, Math.ceil((expiresAt - Date.now()) / 86_400_000))}d left
+          </Badge>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5">

@@ -17,7 +17,7 @@ export interface ImageNodeData extends Record<string, unknown> {
 
 export function ImageNode({ data, selected }: NodeProps) {
   const d = data as ImageNodeData;
-  const src = `/a/${d.artifactId}/assets/${d.assetId}`;
+  const src = `/p/${d.artifactId}/assets/${d.assetId}`;
   const label = d.title || d.alt || 'Image';
 
   return (

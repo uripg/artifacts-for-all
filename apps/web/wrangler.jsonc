@@ -29,12 +29,26 @@
       "bucket_name": "artifacts-for-all-media"
     }
   ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pokki-me-db",
+      "database_id": "5061f7b0-ca25-456b-b26e-c01fada4c740"
+    }
+  ],
   "routes": [
+    { "pattern": "pokki.me", "custom_domain": true },
+    { "pattern": "sandbox.pokki.me/*", "zone_name": "pokki.me" },
     { "pattern": "artifacts.kedalen.dev", "custom_domain": true },
     { "pattern": "artifacts-sandbox.kedalen.dev/*", "zone_name": "kedalen.dev" }
   ],
   "vars": {
-    "APP_ORIGIN": "https://artifacts.kedalen.dev",
-    "SANDBOX_ORIGIN": "https://artifacts-sandbox.kedalen.dev"
+    "APP_ORIGIN": "https://pokki.me",
+    "SANDBOX_ORIGIN": "https://sandbox.pokki.me",
+    "POLAR_SERVER": "production",
+    "POLAR_MAKER_MONTHLY_PRODUCT_ID": "bee50e66-d72f-47e5-8dd4-d8d49645919c",
+    "POLAR_MAKER_YEARLY_PRODUCT_ID": "3d73d017-7bf2-4b00-9ca2-037a206e7cc6",
+    "POLAR_PRO_MONTHLY_PRODUCT_ID": "0e14ae85-f381-4db7-8b25-a7a6882e2ec1",
+    "POLAR_PRO_YEARLY_PRODUCT_ID": "7d16adb2-9759-47b4-a0b8-99993d177aa3"
   }
 }

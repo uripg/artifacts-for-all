@@ -183,7 +183,7 @@ export async function exportSlidesToPptxBlob(
           break;
 
         case 'image': {
-          const dataUri = await fetchAssetAsDataUri(`/a/${artifactId}/assets/${el.assetId}`);
+          const dataUri = await fetchAssetAsDataUri(`/p/${artifactId}/assets/${el.assetId}`);
           if (dataUri && !dataUri.startsWith('data:image/svg')) {
             slide.addImage({ data: dataUri, x, y, w, h });
           } else {

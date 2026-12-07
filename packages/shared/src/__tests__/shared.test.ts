@@ -5,6 +5,8 @@ import {
   CanvasDataSchema,
   CanvasNodeSchema,
   CommentAnchorSchema,
+  PLAN_LIMITS,
+  PlanTierSchema,
   SheetDataSchema,
   SlidesDataSchema,
   a1ToRowCol,
@@ -47,22 +49,30 @@ describe('@afa/shared', () => {
     expect('nodes' in parsed && parsed.nodes).toHaveLength(1);
   });
 
-  it('rewrites safe afa-asset URLs and blocks traversal attempts', () => {
+  it('rewrites safe pokki-asset and afa-asset URLs and blocks traversal attempts', () => {
     const input =
-      '<img src="afa-asset://hero_img-1"><video src="afa-asset://../../etc/passwd"></video>';
-    const out = rewriteAssetUrls(input, 'https://artifacts.kedalen.dev/', sampleUuid);
-    expect(out).toContain(
-      `https://artifacts.kedalen.dev/a/${sampleUuid}/assets/hero_img-1`,
-    );
+      '<img src="pokki-asset://hero_img-1"><img src="afa-asset://legacy_1"><video src="afa-asset://../../etc/passwd"></video>';
+    const out = rewriteAssetUrls(input, 'https://pokki.me/', sampleUuid);
+    expect(out).toContain(`https://pokki.me/p/${sampleUuid}/assets/hero_img-1`);
+    expect(out).toContain(`https://pokki.me/p/${sampleUuid}/assets/legacy_1`);
     expect(out).toContain('src="about:blank"');
     expect(out).not.toContain('passwd');
   });
 
   it('builds view and fragment edit URLs', () => {
-    expect(buildArtifactUrls('https://artifacts.kedalen.dev', sampleUuid, 'sec123')).toEqual({
-      url: `https://artifacts.kedalen.dev/a/${sampleUuid}`,
-      editUrl: `https://artifacts.kedalen.dev/a/${sampleUuid}#edit=sec123`,
+    expect(buildArtifactUrls('https://pokki.me', sampleUuid, 'sec123')).toEqual({
+      url: `https://pokki.me/p/${sampleUuid}`,
+      editUrl: `https://pokki.me/p/${sampleUuid}#edit=sec123`,
     });
+  });
+
+  it('validates plan tiers and quota limits', () => {
+    expect(PlanTierSchema.options).toEqual(['free', 'maker', 'pro']);
+    expect(PLAN_LIMITS.free.maxArtifacts).toBe(15);
+    expect(PLAN_LIMITS.free.retentionDays).toBe(14);
+    expect(PLAN_LIMITS.maker.priceMonthlyUsd).toBe(5);
+    expect(PLAN_LIMITS.maker.retentionDays).toBeNull();
+    expect(PLAN_LIMITS.pro.maxArtifacts).toBe(1000);
   });
 
   it('converts A1 coordinates and multi-letter columns cleanly', () => {

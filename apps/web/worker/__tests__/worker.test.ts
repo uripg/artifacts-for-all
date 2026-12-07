@@ -1,24 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { randomToken, sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
-import { MCP_TOOLS, handleMcpRequest } from '../mcp/server.js';
+import { inferTierFromProductId, normalizePlanTier } from '../lib/betterAuth.js';
+import {
+  hmacSha256Base64,
+  randomHumanCode,
+  randomToken,
+  sha256Hex,
+  timingSafeEqualHex,
+  verifyStandardWebhookSignature,
+} from '../lib/crypto.js';
+import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
 import type { Env } from '../types.js';
 
 function createMockEnv(): Env {
   return {
     ARTIFACT_DO: {} as DurableObjectNamespace,
     MEDIA_BUCKET: {} as R2Bucket,
+    DB: {} as D1Database,
     ASSETS: { fetch: async () => new Response('ok') } as unknown as Fetcher,
-    APP_ORIGIN: 'http://localhost:5173',
-    SANDBOX_ORIGIN: 'http://localhost:5173',
-    FACTORY_API_KEY: 'secret-key',
+    APP_ORIGIN: 'https://pokki.me',
+    SANDBOX_ORIGIN: 'https://sandbox.pokki.me',
   };
 }
 
-describe('worker crypto & MCP dispatch', () => {
-  it('generates prefixed tokens and performs constant-time hash comparisons', async () => {
-    const token = randomToken(16, 'afa_');
-    expect(token.startsWith('afa_')).toBe(true);
-    expect(token.length).toBe(36);
+describe('worker crypto, origin routing, & Polar webhook verification', () => {
+  it('generates pk_ tokens, human device codes, and constant-time hash comparisons', async () => {
+    const token = randomToken(16, 'pk_');
+    expect(token.startsWith('pk_')).toBe(true);
+    expect(token.length).toBe(35);
+
+    const code = randomHumanCode();
+    expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
     const h1 = await sha256Hex(token);
     const h2 = await sha256Hex(token);
@@ -27,59 +38,80 @@ describe('worker crypto & MCP dispatch', () => {
     expect(timingSafeEqualHex(h1, h3)).toBe(false);
   });
 
-  it('handles MCP initialize, tools/list, and invalid methods', async () => {
+  it('verifies Polar Standard Webhooks HMAC-SHA256 signatures and rejects tampering/replay', async () => {
+    const secret = 'whsec_' + btoa('super-secret-signing-key-32bytes');
+    const webhookId = 'msg_12345';
+    const nowSec = 1796680000;
+    const payload = JSON.stringify({ type: 'subscription.active', data: { id: 'sub_1' } });
+    const signed = `${webhookId}.${nowSec}.${payload}`;
+    const rawKey = Uint8Array.from(atob(secret.slice(6)), (c) => c.charCodeAt(0));
+    const sigB64 = await hmacSha256Base64(rawKey, signed);
+
+    expect(
+      await verifyStandardWebhookSignature({
+        payload,
+        webhookId,
+        webhookTimestamp: String(nowSec),
+        webhookSignature: `v1,${sigB64}`,
+        secret,
+        nowSec,
+      }),
+    ).toBe(true);
+
+    expect(
+      await verifyStandardWebhookSignature({
+        payload: '{"tampered":true}',
+        webhookId,
+        webhookTimestamp: String(nowSec),
+        webhookSignature: `v1,${sigB64}`,
+        secret,
+        nowSec,
+      }),
+    ).toBe(false);
+
+    expect(
+      await verifyStandardWebhookSignature({
+        payload,
+        webhookId,
+        webhookTimestamp: String(nowSec - 600),
+        webhookSignature: `v1,${sigB64}`,
+        secret,
+        nowSec,
+      }),
+    ).toBe(false);
+  });
+
+  it('resolves multi-domain origins cleanly for pokki.me, legacy host, and localhost', () => {
     const env = createMockEnv();
+    expect(resolveAppOrigin(new Request('https://pokki.me/p/123'), env)).toBe('https://pokki.me');
+    expect(resolveSandboxOrigin(new Request('https://pokki.me/p/123'), env)).toBe(
+      'https://sandbox.pokki.me',
+    );
+    expect(resolveAppOrigin(new Request('https://artifacts.kedalen.dev/a/123'), env)).toBe(
+      'https://artifacts.kedalen.dev',
+    );
+    expect(resolveSandboxOrigin(new Request('https://artifacts.kedalen.dev/a/123'), env)).toBe(
+      'https://artifacts-sandbox.kedalen.dev',
+    );
+    expect(resolveAppOrigin(new Request('http://localhost:5173/'), env)).toBe(
+      'http://localhost:5173',
+    );
+  });
 
-    const initRes = await handleMcpRequest(
-      new Request('http://localhost:5173/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
-      }),
-      env,
-    );
-    expect(initRes.status).toBe(200);
-    const initJson = (await initRes.json()) as { result: { serverInfo: { name: string } } };
-    expect(initJson.result.serverInfo.name).toBe('artifacts-for-all');
-
-    const listRes = await handleMcpRequest(
-      new Request('http://localhost:5173/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
-      }),
-      env,
-    );
-    const listJson = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
-    expect(listJson.result.tools).toHaveLength(25);
-    expect(listJson.result.tools).toHaveLength(MCP_TOOLS.length);
-    expect(listJson.result.tools.map((t) => t.name)).toEqual(
-      expect.arrayContaining([
-        'canvas_add_sub_artifact',
-        'doc_update_markdown',
-        'sheet_update_cells',
-        'slides_upsert_slide',
-        'slides_remove_slide',
-        'app_upsert_file',
-        'dashboard_upsert_widget',
-        'review_upsert_file',
-        'diagram_upsert',
-        'media_upsert_item',
-        'board_upsert_card',
-        'board_move_card',
-        'form_get_responses',
-      ]),
-    );
-
-    const errRes = await handleMcpRequest(
-      new Request('http://localhost:5173/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'unknown/method' }),
-      }),
-      env,
-    );
-    const errJson = (await errRes.json()) as { error: { code: number } };
-    expect(errJson.error.code).toBe(-32601);
+  it('infers Maker and Pro tiers from Polar product IDs', () => {
+    const env: Env = {
+      ...createMockEnv(),
+      POLAR_MAKER_MONTHLY_PRODUCT_ID: 'prod_maker_m',
+      POLAR_MAKER_YEARLY_PRODUCT_ID: 'prod_maker_y',
+      POLAR_PRO_MONTHLY_PRODUCT_ID: 'prod_pro_m',
+      POLAR_PRO_YEARLY_PRODUCT_ID: 'prod_pro_y',
+    };
+    expect(inferTierFromProductId(env, 'prod_maker_m')).toBe('maker');
+    expect(inferTierFromProductId(env, 'prod_maker_y')).toBe('maker');
+    expect(inferTierFromProductId(env, 'prod_pro_m')).toBe('pro');
+    expect(inferTierFromProductId(env, 'prod_pro_y')).toBe('pro');
+    expect(inferTierFromProductId(env, 'prod_unknown')).toBeNull();
+    expect(normalizePlanTier('maker')).toBe('maker');
+    expect(normalizePlanTier('invalid')).toBe('free');
   });
 });

@@ -1,5 +1,5 @@
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
-const ASSET_URI_RE = /afa-asset:\/\/([a-zA-Z0-9_-]+)/g;
+const ASSET_URI_RE = /(?:pokki-asset|afa-asset):\/\/([a-zA-Z0-9_-]+)/g;
 const UUID_V4_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -12,8 +12,8 @@ export function isSafeIdentifier(value: string): boolean {
 }
 
 /**
- * Rewrites `afa-asset://<assetId>` references in HTML artifacts to authenticated
- * factory asset URLs while rejecting unsafe/path-traversal asset identifiers.
+ * Rewrites `pokki-asset://<assetId>` and legacy `afa-asset://<assetId>` references
+ * in HTML frames to authenticated Pokki asset URLs while rejecting path-traversal attempts.
  */
 export function rewriteAssetUrls(
   html: string,
@@ -24,11 +24,11 @@ export function rewriteAssetUrls(
     throw new Error('Invalid artifactId');
   }
   const cleanOrigin = appOrigin.replace(/\/+$/, '');
-  return html.replace(/afa-asset:\/\/([^\s"'`<>)]+)/g, (_match, rawId: string) => {
+  return html.replace(/(?:pokki-asset|afa-asset):\/\/([^\s"'`<>)]+)/g, (_match, rawId: string) => {
     if (!SAFE_ID_RE.test(rawId)) {
       return 'about:blank';
     }
-    return `${cleanOrigin}/a/${artifactId}/assets/${rawId}`;
+    return `${cleanOrigin}/p/${artifactId}/assets/${rawId}`;
   });
 }
 
@@ -48,7 +48,7 @@ export function buildArtifactUrls(
   editSecret?: string,
 ): { url: string; editUrl?: string } {
   const cleanOrigin = appOrigin.replace(/\/+$/, '');
-  const url = `${cleanOrigin}/a/${id}`;
+  const url = `${cleanOrigin}/p/${id}`;
   return editSecret ? { url, editUrl: `${url}#edit=${editSecret}` } : { url };
 }
 

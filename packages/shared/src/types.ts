@@ -1179,6 +1179,8 @@ export const ArtifactSummarySchema = z.object({
   commentCount: z.number().int().nonnegative(),
   unresolvedCommentCount: z.number().int().nonnegative(),
   canEdit: z.boolean(),
+  expiresAt: z.number().int().nullable().optional(),
+  ownerId: z.string().nullable().optional(),
 });
 export type ArtifactView = z.infer<typeof ArtifactSummarySchema>;
 
@@ -1356,4 +1358,93 @@ export interface PeerPresence {
     itemId?: string;
     label?: string;
   };
+}
+
+export const PlanTierSchema = z.enum(['free', 'maker', 'pro']);
+export type PlanTier = z.infer<typeof PlanTierSchema>;
+
+export interface PlanLimits {
+  tier: PlanTier;
+  name: string;
+  priceMonthlyUsd: number;
+  priceYearlyUsd: number;
+  maxArtifacts: number;
+  maxStorageBytes: number;
+  maxUploadBytes: number;
+  retentionDays: number | null;
+}
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+export const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
+  free: {
+    tier: 'free',
+    name: 'Free',
+    priceMonthlyUsd: 0,
+    priceYearlyUsd: 0,
+    maxArtifacts: 15,
+    maxStorageBytes: 250 * MB,
+    maxUploadBytes: 10 * MB,
+    retentionDays: 14,
+  },
+  maker: {
+    tier: 'maker',
+    name: 'Maker',
+    priceMonthlyUsd: 5,
+    priceYearlyUsd: 48,
+    maxArtifacts: 150,
+    maxStorageBytes: 5 * GB,
+    maxUploadBytes: 50 * MB,
+    retentionDays: null,
+  },
+  pro: {
+    tier: 'pro',
+    name: 'Pro',
+    priceMonthlyUsd: 15,
+    priceYearlyUsd: 144,
+    maxArtifacts: 1000,
+    maxStorageBytes: 50 * GB,
+    maxUploadBytes: 100 * MB,
+    retentionDays: null,
+  },
+};
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  provider: string;
+  plan: PlanTier;
+  subscriptionStatus: string | null;
+  currentPeriodEnd: number | null;
+  createdAt: number;
+}
+
+export interface AccountUsage {
+  plan: PlanTier;
+  limits: PlanLimits;
+  activeArtifacts: number;
+  storageBytes: number;
+}
+
+export interface OwnedPokkiSummary {
+  id: string;
+  type: ArtifactType;
+  title: string;
+  url: string;
+  editUrl: string;
+  storageBytes: number;
+  expiresAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CliTokenSummary {
+  id: string;
+  name: string;
+  prefix: string;
+  lastUsedAt: number | null;
+  createdAt: number;
 }

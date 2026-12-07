@@ -123,7 +123,7 @@ export function MediaStudio({
 
   const resolveMediaSrc = (item: MediaItem, compare = false) => {
     const assetId = compare ? item.compareAssetId : item.assetId;
-    if (assetId) return `/a/${artifactId}/assets/${assetId}`;
+    if (assetId) return `/p/${artifactId}/assets/${assetId}`;
     return (compare ? item.compareUrl : item.url) || '';
   };
 

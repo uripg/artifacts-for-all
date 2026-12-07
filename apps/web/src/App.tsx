@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getStoredTheme, setStoredTheme } from './lib/storage.js';
 import { HomePage } from './pages/HomePage.js';
 import { ArtifactPage } from './pages/ArtifactPage.js';
+import { CliAuthPage } from './pages/CliAuthPage.js';
 
 export function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
@@ -38,12 +39,16 @@ export function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('embed') === '1';
 
-  const artifactMatch = /^\/a\/([0-9a-f-]{36})\/?$/i.exec(pathname);
-  if (artifactMatch) {
+  if (pathname === '/cli-auth' || pathname === '/cli-auth/') {
+    return <CliAuthPage onNavigateHome={() => navigate('/')} />;
+  }
+
+  const pokkiMatch = /^\/[pa]\/([0-9a-f-]{36})\/?$/i.exec(pathname);
+  if (pokkiMatch) {
     return (
       <ArtifactPage
-        key={artifactMatch[1]}
-        artifactId={artifactMatch[1]}
+        key={pokkiMatch[1]}
+        artifactId={pokkiMatch[1]!}
         theme={theme}
         embed={embed}
         onToggleTheme={toggleTheme}
@@ -52,5 +57,12 @@ export function App() {
     );
   }
 
-  return <HomePage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
+  return (
+    <HomePage
+      theme={theme}
+      initialSection={pathname === '/pricing' ? 'pricing' : undefined}
+      onToggleTheme={toggleTheme}
+      onNavigate={navigate}
+    />
+  );
 }

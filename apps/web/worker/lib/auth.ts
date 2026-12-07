@@ -1,0 +1,145 @@
+import {
+  PLAN_LIMITS,
+  type AccountUsage,
+  type PlanTier,
+  type UserProfile,
+} from '@afa/shared';
+import type { Env } from '../types.js';
+import {
+  createBetterAuth,
+  normalizePlanTier,
+  syncUserPokkiRetention,
+} from './betterAuth.js';
+import { randomToken, sha256Hex } from './crypto.js';
+
+export { normalizePlanTier, syncUserPokkiRetention };
+
+interface UserRow {
+  id: string;
+  email: string;
+  name: string;
+  image: string | null;
+  provider_id?: string | null;
+  plan: string;
+  polar_customer_id: string | null;
+  polar_subscription_id: string | null;
+  subscription_status: string | null;
+  current_period_end: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+function mapUserRow(row: UserRow): UserProfile {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    avatarUrl: row.image,
+    provider: row.provider_id || 'google',
+    plan: normalizePlanTier(row.plan),
+    subscriptionStatus: row.subscription_status,
+    currentPeriodEnd: row.current_period_end,
+    createdAt: Number(row.created_at),
+  };
+}
+
+export interface AuthContext {
+  user: UserProfile;
+  authMethod: 'cli_token' | 'session';
+}
+
+export async function resolveAuthUser(
+  request: Request,
+  env: Env,
+): Promise<AuthContext | null> {
+  if (!env.DB) return null;
+  const now = Date.now();
+
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer.startsWith('pk_')) {
+      const tokenHash = await sha256Hex(bearer);
+      const row = await env.DB.prepare(
+        `SELECT u.*,
+                t.id AS cli_token_id,
+                (SELECT a.provider_id FROM account a WHERE a.user_id = u.id LIMIT 1) AS provider_id
+         FROM cli_tokens t
+         JOIN user u ON u.id = t.user_id
+         WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
+      )
+        .bind(tokenHash)
+        .first<UserRow & { cli_token_id: string }>();
+
+      if (row) {
+        await env.DB.prepare('UPDATE cli_tokens SET last_used_at = ? WHERE id = ?')
+          .bind(now, row.cli_token_id)
+          .run();
+        return { user: mapUserRow(row), authMethod: 'cli_token' };
+      }
+      return null;
+    }
+  }
+
+  if (!request.headers.get('Cookie')) {
+    return null;
+  }
+
+  const ba = createBetterAuth(env, request);
+  const session = await ba.api.getSession({ headers: request.headers });
+  const userId = session?.user?.id;
+  if (!userId) return null;
+
+  const row = await env.DB.prepare(
+    `SELECT u.*,
+            (SELECT a.provider_id FROM account a WHERE a.user_id = u.id LIMIT 1) AS provider_id
+     FROM user u
+     WHERE u.id = ?`,
+  )
+    .bind(userId)
+    .first<UserRow>();
+
+  if (!row) return null;
+  return { user: mapUserRow(row), authMethod: 'session' };
+}
+
+export async function getUserUsage(env: Env, user: UserProfile): Promise<AccountUsage> {
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS cnt, COALESCE(SUM(storage_bytes), 0) AS bytes
+     FROM pokkis
+     WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+  )
+    .bind(user.id, now)
+    .first<{ cnt: number; bytes: number }>();
+
+  const plan: PlanTier = user.plan;
+  return {
+    plan,
+    limits: PLAN_LIMITS[plan],
+    activeArtifacts: Number(row?.cnt ?? 0),
+    storageBytes: Number(row?.bytes ?? 0),
+  };
+}
+
+export async function createCliToken(
+  env: Env,
+  userId: string,
+  name: string,
+): Promise<{ id: string; token: string; prefix: string; name: string }> {
+  const now = Date.now();
+  const token = randomToken(24, 'pk_');
+  const prefix = token.slice(0, 10);
+  const tokenHash = await sha256Hex(token);
+  const id = crypto.randomUUID();
+  const safeName = name.trim().slice(0, 80) || 'Pokki CLI';
+
+  await env.DB.prepare(
+    `INSERT INTO cli_tokens (id, user_id, name, token_hash, prefix, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(id, userId, safeName, tokenHash, prefix, now)
+    .run();
+
+  return { id, token, prefix, name: safeName };
+}

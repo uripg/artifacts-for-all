@@ -22,7 +22,7 @@ interface ShareModalProps {
 export function ShareModal({ artifactId, editSecret, onClose }: ShareModalProps) {
   const [copied, setCopied] = useState<string | null>(null);
   const origin = window.location.origin;
-  const viewUrl = `${origin}/a/${artifactId}`;
+  const viewUrl = `${origin}/p/${artifactId}`;
   const editUrl = editSecret ? `${viewUrl}#edit=${editSecret}` : null;
 
   const copy = async (key: string, text: string) => {
@@ -40,7 +40,7 @@ export function ShareModal({ artifactId, editSecret, onClose }: ShareModalProps)
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Share Private Artifact</DialogTitle>
+          <DialogTitle>Share Private Pokki</DialogTitle>
           <DialogDescription>
             Private by default (<code>noindex, nofollow</code>). Only people with the exact UUID link
             can access it.
@@ -106,7 +106,7 @@ export function ShareModal({ artifactId, editSecret, onClose }: ShareModalProps)
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={() => copy('cli', `afa comments ${artifactId}`)}
+                onClick={() => copy('cli', `pokki comments ${artifactId}`)}
               >
                 {copied === 'cli' ? (
                   <CheckIcon data-icon="inline-start" />
@@ -119,7 +119,7 @@ export function ShareModal({ artifactId, editSecret, onClose }: ShareModalProps)
             <CardContent>
               <Input
                 readOnly
-                value={`afa comments ${artifactId}`}
+                value={`pokki comments ${artifactId}`}
                 className="font-mono text-xs"
               />
             </CardContent>

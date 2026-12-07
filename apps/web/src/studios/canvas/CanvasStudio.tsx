@@ -71,6 +71,7 @@ import {
   getCanvasSubSecrets,
   uploadAsset,
 } from '../../lib/api.js';
+import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 import { PageFrameNode } from './nodes/PageFrameNode.js';
 import { HtmlNode } from './nodes/HtmlNode.js';
 import { ImageNode } from './nodes/ImageNode.js';
@@ -116,15 +117,6 @@ function isNodeInsidePage(node: CanvasNode, page: CanvasPage): boolean {
     cy >= page.y &&
     cy <= page.y + page.height
   );
-}
-
-function resolveClientSandboxOrigin(): string {
-  if (typeof window === 'undefined') return 'https://artifacts-sandbox.kedalen.dev';
-  const h = window.location.hostname;
-  if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') {
-    return window.location.origin;
-  }
-  return 'https://artifacts-sandbox.kedalen.dev';
 }
 
 function RemoteCursors({ peers }: { peers: PeerPresence[] }) {
@@ -977,7 +969,7 @@ function CanvasInner({
         const raw = draftLinkInput.trim();
         const uuidMatch = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(raw);
         if (!uuidMatch) {
-          throw new Error('Paste a valid /a/<uuid> URL or artifact UUID.');
+          throw new Error('Paste a valid /p/<uuid> or /a/<uuid> URL or Pokki UUID.');
         }
         const targetId = uuidMatch[1]!;
         if (targetId.toLowerCase() === artifactId.toLowerCase()) {
@@ -1110,7 +1102,7 @@ function CanvasInner({
                 icon: <ExternalLink className="size-3.5 text-muted-foreground" />,
                 onSelect: () => {
                   const sec = subSecrets[node.artifactId];
-                  const href = `/a/${node.artifactId}${sec ? `#edit=${encodeURIComponent(sec)}` : ''}`;
+                  const href = `/p/${node.artifactId}${sec ? `#edit=${encodeURIComponent(sec)}` : ''}`;
                   window.open(href, '_blank', 'noopener,noreferrer');
                 },
               },
@@ -1441,7 +1433,7 @@ function CanvasInner({
                       label="Open"
                       onClick={() => {
                         const sec = subSecrets[selectedNode.artifactId];
-                        const href = `/a/${selectedNode.artifactId}${sec ? `#edit=${encodeURIComponent(sec)}` : ''}`;
+                        const href = `/p/${selectedNode.artifactId}${sec ? `#edit=${encodeURIComponent(sec)}` : ''}`;
                         window.open(href, '_blank', 'noopener,noreferrer');
                       }}
                     />
@@ -1667,7 +1659,7 @@ function CanvasInner({
               <Input
                 value={draftLinkInput}
                 onChange={(e) => setDraftLinkInput(e.target.value)}
-                placeholder="https://artifacts.kedalen.dev/a/<uuid> or raw UUID"
+                placeholder="https://pokki.me/p/<uuid> or raw UUID"
                 className="font-mono text-xs"
               />
             </Field>
@@ -1736,7 +1728,7 @@ function CanvasInner({
                 <DialogTitle className="truncate">{fullscreenNode.title}</DialogTitle>
               </div>
               <a
-                href={`/a/${fullscreenNode.artifactId}${subSecrets[fullscreenNode.artifactId] ? `#edit=${encodeURIComponent(subSecrets[fullscreenNode.artifactId]!)}` : ''}`}
+                href={`/p/${fullscreenNode.artifactId}${subSecrets[fullscreenNode.artifactId] ? `#edit=${encodeURIComponent(subSecrets[fullscreenNode.artifactId]!)}` : ''}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border border-border px-2.5 text-xs font-[510] text-foreground transition-colors hover:bg-accent"
@@ -1745,7 +1737,7 @@ function CanvasInner({
               </a>
             </DialogHeader>
             <iframe
-              src={`/a/${fullscreenNode.artifactId}?embed=1${subSecrets[fullscreenNode.artifactId] ? `#edit=${encodeURIComponent(subSecrets[fullscreenNode.artifactId]!)}` : ''}`}
+              src={`/p/${fullscreenNode.artifactId}?embed=1${subSecrets[fullscreenNode.artifactId] ? `#edit=${encodeURIComponent(subSecrets[fullscreenNode.artifactId]!)}` : ''}`}
               title={fullscreenNode.title}
               className="min-h-0 flex-1 rounded-[10px] border border-border bg-background"
             />

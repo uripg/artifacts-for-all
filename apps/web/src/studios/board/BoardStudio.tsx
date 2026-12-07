@@ -1302,7 +1302,7 @@ export function BoardStudio({
                       linkedArtifactUrl: e.target.value || undefined,
                     })
                   }
-                  placeholder="https://artifacts.kedalen.dev/a/..."
+                  placeholder="https://pokki.me/p/..."
                   className="font-mono text-xs"
                 />
               </Field>

@@ -1,49 +1,83 @@
-#!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ArtifactTypeSchema, type ArtifactType, type HtmlViewport, rowColToA1 } from '@afa/shared';
 
-interface AfaConfig {
+interface PokkiUserConfig {
+  id: string;
+  email: string;
+  name: string;
+  plan: string;
+}
+
+interface PokkiConfig {
   url: string;
-  apiKey?: string;
+  accessToken?: string;
+  user?: PokkiUserConfig;
   tokens: Record<string, { writeToken: string; editSecret?: string }>;
 }
 
-const DEFAULT_URL = 'https://artifacts.kedalen.dev';
+const DEFAULT_URL = 'https://pokki.me';
 
 function getConfigPath(): string {
-  if (process.env.AFA_CONFIG_PATH) return process.env.AFA_CONFIG_PATH;
-  return path.join(os.homedir(), '.config', 'afa', 'config.json');
+  if (process.env.POKKI_CONFIG_PATH) return process.env.POKKI_CONFIG_PATH;
+  return path.join(os.homedir(), '.config', 'pokki', 'config.json');
 }
 
-async function loadConfig(): Promise<AfaConfig> {
+async function loadConfig(): Promise<PokkiConfig> {
   const cfgPath = getConfigPath();
-  let stored: Partial<AfaConfig> = {};
+  let stored: Partial<PokkiConfig> = {};
   try {
     const raw = await fs.readFile(cfgPath, 'utf8');
-    stored = JSON.parse(raw) as Partial<AfaConfig>;
+    stored = JSON.parse(raw) as Partial<PokkiConfig>;
   } catch {
     // ignore missing config
   }
   return {
-    url: (process.env.AFA_URL || stored.url || DEFAULT_URL).replace(/\/+$/, ''),
-    apiKey: process.env.AFA_API_KEY || stored.apiKey,
+    url: (process.env.POKKI_URL || stored.url || DEFAULT_URL).replace(/\/+$/, ''),
+    accessToken: process.env.POKKI_TOKEN || stored.accessToken,
+    user: stored.user,
     tokens: stored.tokens || {},
   };
 }
 
-async function saveConfig(cfg: AfaConfig): Promise<void> {
+async function saveConfig(cfg: PokkiConfig): Promise<void> {
   const cfgPath = getConfigPath();
   await fs.mkdir(path.dirname(cfgPath), { recursive: true });
   await fs.writeFile(cfgPath, JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
+}
+
+function tryOpenBrowser(url: string): void {
+  try {
+    const cmd =
+      process.platform === 'darwin'
+        ? 'open'
+        : process.platform === 'win32'
+          ? 'cmd'
+          : 'xdg-open';
+    const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+  } catch {
+    // Ignore if running headless / SSH
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 function parseFlags(args: string[]) {
   const positionals: string[] = [];
   const flags: Record<string, string | boolean> = {};
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+    const arg = args[i]!;
     if (arg.startsWith('--')) {
       const key = arg.slice(2);
       const next = args[i + 1];
@@ -119,44 +153,67 @@ async function apiJson(
   return { status: res.status, data };
 }
 
-function requireWriteToken(
-  cfg: AfaConfig,
+function requireAuthToken(cfg: PokkiConfig): string {
+  if (!cfg.accessToken) {
+    throw new Error('Not signed in. Run `pokki login` first to link your Pokki account.');
+  }
+  return cfg.accessToken;
+}
+
+function authWriteHeaders(
+  cfg: PokkiConfig,
   id: string,
   flags: Record<string, string | boolean>,
-): string {
-  const explicit = strFlag(flags, 'token') || process.env.AFA_WRITE_TOKEN;
-  if (explicit) return explicit;
-  const saved = cfg.tokens[id]?.writeToken;
-  if (saved) return saved;
-  throw new Error(
-    `No writeToken found for ${id}. Pass --token <writeToken> or create via afa.`,
-  );
+  jsonContent = true,
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (jsonContent) headers['Content-Type'] = 'application/json';
+  const explicit = strFlag(flags, 'token') || process.env.POKKI_WRITE_TOKEN;
+  const savedWriteToken = explicit || cfg.tokens[id]?.writeToken;
+  if (savedWriteToken) headers['X-Write-Token'] = savedWriteToken;
+  if (cfg.accessToken) headers.Authorization = `Bearer ${cfg.accessToken}`;
+  if (!savedWriteToken && !cfg.accessToken) {
+    throw new Error(`No credentials found. Run \`pokki login\` or pass --token <writeToken>.`);
+  }
+  return headers;
 }
 
 function printHelp() {
-  console.log(`afa — Artifacts for All CLI
+  console.log(`pokki — Interactive Pokki Workspaces CLI
 
 Usage:
-  afa config set [--url <url>] [--api-key <key>]
-  afa config show
-  afa create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
-  afa get <id> [--json]
-  afa push <id> --file <path> [--title <title>] [--message <msg>]
-  afa canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
-  afa canvas add-html <id> --file <htmlPath> --title <title> [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--viewport desktop|tablet|mobile|custom]
-  afa canvas add-markdown <id> (--content <text> | --file <mdPath>) [--title <title>] [--x N] [--y N]
-  afa canvas add-artifact <id> --type <type> --title <title> [--file <jsonOrMdPath>] [--link <existingArtifactId>] [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--json]
-  afa doc push <id> --file <mdPath> [--append]
-  afa sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
-  afa slides add <id> --file <slideJsonPath> [--index N]
-  afa app push-file <id> --file <path> [--remote-path <name>] [--lang html|css|js|json|md]
-  afa board add-card <id> --title <title> [--column <columnId>] [--priority low|medium|high|urgent] [--assignee <name>]
-  afa board move <id> <cardId> <columnId>
-  afa form responses <id>
-  afa upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
-  afa comments <id> [--unresolved] [--json]
-  afa reply <id> <commentId> --body <text> [--resolve]
-  afa delete <id>
+  pokki login [--url <url>] [--label <name>]
+  pokki logout
+  pokki whoami [--json]
+  pokki usage [--json]
+  pokki list [--json]
+  pokki upgrade [maker|pro] [--yearly]
+  pokki skill
+  pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
+  pokki get <id> [--json]
+  pokki push <id> --file <path> [--title <title>] [--message <msg>]
+  pokki delete <id>
+  pokki upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
+  pokki canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
+  pokki canvas add-html <id> --file <htmlPath> --title <title> [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--viewport desktop|tablet|mobile|custom]
+  pokki canvas add-markdown <id> (--content <text> | --file <mdPath>) [--title <title>] [--x N] [--y N]
+  pokki canvas add-artifact <id> --type <type> --title <title> [--file <jsonOrMdPath>] [--link <existingId>] [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--json]
+  pokki canvas remove-node <id> <nodeId>
+  pokki canvas connect <id> --from <nodeId> --to <nodeId> [--label <text>] [--animated]
+  pokki doc push <id> --file <mdPath> [--append]
+  pokki sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
+  pokki slides add <id> --file <slideJsonPath> [--index N]
+  pokki slides remove <id> <slideId>
+  pokki app push-file <id> --file <path> [--remote-path <name>] [--lang html|css|js|json|md]
+  pokki dashboard upsert-widget <id> --file <widgetJsonPath>
+  pokki review upsert-file <id> --file <reviewFileJsonPath>
+  pokki diagram push <id> --file <diagramJsonPath>
+  pokki media add-item <id> --title <title> --url <url> [--kind image|video|audio] [--compare-url <url>]
+  pokki board add-card <id> --title <title> [--column <columnId>] [--priority low|medium|high|urgent] [--assignee <name>]
+  pokki board move <id> <cardId> <columnId>
+  pokki form responses <id>
+  pokki comments <id> [--unresolved] [--json]
+  pokki reply <id> <commentId> --body <text> [--resolve]
 `);
 }
 
@@ -175,27 +232,32 @@ async function main() {
     return;
   }
 
+  if (cmd === 'skill') {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const skillPath = path.resolve(here, '../SKILL.md');
+    console.log(await fs.readFile(skillPath, 'utf8'));
+    return;
+  }
+
   const cfg = await loadConfig();
 
   if (cmd === 'config') {
     const { flags } = parseFlags(rest);
     if (subcmd === 'set') {
       const nextUrl = strFlag(flags, 'url');
-      const nextKey = strFlag(flags, 'api-key');
       if (nextUrl) cfg.url = nextUrl.replace(/\/+$/, '');
-      if (nextKey !== undefined) cfg.apiKey = nextKey;
       await saveConfig(cfg);
-      console.log(`Saved config to ${getConfigPath()}`);
+      console.log(`Updated config at ${getConfigPath()}`);
       return;
     }
     if (subcmd === 'show') {
       console.log(
         JSON.stringify(
           {
-            configPath: getConfigPath(),
             url: cfg.url,
-            hasApiKey: Boolean(cfg.apiKey),
-            savedArtifactTokens: Object.keys(cfg.tokens).length,
+            signedInAs: cfg.user?.email || null,
+            hasAccessToken: Boolean(cfg.accessToken),
+            savedTokenCount: Object.keys(cfg.tokens).length,
           },
           null,
           2,
@@ -206,23 +268,177 @@ async function main() {
     throw new Error(`Unknown config subcommand: ${subcmd}`);
   }
 
+  if (cmd === 'login') {
+    const { flags } = parseFlags(subcmd ? [subcmd, ...rest] : rest);
+    const targetUrl = (strFlag(flags, 'url') || cfg.url).replace(/\/+$/, '');
+    const label = strFlag(flags, 'label') || `${os.hostname()} (${process.platform})`;
+
+    const startRes = await apiJson(`${targetUrl}/api/v1/auth/device/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label }),
+    });
+
+    const deviceCode = String(startRes.data.deviceCode);
+    const userCode = String(startRes.data.userCode);
+    const verificationUrl = String(startRes.data.verificationUrl);
+    const intervalMs = Math.max(1500, Number(startRes.data.intervalSec || 2) * 1000);
+    const expiresInSec = Number(startRes.data.expiresInSec || 600);
+
+    console.log('');
+    console.log(`  Pokki CLI Authentication`);
+    console.log(`  Verification Code: ${userCode}`);
+    console.log(`  Open in browser:   ${verificationUrl}`);
+    console.log('');
+    tryOpenBrowser(verificationUrl);
+    console.log('  Waiting for browser approval...');
+
+    const deadline = Date.now() + expiresInSec * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, intervalMs));
+      const pollRes = await fetch(`${targetUrl}/api/v1/auth/device/poll`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceCode }),
+      });
+      const pollJson = (await pollRes.json().catch(() => ({}))) as {
+        status?: string;
+        token?: string;
+        user?: PokkiUserConfig;
+        usage?: {
+          plan: string;
+          activeArtifacts: number;
+          limits: { maxArtifacts: number; retentionDays: number | null };
+        };
+      };
+      if (pollRes.status === 410 || pollJson.status === 'expired') {
+        throw new Error('Device code expired. Please run `pokki login` again.');
+      }
+      if (pollJson.status === 'approved' && pollJson.token) {
+        cfg.url = targetUrl;
+        cfg.accessToken = pollJson.token;
+        cfg.user = pollJson.user;
+        await saveConfig(cfg);
+        console.log(`\n  Signed in as ${pollJson.user?.name || ''} (${pollJson.user?.email || 'account'})`);
+        if (pollJson.usage) {
+          const ttlNote = pollJson.usage.limits.retentionDays
+            ? `${pollJson.usage.limits.retentionDays}-day retention (upgrade at ${targetUrl}/pricing for permanent storage)`
+            : 'Permanent retention';
+          console.log(
+            `  Plan: ${pollJson.usage.plan.toUpperCase()} (${pollJson.usage.activeArtifacts}/${pollJson.usage.limits.maxArtifacts} active Pokkis · ${ttlNote})`,
+          );
+        }
+        console.log(`  Saved credentials to ${getConfigPath()}\n`);
+        return;
+      }
+    }
+    throw new Error('Timed out waiting for browser authorization.');
+  }
+
+  if (cmd === 'logout') {
+    delete cfg.accessToken;
+    delete cfg.user;
+    await saveConfig(cfg);
+    console.log('Signed out of Pokki CLI.');
+    return;
+  }
+
+  if (cmd === 'whoami' || cmd === 'usage') {
+    const { flags } = parseFlags(subcmd ? [subcmd, ...rest] : rest);
+    const token = requireAuthToken(cfg);
+    const res = await apiJson(`${cfg.url}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.data.user) {
+      throw new Error('Session token is invalid or revoked. Run `pokki login` again.');
+    }
+    if (flags.json) {
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+    const u = res.data.user as PokkiUserConfig;
+    const usage = res.data.usage as {
+      activeArtifacts: number;
+      storageBytes: number;
+      limits: {
+        name: string;
+        maxArtifacts: number;
+        maxStorageBytes: number;
+        maxUploadBytes: number;
+        retentionDays: number | null;
+      };
+    };
+    console.log(`${u.name} <${u.email}>`);
+    console.log(`Plan:       ${usage.limits.name}`);
+    console.log(`Pokkis:     ${usage.activeArtifacts} / ${usage.limits.maxArtifacts}`);
+    console.log(
+      `Storage:    ${formatBytes(usage.storageBytes)} / ${formatBytes(usage.limits.maxStorageBytes)}`,
+    );
+    console.log(`Max Upload: ${formatBytes(usage.limits.maxUploadBytes)}`);
+    console.log(
+      `Retention:  ${usage.limits.retentionDays ? `${usage.limits.retentionDays} days (Free tier)` : 'Permanent'}`,
+    );
+    return;
+  }
+
+  if (cmd === 'list') {
+    const { flags } = parseFlags(subcmd ? [subcmd, ...rest] : rest);
+    const token = requireAuthToken(cfg);
+    const res = await apiJson(`${cfg.url}/api/v1/me/pokkis`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+    const items = (res.data.pokkis as Array<{
+      id: string;
+      type: string;
+      title: string;
+      url: string;
+      expiresAt: number | null;
+      storageBytes: number;
+    }>) || [];
+    if (items.length === 0) {
+      console.log('No active Pokkis yet. Create one with `pokki create doc --title "Spec"`.');
+      return;
+    }
+    for (const item of items) {
+      const ttl = item.expiresAt
+        ? ` · expires in ${Math.max(0, Math.ceil((item.expiresAt - Date.now()) / 86_400_000))}d`
+        : '';
+      console.log(`[${item.type}] ${item.title} (${item.id}${ttl})`);
+      console.log(`  ${item.url}`);
+    }
+    return;
+  }
+
+  if (cmd === 'upgrade') {
+    const args = subcmd ? [subcmd, ...rest] : rest;
+    const { positionals, flags } = parseFlags(args);
+    const tier = positionals[0] === 'pro' ? 'pro' : 'maker';
+    const interval = flags.yearly ? 'year' : 'month';
+    const pricingUrl = `${cfg.url}/pricing`;
+    console.log(`Open pricing & Polar checkout (${tier} / ${interval}): ${pricingUrl}`);
+    tryOpenBrowser(pricingUrl);
+    return;
+  }
+
   if (cmd === 'create') {
     const type = ArtifactTypeSchema.parse(subcmd) as ArtifactType;
     const { flags } = parseFlags(rest);
     const title = strFlag(flags, 'title') || `Untitled ${type}`;
     const filePath = strFlag(flags, 'file');
-    let data: unknown;
-    if (filePath) {
-      data = await readArtifactDataFile(type, filePath);
-    }
-
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (cfg.apiKey) headers['X-Factory-Key'] = cfg.apiKey;
+    const data = filePath ? await readArtifactDataFile(type, filePath) : undefined;
+    const token = requireAuthToken(cfg);
 
     const res = await apiJson(`${cfg.url}/api/v1/artifacts`, {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ type, title, data, author: 'afa-cli' }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ type, title, data, author: cfg.user?.name || 'pokki-cli' }),
     });
 
     const id = String(res.data.id);
@@ -235,19 +451,24 @@ async function main() {
     if (flags.json) {
       console.log(JSON.stringify(res.data, null, 2));
     } else {
-      console.log(`Created ${type}: ${id}`);
+      console.log(`Created ${type} Pokki: ${id}`);
       console.log(`View URL: ${res.data.url}`);
       console.log(`Edit URL: ${res.data.editUrl}`);
-      console.log(`Write Token saved to ${getConfigPath()}`);
+      if (res.data.expiresAt) {
+        console.log(`Expires:  ${new Date(Number(res.data.expiresAt)).toISOString().slice(0, 10)} (Free 14-day TTL)`);
+      }
     }
     return;
   }
 
   if (cmd === 'get') {
     const id = subcmd;
-    if (!id) throw new Error('Missing artifact ID');
+    if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
-    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, { method: 'GET' });
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, {
+      method: 'GET',
+      headers: cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {},
+    });
     if (flags.json) {
       console.log(JSON.stringify(res.data, null, 2));
     } else {
@@ -259,26 +480,28 @@ async function main() {
 
   if (cmd === 'push') {
     const id = subcmd;
-    if (!id) throw new Error('Missing artifact ID');
+    if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
     const filePath = strFlag(flags, 'file');
     if (!filePath) throw new Error('Missing --file <path>');
-    const writeToken = requireWriteToken(cfg, id, flags);
+    const headers = authWriteHeaders(cfg, id, flags);
 
     const raw = await fs.readFile(filePath, 'utf8');
-    const payloadData = filePath.endsWith('.md') ? { markdown: raw } : JSON.parse(raw);
+    let data: unknown;
+    if (filePath.endsWith('.md')) {
+      data = { markdown: raw };
+    } else {
+      data = JSON.parse(raw);
+    }
 
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Write-Token': writeToken,
-      },
+      headers,
       body: JSON.stringify({
         title: strFlag(flags, 'title'),
-        data: payloadData,
-        message: strFlag(flags, 'message') || `Pushed from ${path.basename(filePath)}`,
-        author: 'afa-cli',
+        data,
+        message: strFlag(flags, 'message') || 'CLI push',
+        author: 'pokki-cli',
       }),
     });
     console.log(`Updated ${id} -> v${res.data.version}`);
@@ -289,8 +512,8 @@ async function main() {
     const action = subcmd;
     const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
-    if (!id) throw new Error('Missing artifact ID');
-    const writeToken = requireWriteToken(cfg, id, flags);
+    if (!id) throw new Error('Missing Pokki ID');
+    const headers = authWriteHeaders(cfg, id, flags);
 
     if (action === 'add-page') {
       const title = strFlag(flags, 'title') || 'Page';
@@ -304,8 +527,8 @@ async function main() {
       };
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/pages`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ page, author: 'afa-cli' }),
+        headers,
+        body: JSON.stringify({ page, author: 'pokki-cli' }),
       });
       console.log(JSON.stringify(res.data.page, null, 2));
       return;
@@ -337,8 +560,8 @@ async function main() {
       };
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/nodes`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ node, author: 'afa-cli' }),
+        headers,
+        body: JSON.stringify({ node, author: 'pokki-cli' }),
       });
       console.log(JSON.stringify(res.data.node, null, 2));
       return;
@@ -346,9 +569,7 @@ async function main() {
 
     if (action === 'add-markdown') {
       const filePath = strFlag(flags, 'file');
-      const content = filePath
-        ? await fs.readFile(filePath, 'utf8')
-        : strFlag(flags, 'content');
+      const content = filePath ? await fs.readFile(filePath, 'utf8') : strFlag(flags, 'content');
       if (content === undefined) throw new Error('Provide --content or --file');
       const node = {
         id: strFlag(flags, 'id') || `md-${Date.now().toString(36)}`,
@@ -363,8 +584,8 @@ async function main() {
       };
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/nodes`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ node, author: 'afa-cli' }),
+        headers,
+        body: JSON.stringify({ node, author: 'pokki-cli' }),
       });
       console.log(JSON.stringify(res.data.node, null, 2));
       return;
@@ -393,8 +614,8 @@ async function main() {
         };
         const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/nodes`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-          body: JSON.stringify({ node, author: 'afa-cli' }),
+          headers,
+          body: JSON.stringify({ node, author: 'pokki-cli' }),
         });
         console.log(JSON.stringify(res.data.node, null, 2));
         return;
@@ -408,7 +629,7 @@ async function main() {
         subtitle: strFlag(flags, 'subtitle'),
         data,
         pageId: strFlag(flags, 'page'),
-        author: 'afa-cli',
+        author: 'pokki-cli',
       };
       if (strFlag(flags, 'id')) payload.nodeId = strFlag(flags, 'id');
       if (flags.x !== undefined) payload.x = numFlag(flags, 'x', 80);
@@ -418,10 +639,16 @@ async function main() {
 
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/sub-artifacts`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+        headers,
         body: JSON.stringify(payload),
       });
-      const child = res.data.child as { id: string; writeToken: string; editSecret: string; url: string; editUrl: string };
+      const child = res.data.child as {
+        id: string;
+        writeToken: string;
+        editSecret: string;
+        url: string;
+        editUrl: string;
+      };
       cfg.tokens[child.id] = {
         writeToken: child.writeToken,
         editSecret: child.editSecret,
@@ -430,10 +657,43 @@ async function main() {
       if (flags.json) {
         console.log(JSON.stringify(res.data, null, 2));
       } else {
-        console.log(`Added ${subType} sub-artifact ${child.id} to canvas ${id}`);
+        console.log(`Added ${subType} sub-Pokki ${child.id} to canvas ${id}`);
         console.log(`View URL: ${child.url}`);
         console.log(`Edit URL: ${child.editUrl}`);
       }
+      return;
+    }
+
+    if (action === 'remove-node') {
+      const nodeId = positionals[1];
+      if (!nodeId) throw new Error('Usage: pokki canvas remove-node <canvasId> <nodeId>');
+      const res = await apiJson(
+        `${cfg.url}/api/v1/artifacts/${id}/canvas/nodes/${encodeURIComponent(nodeId)}`,
+        { method: 'DELETE', headers },
+      );
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+
+    if (action === 'connect') {
+      const from = strFlag(flags, 'from');
+      const to = strFlag(flags, 'to');
+      if (!from || !to) {
+        throw new Error('Usage: pokki canvas connect <id> --from <nodeId> --to <nodeId>');
+      }
+      const edge = {
+        id: strFlag(flags, 'id') || `edge-${from}-${to}-${Date.now().toString(36)}`,
+        source: from,
+        target: to,
+        label: strFlag(flags, 'label'),
+        animated: Boolean(flags.animated),
+      };
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/edges`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ edge, author: 'pokki-cli' }),
+      });
+      console.log(JSON.stringify(res.data.edge, null, 2));
       return;
     }
 
@@ -445,16 +705,16 @@ async function main() {
     const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
     const filePath = strFlag(flags, 'file');
-    if (!id || !filePath) throw new Error('Usage: afa doc push <id> --file <mdPath> [--append]');
-    const writeToken = requireWriteToken(cfg, id, flags);
+    if (!id || !filePath) throw new Error('Usage: pokki doc push <id> --file <mdPath> [--append]');
+    const headers = authWriteHeaders(cfg, id, flags);
     const markdown = await fs.readFile(filePath, 'utf8');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/doc/markdown`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+      headers,
       body: JSON.stringify({
         markdown,
         mode: flags.append ? 'append' : 'replace',
-        author: 'afa-cli',
+        author: 'pokki-cli',
       }),
     });
     console.log(JSON.stringify(res.data, null, 2));
@@ -465,8 +725,8 @@ async function main() {
     if (subcmd !== 'set') throw new Error(`Unknown sheet subcommand: ${subcmd}`);
     const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
-    if (!id) throw new Error('Usage: afa sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)');
-    const writeToken = requireWriteToken(cfg, id, flags);
+    if (!id) throw new Error('Usage: pokki sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)');
+    const headers = authWriteHeaders(cfg, id, flags);
     const sheetName = strFlag(flags, 'sheet') || 'Sheet 1';
     const cellsJson = strFlag(flags, 'cells');
     const csvPath = strFlag(flags, 'csv');
@@ -496,33 +756,49 @@ async function main() {
 
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/sheet/cells`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-      body: JSON.stringify({ sheetName, cells, author: 'afa-cli' }),
+      headers,
+      body: JSON.stringify({ sheetName, cells, author: 'pokki-cli' }),
     });
     console.log(JSON.stringify(res.data, null, 2));
     return;
   }
 
   if (cmd === 'slides') {
-    if (subcmd !== 'add') throw new Error(`Unknown slides subcommand: ${subcmd}`);
     const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
-    const filePath = strFlag(flags, 'file');
-    if (!id || !filePath) throw new Error('Usage: afa slides add <id> --file <slideJsonPath> [--index N]');
-    const writeToken = requireWriteToken(cfg, id, flags);
-    const slide = JSON.parse(await fs.readFile(filePath, 'utf8'));
-    const indexVal = strFlag(flags, 'index');
-    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/slides`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-      body: JSON.stringify({
-        slide,
-        index: indexVal !== undefined ? Number(indexVal) : undefined,
-        author: 'afa-cli',
-      }),
-    });
-    console.log(JSON.stringify(res.data, null, 2));
-    return;
+    if (!id) throw new Error('Missing Pokki ID');
+    const headers = authWriteHeaders(cfg, id, flags);
+
+    if (subcmd === 'add') {
+      const filePath = strFlag(flags, 'file');
+      if (!filePath) throw new Error('Usage: pokki slides add <id> --file <slideJsonPath> [--index N]');
+      const slide = JSON.parse(await fs.readFile(filePath, 'utf8'));
+      const indexVal = strFlag(flags, 'index');
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/slides`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          slide,
+          index: indexVal !== undefined ? Number(indexVal) : undefined,
+          author: 'pokki-cli',
+        }),
+      });
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+
+    if (subcmd === 'remove') {
+      const slideId = positionals[1];
+      if (!slideId) throw new Error('Usage: pokki slides remove <id> <slideId>');
+      const res = await apiJson(
+        `${cfg.url}/api/v1/artifacts/${id}/slides/${encodeURIComponent(slideId)}`,
+        { method: 'DELETE', headers },
+      );
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+
+    throw new Error(`Unknown slides subcommand: ${subcmd}`);
   }
 
   if (cmd === 'app') {
@@ -531,22 +807,115 @@ async function main() {
     const id = positionals[0];
     const filePath = strFlag(flags, 'file');
     if (!id || !filePath) {
-      throw new Error('Usage: afa app push-file <id> --file <path> [--remote-path <name>]');
+      throw new Error('Usage: pokki app push-file <id> --file <path> [--remote-path <name>]');
     }
-    const writeToken = requireWriteToken(cfg, id, flags);
+    const headers = authWriteHeaders(cfg, id, flags);
     const content = await fs.readFile(filePath, 'utf8');
     const remotePath = strFlag(flags, 'remote-path') || path.basename(filePath);
     const ext = path.extname(remotePath).toLowerCase();
     const language =
       strFlag(flags, 'lang') ||
-      (ext === '.css' ? 'css' : ext === '.js' ? 'js' : ext === '.json' ? 'json' : ext === '.md' ? 'md' : 'html');
+      (ext === '.css'
+        ? 'css'
+        : ext === '.js'
+          ? 'js'
+          : ext === '.json'
+            ? 'json'
+            : ext === '.md'
+              ? 'md'
+              : 'html');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/app/files`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+      headers,
       body: JSON.stringify({
         file: { path: remotePath, language, content },
-        author: 'afa-cli',
+        author: 'pokki-cli',
       }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'dashboard') {
+    if (subcmd !== 'upsert-widget') throw new Error(`Unknown dashboard subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const filePath = strFlag(flags, 'file');
+    if (!id || !filePath) {
+      throw new Error('Usage: pokki dashboard upsert-widget <id> --file <widgetJsonPath>');
+    }
+    const headers = authWriteHeaders(cfg, id, flags);
+    const widget = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/dashboard/widgets`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ widget, author: 'pokki-cli' }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'review') {
+    if (subcmd !== 'upsert-file') throw new Error(`Unknown review subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const filePath = strFlag(flags, 'file');
+    if (!id || !filePath) {
+      throw new Error('Usage: pokki review upsert-file <id> --file <reviewFileJsonPath>');
+    }
+    const headers = authWriteHeaders(cfg, id, flags);
+    const file = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/review/files`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ file, author: 'pokki-cli' }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'diagram') {
+    if (subcmd !== 'push') throw new Error(`Unknown diagram subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const filePath = strFlag(flags, 'file');
+    if (!id || !filePath) {
+      throw new Error('Usage: pokki diagram push <id> --file <diagramJsonPath>');
+    }
+    const headers = authWriteHeaders(cfg, id, flags);
+    const patch = JSON.parse(await fs.readFile(filePath, 'utf8')) as Record<string, unknown>;
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/diagram/patch`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...patch, author: 'pokki-cli' }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'media') {
+    if (subcmd !== 'add-item') throw new Error(`Unknown media subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const title = strFlag(flags, 'title');
+    const url = strFlag(flags, 'url');
+    if (!id || !title || !url) {
+      throw new Error('Usage: pokki media add-item <id> --title <title> --url <url> [--compare-url <url>]');
+    }
+    const headers = authWriteHeaders(cfg, id, flags);
+    const item = {
+      id: strFlag(flags, 'item-id') || `media-${Date.now().toString(36)}`,
+      title,
+      kind: strFlag(flags, 'kind') || 'image',
+      url,
+      compareUrl: strFlag(flags, 'compare-url'),
+      compareLabel: strFlag(flags, 'compare-label'),
+      version: strFlag(flags, 'version') || 'v1',
+    };
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/media/items`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ item, setActive: true, author: 'pokki-cli' }),
     });
     console.log(JSON.stringify(res.data, null, 2));
     return;
@@ -555,8 +924,8 @@ async function main() {
   if (cmd === 'board') {
     const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
-    if (!id) throw new Error('Missing artifact ID');
-    const writeToken = requireWriteToken(cfg, id, flags);
+    if (!id) throw new Error('Missing Pokki ID');
+    const headers = authWriteHeaders(cfg, id, flags);
     if (subcmd === 'add-card') {
       const cardTitle = strFlag(flags, 'title');
       if (!cardTitle) throw new Error('Missing --title <title>');
@@ -573,8 +942,8 @@ async function main() {
       };
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/board/cards`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ card, author: 'afa-cli' }),
+        headers,
+        body: JSON.stringify({ card, author: 'pokki-cli' }),
       });
       console.log(JSON.stringify(res.data, null, 2));
       return;
@@ -582,11 +951,11 @@ async function main() {
     if (subcmd === 'move') {
       const cardId = positionals[1];
       const columnId = positionals[2];
-      if (!cardId || !columnId) throw new Error('Usage: afa board move <id> <cardId> <columnId>');
+      if (!cardId || !columnId) throw new Error('Usage: pokki board move <id> <cardId> <columnId>');
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/board/move`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ cardId, columnId, author: 'afa-cli' }),
+        headers,
+        body: JSON.stringify({ cardId, columnId, author: 'pokki-cli' }),
       });
       console.log(JSON.stringify(res.data, null, 2));
       return;
@@ -598,7 +967,7 @@ async function main() {
     if (subcmd !== 'responses') throw new Error(`Unknown form subcommand: ${subcmd}`);
     const { positionals } = parseFlags(rest);
     const id = positionals[0];
-    if (!id) throw new Error('Usage: afa form responses <id>');
+    if (!id) throw new Error('Usage: pokki form responses <id>');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/form/responses`, {
       method: 'GET',
     });
@@ -610,8 +979,8 @@ async function main() {
     const id = subcmd;
     const { positionals, flags } = parseFlags(rest);
     const filePath = positionals[0];
-    if (!id || !filePath) throw new Error('Usage: afa upload <id> <filePath>');
-    const writeToken = requireWriteToken(cfg, id, flags);
+    if (!id || !filePath) throw new Error('Usage: pokki upload <id> <filePath>');
+    const headers = authWriteHeaders(cfg, id, flags, false);
 
     const bytes = await fs.readFile(filePath);
     const filename = path.basename(filePath);
@@ -622,7 +991,7 @@ async function main() {
 
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/assets`, {
       method: 'POST',
-      headers: { 'X-Write-Token': writeToken },
+      headers,
       body: form,
     });
 
@@ -642,8 +1011,8 @@ async function main() {
       };
       await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/nodes`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ node, author: 'afa-cli' }),
+        headers: authWriteHeaders(cfg, id, flags),
+        body: JSON.stringify({ node, author: 'pokki-cli' }),
       });
     }
 
@@ -663,8 +1032,8 @@ async function main() {
       };
       await apiJson(`${cfg.url}/api/v1/artifacts/${id}/media/items`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
-        body: JSON.stringify({ item, setActive: true, author: 'afa-cli' }),
+        headers: authWriteHeaders(cfg, id, flags),
+        body: JSON.stringify({ item, setActive: true, author: 'pokki-cli' }),
       });
     }
 
@@ -674,7 +1043,7 @@ async function main() {
 
   if (cmd === 'comments') {
     const id = subcmd;
-    if (!id) throw new Error('Missing artifact ID');
+    if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
     const q = flags.unresolved ? '?unresolved=1' : '';
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments${q}`, {
@@ -690,13 +1059,13 @@ async function main() {
     const commentId = positionals[0];
     const body = strFlag(flags, 'body');
     if (!id || !commentId || !body) {
-      throw new Error('Usage: afa reply <id> <commentId> --body <text> [--resolve]');
+      throw new Error('Usage: pokki reply <id> <commentId> --body <text> [--resolve]');
     }
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        author: strFlag(flags, 'author') || 'Agent',
+        author: strFlag(flags, 'author') || cfg.user?.name || 'Agent',
         role: 'agent',
         body,
         parentId: commentId,
@@ -715,12 +1084,12 @@ async function main() {
 
   if (cmd === 'delete') {
     const id = subcmd;
-    if (!id) throw new Error('Missing artifact ID');
+    if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
-    const writeToken = requireWriteToken(cfg, id, flags);
+    const headers = authWriteHeaders(cfg, id, flags, false);
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, {
       method: 'DELETE',
-      headers: { 'X-Write-Token': writeToken },
+      headers,
     });
     delete cfg.tokens[id];
     await saveConfig(cfg);

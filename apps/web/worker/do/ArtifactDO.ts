@@ -342,6 +342,9 @@ export class ArtifactDO extends DurableObject<Env> {
     const title = this.getMeta('title') || 'Untitled';
     const createdAt = Number(this.getMeta('created_at') || '0');
     const version = Number(this.getMeta('current_version') || '1');
+    const ownerId = this.getMeta('owner_id');
+    const expiresAtRaw = this.getMeta('expires_at');
+    const expiresAt = expiresAtRaw ? Number(expiresAtRaw) : null;
     const { data, updatedAt } = this.getCurrentState();
     const assets = this.getAllAssets();
     const comments = this.getAllComments();
@@ -359,7 +362,56 @@ export class ArtifactDO extends DurableObject<Env> {
       commentCount: comments.length,
       unresolvedCommentCount,
       canEdit,
+      expiresAt: expiresAt && Number.isFinite(expiresAt) ? expiresAt : null,
+      ownerId: ownerId ?? null,
     };
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.isInitializedAndActive()) return;
+    const expiresRaw = this.getMeta('expires_at');
+    if (!expiresRaw) return;
+    const expiresAt = Number(expiresRaw);
+    if (!Number.isFinite(expiresAt) || Date.now() < expiresAt) return;
+
+    const id = this.getMeta('id');
+    const ownerId = this.getMeta('owner_id');
+    if (ownerId && this.env.DB) {
+      const user = await this.env.DB.prepare('SELECT plan FROM user WHERE id = ?')
+        .bind(ownerId)
+        .first<{ plan: string }>();
+      if (user && (user.plan === 'maker' || user.plan === 'pro')) {
+        this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
+        return;
+      }
+    }
+
+    const assetRows = this.sql.exec<{ r2_key: string }>('SELECT r2_key FROM assets').toArray();
+    if (assetRows.length > 0) {
+      await this.env.MEDIA_BUCKET.delete(assetRows.map((r) => r.r2_key));
+    }
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(1000, 'Pokki expired');
+      } catch {
+        // ignore
+      }
+    }
+    this.sql.exec('DELETE FROM state_json');
+    this.sql.exec('DELETE FROM versions');
+    this.sql.exec('DELETE FROM comments');
+    this.sql.exec('DELETE FROM assets');
+    this.sql.exec('DELETE FROM yjs_updates');
+    this.sql.exec('DELETE FROM form_responses');
+    this.sql.exec('DELETE FROM sub_artifact_secrets');
+    this.sql.exec('DELETE FROM meta');
+    this.setMeta('deleted', '1');
+
+    if (id && this.env.DB) {
+      await this.env.DB.prepare('UPDATE pokkis SET deleted_at = ? WHERE id = ?')
+        .bind(Date.now(), id)
+        .run();
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -381,6 +433,8 @@ export class ArtifactDO extends DurableObject<Env> {
         data?: unknown;
         writeTokenHash: string;
         editSecretHash: string;
+        ownerId?: string | null;
+        expiresAt?: number | null;
         author?: string;
         message?: string;
       };
@@ -410,6 +464,13 @@ export class ArtifactDO extends DurableObject<Env> {
       this.setMeta('current_version', '1');
       this.setMeta('write_token_hash', body.writeTokenHash);
       this.setMeta('edit_secret_hash', body.editSecretHash);
+      if (body.ownerId) this.setMeta('owner_id', body.ownerId);
+      if (typeof body.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
+        this.setMeta('expires_at', String(body.expiresAt));
+        await this.ctx.storage.setAlarm(body.expiresAt);
+      } else {
+        await this.ctx.storage.deleteAlarm();
+      }
 
       this.sql.exec(
         'INSERT INTO state_json (id, data, updated_at) VALUES (1, ?, ?)',
@@ -429,6 +490,20 @@ export class ArtifactDO extends DurableObject<Env> {
 
     if (!this.isInitializedAndActive()) {
       return Response.json({ error: 'Artifact not found' }, { status: 404 });
+    }
+
+    if (path === '/retention' && request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as {
+        expiresAt?: number | null;
+      } | null;
+      if (typeof body?.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
+        this.setMeta('expires_at', String(body.expiresAt));
+        await this.ctx.storage.setAlarm(body.expiresAt);
+      } else {
+        this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
+        await this.ctx.storage.deleteAlarm();
+      }
+      return Response.json({ ok: true, expiresAt: body?.expiresAt ?? null });
     }
 
     if (path === '/get' && request.method === 'GET') {
@@ -1220,9 +1295,11 @@ export class ArtifactDO extends DurableObject<Env> {
     }
 
     if (path === '/delete' && request.method === 'POST') {
-      if (!(await this.checkWriteToken(request))) {
-        return Response.json({ error: 'Unauthorized: writeToken required to delete' }, { status: 403 });
+      const body = (await request.json().catch(() => null)) as { ownerDelete?: boolean } | null;
+      if (!body?.ownerDelete && !(await this.checkWriteToken(request))) {
+        return Response.json({ error: 'Unauthorized: owner or writeToken required to delete' }, { status: 403 });
       }
+      await this.ctx.storage.deleteAlarm();
       const assetRows = this.sql.exec<{ r2_key: string }>('SELECT r2_key FROM assets').toArray();
       if (assetRows.length > 0) {
         const keys = assetRows.map((r) => r.r2_key);
@@ -1247,6 +1324,20 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ ok: true });
     }
 
+    if (path === '/retention' && request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as {
+        expiresAt?: number | null;
+      } | null;
+      if (typeof body?.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
+        this.setMeta('expires_at', String(body.expiresAt));
+        await this.ctx.storage.setAlarm(body.expiresAt);
+      } else {
+        this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
+        await this.ctx.storage.deleteAlarm();
+      }
+      return Response.json({ ok: true, expiresAt: body?.expiresAt ?? null });
+    }
+
     return Response.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -1254,6 +1345,7 @@ export class ArtifactDO extends DurableObject<Env> {
     if (!this.isInitializedAndActive()) {
       return Response.json({ error: 'Artifact not found' }, { status: 404 });
     }
+
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 

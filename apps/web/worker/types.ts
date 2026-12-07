@@ -1,8 +1,19 @@
 export interface Env {
   ARTIFACT_DO: DurableObjectNamespace;
   MEDIA_BUCKET: R2Bucket;
+  DB: D1Database;
   ASSETS: Fetcher;
   APP_ORIGIN: string;
   SANDBOX_ORIGIN: string;
-  FACTORY_API_KEY?: string;
+  BETTER_AUTH_SECRET?: string;
+  BETTER_AUTH_URL?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  POLAR_ACCESS_TOKEN?: string;
+  POLAR_WEBHOOK_SECRET?: string;
+  POLAR_MAKER_MONTHLY_PRODUCT_ID?: string;
+  POLAR_MAKER_YEARLY_PRODUCT_ID?: string;
+  POLAR_PRO_MONTHLY_PRODUCT_ID?: string;
+  POLAR_PRO_YEARLY_PRODUCT_ID?: string;
+  POLAR_SERVER?: 'production' | 'sandbox';
 }

@@ -1,46 +1,148 @@
 import type {
+  AccountUsage,
   ArtifactCanvasNode,
   ArtifactComment,
   ArtifactType,
   ArtifactView,
   AssetMeta,
   CanvasCreateSubArtifactRequest,
+  CliTokenSummary,
   CommentAnchor,
   FormAnswerValue,
   FormResponse,
+  OwnedPokkiSummary,
+  UserProfile,
   VersionSummary,
 } from '@afa/shared';
+import { authClient } from './authClient.js';
 
 function authHeaders(opts?: {
-  factoryKey?: string;
   editSecret?: string | null;
   writeToken?: string | null;
 }): HeadersInit {
   const headers: Record<string, string> = {};
-  if (opts?.factoryKey) headers['X-Factory-Key'] = opts.factoryKey;
   if (opts?.editSecret) headers['X-Edit-Secret'] = opts.editSecret;
   if (opts?.writeToken) headers['X-Write-Token'] = opts.writeToken;
   return headers;
 }
 
+export interface AuthMeResponse {
+  user: UserProfile | null;
+  usage: AccountUsage | null;
+  providers: { google: boolean; polar: boolean };
+}
+
+export async function getMe(): Promise<AuthMeResponse> {
+  const res = await fetch('/api/v1/auth/me', { credentials: 'same-origin' });
+  if (!res.ok) {
+    return { user: null, usage: null, providers: { google: false, polar: false } };
+  }
+  return (await res.json()) as AuthMeResponse;
+}
+
+export async function signInWithGoogle(callbackURL = '/'): Promise<void> {
+  const res = await authClient.signIn.social({
+    provider: 'google',
+    callbackURL,
+  });
+  if (res?.error) {
+    throw new Error(res.error.message || 'Google sign-in failed');
+  }
+}
+
+export async function logout(): Promise<void> {
+  await authClient.signOut();
+}
+
+export async function listMyPokkis(): Promise<{
+  pokkis: OwnedPokkiSummary[];
+  usage: AccountUsage;
+}> {
+  const res = await fetch('/api/v1/me/pokkis', { credentials: 'same-origin' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+  return data;
+}
+
+export async function listCliTokens(): Promise<CliTokenSummary[]> {
+  const res = await fetch('/api/v1/auth/tokens', { credentials: 'same-origin' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load CLI tokens');
+  return data.tokens || [];
+}
+
+export async function revokeCliToken(tokenId: string): Promise<void> {
+  const res = await fetch(`/api/v1/auth/tokens/${encodeURIComponent(tokenId)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  });
+  if (!res.ok) throw new Error('Failed to revoke CLI token');
+}
+
+export async function approveDeviceCode(
+  userCode: string,
+  label?: string,
+): Promise<{ ok: boolean; userCode: string; prefix: string }> {
+  const res = await fetch('/api/v1/auth/device/approve', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userCode, label }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to authorize device');
+  return data;
+}
+
+export async function createBillingCheckout(
+  tier: 'maker' | 'pro',
+  interval: 'month' | 'year',
+): Promise<string> {
+  const slug = `${tier}-${interval === 'year' ? 'yearly' : 'monthly'}`;
+  const res = await authClient.checkout({
+    slug,
+    redirect: false,
+  });
+  if (res?.error) {
+    throw new Error(res.error.message || 'Failed to start Polar checkout');
+  }
+  const url = (res?.data as { url?: string } | undefined)?.url;
+  if (!url) {
+    throw new Error('Polar.sh billing is not configured yet.');
+  }
+  return url;
+}
+
+export async function createBillingPortal(): Promise<string> {
+  const res = await authClient.customer.portal({
+    redirect: false,
+  });
+  if (res?.error) {
+    throw new Error(res.error.message || 'Failed to open Polar billing portal');
+  }
+  const url = (res?.data as { url?: string } | undefined)?.url;
+  if (!url) {
+    throw new Error('Could not open Polar customer portal yet.');
+  }
+  return url;
+}
+
 export async function createArtifact(params: {
   type: ArtifactType;
   title: string;
-  factoryKey?: string;
 }): Promise<{
   id: string;
   url: string;
   editUrl: string;
   writeToken: string;
   editSecret: string;
+  expiresAt?: number | null;
   artifact: ArtifactView;
 }> {
   const res = await fetch('/api/v1/artifacts', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...authHeaders({ factoryKey: params.factoryKey }),
-    },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       type: params.type,
       title: params.title,
@@ -54,11 +156,21 @@ export async function createArtifact(params: {
   return data;
 }
 
+export async function deletePokki(id: string): Promise<void> {
+  const res = await fetch(`/api/v1/artifacts/${id}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+}
+
 export async function getArtifact(
   id: string,
   editSecret?: string | null,
 ): Promise<ArtifactView> {
   const res = await fetch(`/api/v1/artifacts/${id}`, {
+    credentials: 'same-origin',
     headers: authHeaders({ editSecret }),
   });
   const data = await res.json();
@@ -75,6 +187,7 @@ export async function updateArtifact(
 ): Promise<ArtifactView> {
   const res = await fetch(`/api/v1/artifacts/${id}`, {
     method: 'PATCH',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...authHeaders({ editSecret }),
@@ -97,6 +210,7 @@ export async function uploadAsset(
   form.append('file', file);
   const res = await fetch(`/api/v1/artifacts/${id}/assets`, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: authHeaders({ editSecret }),
     body: form,
   });
@@ -121,6 +235,7 @@ export async function restoreVersion(
 ): Promise<ArtifactView> {
   const res = await fetch(`/api/v1/artifacts/${id}/versions/${version}/restore`, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...authHeaders({ editSecret }),
@@ -200,6 +315,7 @@ export async function clearFormResponses(
 ): Promise<void> {
   const res = await fetch(`/api/v1/artifacts/${id}/form/responses`, {
     method: 'DELETE',
+    credentials: 'same-origin',
     headers: authHeaders({ editSecret }),
   });
   const data = await res.json();
@@ -225,6 +341,7 @@ export async function createCanvasSubArtifact(
 }> {
   const res = await fetch(`/api/v1/artifacts/${canvasId}/canvas/sub-artifacts`, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...authHeaders({ editSecret }),
@@ -242,6 +359,7 @@ export async function getCanvasSubSecrets(
 ): Promise<Record<string, string>> {
   try {
     const res = await fetch(`/api/v1/artifacts/${canvasId}/canvas/sub-secrets`, {
+      credentials: 'same-origin',
       headers: authHeaders({ editSecret }),
     });
     if (!res.ok) return {};

@@ -408,7 +408,7 @@ function renderDiagramPreview(diagram: DiagramData) {
 
 function renderMediaPreview(artifactId: string, media: MediaData) {
   const item = media.items.find((i) => i.id === media.activeItemId) || media.items[0];
-  const src = item?.assetId ? `/a/${artifactId}/assets/${item.assetId}` : item?.url;
+  const src = item?.assetId ? `/p/${artifactId}/assets/${item.assetId}` : item?.url;
   const hasCompare = Boolean(item?.compareAssetId || item?.compareUrl);
   return (
     <div className="flex h-full flex-col justify-between gap-2">
@@ -540,8 +540,8 @@ export function ArtifactNode({ data, selected }: NodeProps) {
   const prevInteractRef = useRef(interact);
 
   const secretSuffix = d.childEditSecret ? `#edit=${encodeURIComponent(d.childEditSecret)}` : '';
-  const standaloneUrl = `/a/${d.artifactId}${secretSuffix}`;
-  const embedUrl = `/a/${d.artifactId}?embed=1${secretSuffix}`;
+  const standaloneUrl = `/p/${d.artifactId}${secretSuffix}`;
+  const embedUrl = `/p/${d.artifactId}?embed=1${secretSuffix}`;
 
   const refreshKey = useMemo(() => {
     const returnedFromInteract = prevInteractRef.current && !interact;

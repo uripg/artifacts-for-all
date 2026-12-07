@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import {
   type ArtifactType,
+  type CanvasCreateSubArtifactRequest,
   AppUpsertFileRequestSchema,
   BoardMoveCardRequestSchema,
   BoardUpsertCardRequestSchema,
-  type CanvasCreateSubArtifactRequest,
   CanvasCreateSubArtifactRequestSchema,
   CanvasDataSchema,
   CanvasUpsertEdgeRequestSchema,
@@ -17,6 +17,7 @@ import {
   DocUpdateMarkdownRequestSchema,
   FormSubmitResponseRequestSchema,
   MediaUpsertItemRequestSchema,
+  PLAN_LIMITS,
   ReviewUpsertFileRequestSchema,
   SheetUpdateCellsRequestSchema,
   SlidesUpsertSlideRequestSchema,
@@ -26,15 +27,9 @@ import {
   isValidUuid,
 } from '@afa/shared';
 import type { Env } from '../types.js';
-import {
-  extractBearerOrHeader,
-  randomToken,
-  sha256Hex,
-  timingSafeEqualHex,
-} from '../lib/crypto.js';
+import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
+import { randomToken, sha256Hex } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
-
-const MAX_ASSET_BYTES = 50 * 1024 * 1024; // 50 MB
 
 function isAllowedMimeType(mime: string): boolean {
   const normalized = mime.split(';')[0].trim().toLowerCase();
@@ -47,21 +42,6 @@ function isAllowedMimeType(mime: string): boolean {
     normalized === 'application/json' ||
     normalized === 'text/plain'
   );
-}
-
-export async function verifyFactoryApiKey(
-  request: Request,
-  env: Env,
-): Promise<boolean> {
-  const configured = env.FACTORY_API_KEY?.trim();
-  if (!configured) {
-    console.warn('[afa] FACTORY_API_KEY is not set; allowing open artifact creation');
-    return true;
-  }
-  const provided = extractBearerOrHeader(request.headers, 'X-Factory-Key', true);
-  if (!provided) return false;
-  const [a, b] = await Promise.all([sha256Hex(provided), sha256Hex(configured)]);
-  return timingSafeEqualHex(a, b);
 }
 
 export function getArtifactStub(env: Env, id: string): DurableObjectStub | null {
@@ -99,6 +79,57 @@ export async function forwardToDo(
   return stub.fetch(`https://do.internal${path}`, init);
 }
 
+async function getPokkiRow(
+  env: Env,
+  id: string,
+): Promise<{ owner_id: string; edit_secret: string; storage_bytes: number } | null> {
+  if (!env.DB) return null;
+  return await env.DB.prepare(
+    'SELECT owner_id, edit_secret, storage_bytes FROM pokkis WHERE id = ? AND deleted_at IS NULL',
+  )
+    .bind(id)
+    .first<{ owner_id: string; edit_secret: string; storage_bytes: number }>();
+}
+
+async function withOwnerHeaders(env: Env, request: Request, id: string): Promise<Headers> {
+  const out = new Headers(request.headers);
+  if (out.get('X-Edit-Secret') || out.get('X-Write-Token')) {
+    return out;
+  }
+  const auth = await resolveAuthUser(request, env);
+  if (!auth) return out;
+  const row = await getPokkiRow(env, id);
+  if (row && row.owner_id === auth.user.id) {
+    out.set('X-Edit-Secret', row.edit_secret);
+  }
+  return out;
+}
+
+async function resolveOwnerForQuota(
+  env: Env,
+  request: Request,
+  id?: string,
+): Promise<{ ownerId: string; plan: 'free' | 'maker' | 'pro' } | null> {
+  const auth = await resolveAuthUser(request, env);
+  if (id && env.DB) {
+    const row = await env.DB.prepare(
+      `SELECT u.id, u.plan
+       FROM pokkis p
+       JOIN user u ON u.id = p.owner_id
+       WHERE p.id = ? AND p.deleted_at IS NULL`,
+    )
+      .bind(id)
+      .first<{ id: string; plan: string }>();
+    if (row) {
+      return { ownerId: row.id, plan: normalizePlanTier(row.plan) };
+    }
+  }
+  if (auth) {
+    return { ownerId: auth.user.id, plan: auth.user.plan };
+  }
+  return null;
+}
+
 const SUB_ARTIFACT_DEFAULT_SIZES: Record<ArtifactType, { width: number; height: number }> = {
   doc: { width: 520, height: 420 },
   sheet: { width: 640, height: 420 },
@@ -126,7 +157,8 @@ export async function createCanvasSubArtifact(params: {
     return { status: 400, body: { error: 'Invalid canvas artifact ID' } };
   }
 
-  const parentRes = await forwardToDo(parentStub, '/get', 'GET', headers);
+  const effectiveHeaders = await withOwnerHeaders(env, new Request(request.url, { headers }), parentId);
+  const parentRes = await forwardToDo(parentStub, '/get', 'GET', effectiveHeaders);
   if (!parentRes.ok) {
     const err = (await parentRes.json().catch(() => ({ error: 'Failed to load canvas' }))) as Record<
       string,
@@ -147,6 +179,31 @@ export async function createCanvasSubArtifact(params: {
     return { status: 403, body: { error: 'Unauthorized: canvas edit credentials required' } };
   }
 
+  const appOrigin = resolveAppOrigin(request, env);
+  const ownerInfo = await resolveOwnerForQuota(env, request, parentId);
+  let childExpiresAt: number | null = null;
+  if (ownerInfo) {
+    const limits = PLAN_LIMITS[ownerInfo.plan];
+    const now = Date.now();
+    const countRow = await env.DB.prepare(
+      'SELECT COUNT(*) AS cnt FROM pokkis WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
+    )
+      .bind(ownerInfo.ownerId, now)
+      .first<{ cnt: number }>();
+    const activeCount = Number(countRow?.cnt ?? 0);
+    if (activeCount >= limits.maxArtifacts) {
+      return {
+        status: 402,
+        body: {
+          error: `Plan limit reached (${activeCount}/${limits.maxArtifacts} Pokkis on ${limits.name}). Upgrade at ${appOrigin}/pricing.`,
+          code: 'QUOTA_EXCEEDED',
+          upgradeUrl: `${appOrigin}/pricing`,
+        },
+      };
+    }
+    childExpiresAt = limits.retentionDays ? now + limits.retentionDays * 86_400_000 : null;
+  }
+
   const defaults = SUB_ARTIFACT_DEFAULT_SIZES[input.type];
   const width = input.width ?? defaults.width;
   const height = input.height ?? defaults.height;
@@ -156,7 +213,7 @@ export async function createCanvasSubArtifact(params: {
   const y = input.y ?? 100 + Math.floor(idx / 2) * 520;
 
   const childId = crypto.randomUUID();
-  const childWriteToken = randomToken(24, 'afa_');
+  const childWriteToken = randomToken(24, 'pk_');
   const childEditSecret = randomToken(18);
   const [writeTokenHash, editSecretHash] = await Promise.all([
     sha256Hex(childWriteToken),
@@ -174,7 +231,9 @@ export async function createCanvasSubArtifact(params: {
       data: input.data,
       writeTokenHash,
       editSecretHash,
-      author: input.author || 'agent',
+      ownerId: ownerInfo?.ownerId ?? null,
+      expiresAt: childExpiresAt,
+      author: input.author || 'human',
       message: input.message,
     }),
   });
@@ -186,7 +245,17 @@ export async function createCanvasSubArtifact(params: {
     return { status: childRes.status, body: err };
   }
 
-  await forwardToDo(parentStub, '/canvas/sub-secret', 'POST', headers, {
+  if (ownerInfo && env.DB) {
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    )
+      .bind(childId, ownerInfo.ownerId, input.type, input.title, childEditSecret, childExpiresAt, now, now)
+      .run();
+  }
+
+  await forwardToDo(parentStub, '/canvas/sub-secret', 'POST', effectiveHeaders, {
     childId,
     editSecret: childEditSecret,
     writeToken: childWriteToken,
@@ -207,9 +276,9 @@ export async function createCanvasSubArtifact(params: {
     pageId: input.pageId,
   };
 
-  const nodeRes = await forwardToDo(parentStub, '/canvas/node', 'POST', headers, {
+  const nodeRes = await forwardToDo(parentStub, '/canvas/node', 'POST', effectiveHeaders, {
     node,
-    author: input.author || 'agent',
+    author: input.author || 'human',
     message: input.message || `Added ${input.type} sub-artifact "${input.title}"`,
   });
   if (!nodeRes.ok) {
@@ -221,7 +290,7 @@ export async function createCanvasSubArtifact(params: {
   }
 
   const nodeJson = (await nodeRes.json()) as { artifact?: unknown };
-  const childUrls = buildArtifactUrls(resolveAppOrigin(request, env), childId, childEditSecret);
+  const childUrls = buildArtifactUrls(appOrigin, childId, childEditSecret);
 
   return {
     status: 201,
@@ -278,9 +347,56 @@ function parseByteRange(
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
 
+apiRouter.get('/me/pokkis', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) {
+    return c.json({ error: 'Sign in required.' }, 401);
+  }
+  const now = Date.now();
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  const rows = await c.env.DB.prepare(
+    `SELECT id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at
+     FROM pokkis
+     WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
+     ORDER BY updated_at DESC`,
+  )
+    .bind(auth.user.id, now)
+    .all<{
+      id: string;
+      type: ArtifactType;
+      title: string;
+      edit_secret: string;
+      storage_bytes: number;
+      expires_at: number | null;
+      created_at: number;
+      updated_at: number;
+    }>();
+
+  const usage = await getUserUsage(c.env, auth.user);
+  const pokkis = (rows.results || []).map((row) => {
+    const { url, editUrl } = buildArtifactUrls(appOrigin, row.id, row.edit_secret);
+    return {
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      url,
+      editUrl: editUrl!,
+      storageBytes: row.storage_bytes,
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  });
+  return c.json({ pokkis, usage });
+});
+
 apiRouter.post('/artifacts', async (c) => {
-  if (!(await verifyFactoryApiKey(c.req.raw, c.env))) {
-    return c.json({ error: 'Invalid or missing Factory API key' }, 401);
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) {
+    return c.json(
+      { error: 'Sign in required. Run `pokki login` in your terminal or sign in on the web.' },
+      401,
+    );
   }
 
   const rawBody = await c.req.json().catch(() => null);
@@ -289,8 +405,26 @@ apiRouter.post('/artifacts', async (c) => {
     return c.json({ error: 'Invalid request body', details: parsed.error.flatten() }, 400);
   }
 
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  const usage = await getUserUsage(c.env, auth.user);
+  if (usage.activeArtifacts >= usage.limits.maxArtifacts) {
+    return c.json(
+      {
+        error: `Plan limit reached (${usage.activeArtifacts}/${usage.limits.maxArtifacts} Pokkis on ${usage.limits.name}). Upgrade at ${appOrigin}/pricing.`,
+        code: 'QUOTA_EXCEEDED',
+        upgradeUrl: `${appOrigin}/pricing`,
+      },
+      402,
+    );
+  }
+
+  const now = Date.now();
+  const expiresAt = usage.limits.retentionDays
+    ? now + usage.limits.retentionDays * 86_400_000
+    : null;
+
   const id = crypto.randomUUID();
-  const writeToken = randomToken(24, 'afa_');
+  const writeToken = randomToken(24, 'pk_');
   const editSecret = randomToken(18);
   const [writeTokenHash, editSecretHash] = await Promise.all([
     sha256Hex(writeToken),
@@ -308,18 +442,26 @@ apiRouter.post('/artifacts', async (c) => {
       data: parsed.data.data,
       writeTokenHash,
       editSecretHash,
-      author: parsed.data.author,
+      ownerId: auth.user.id,
+      expiresAt,
+      author: parsed.data.author || auth.user.name,
       message: parsed.data.message,
     }),
   });
 
   if (!doRes.ok) {
-    const err = await doRes.json().catch(() => ({ error: 'Failed to create artifact' }));
+    const err = await doRes.json().catch(() => ({ error: 'Failed to create Pokki' }));
     return c.json(err, doRes.status as 400 | 409 | 500);
   }
 
+  await c.env.DB.prepare(
+    `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+  )
+    .bind(id, auth.user.id, parsed.data.type, parsed.data.title, editSecret, expiresAt, now, now)
+    .run();
+
   const artifact = await doRes.json();
-  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
   const { url, editUrl } = buildArtifactUrls(appOrigin, id, editSecret);
 
   return c.json(
@@ -329,6 +471,7 @@ apiRouter.post('/artifacts', async (c) => {
       editUrl,
       writeToken,
       editSecret,
+      expiresAt,
       artifact,
     },
     201,
@@ -338,27 +481,61 @@ apiRouter.post('/artifacts', async (c) => {
 apiRouter.get('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
-  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  return forwardToDo(stub, '/get', 'GET', c.req.raw.headers);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/get', 'GET', headers);
 });
 
 apiRouter.patch('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
-  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
   const rawBody = await c.req.json().catch(() => null);
   const parsed = UpdateArtifactRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
     return c.json({ error: 'Invalid update payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/update', 'PATCH', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  const res = await forwardToDo(stub, '/update', 'PATCH', headers, parsed.data);
+  if (res.ok && c.env.DB) {
+    const now = Date.now();
+    if (parsed.data.title) {
+      await c.env.DB.prepare('UPDATE pokkis SET title = ?, updated_at = ? WHERE id = ?')
+        .bind(parsed.data.title, now, id)
+        .run();
+    } else {
+      await c.env.DB.prepare('UPDATE pokkis SET updated_at = ? WHERE id = ?')
+        .bind(now, id)
+        .run();
+    }
+  }
+  return res;
 });
 
 apiRouter.delete('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
-  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  return forwardToDo(stub, '/delete', 'POST', c.req.raw.headers, {});
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+
+  let ownerDelete = false;
+  if (!c.req.header('X-Write-Token')) {
+    const auth = await resolveAuthUser(c.req.raw, c.env);
+    if (auth) {
+      const row = await getPokkiRow(c.env, id);
+      if (row && row.owner_id === auth.user.id) {
+        ownerDelete = true;
+      }
+    }
+  }
+
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  const res = await forwardToDo(stub, '/delete', 'POST', headers, { ownerDelete });
+  if (res.ok && c.env.DB) {
+    await c.env.DB.prepare('UPDATE pokkis SET deleted_at = ?, storage_bytes = 0 WHERE id = ?')
+      .bind(Date.now(), id)
+      .run();
+  }
+  return res;
 });
 
 apiRouter.post('/artifacts/:id/canvas/pages', async (c) => {
@@ -370,7 +547,8 @@ apiRouter.post('/artifacts/:id/canvas/pages', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid page payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/canvas/page', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/canvas/page', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/canvas/nodes', async (c) => {
@@ -382,7 +560,8 @@ apiRouter.post('/artifacts/:id/canvas/nodes', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid node payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/canvas/node', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/canvas/node', 'POST', headers, parsed.data);
 });
 
 apiRouter.delete('/artifacts/:id/canvas/nodes/:nodeId', async (c) => {
@@ -390,11 +569,12 @@ apiRouter.delete('/artifacts/:id/canvas/nodes/:nodeId', async (c) => {
   const nodeId = c.req.param('nodeId');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(
     stub,
     `/canvas/node/${encodeURIComponent(nodeId)}`,
     'DELETE',
-    c.req.raw.headers,
+    headers,
   );
 });
 
@@ -407,7 +587,8 @@ apiRouter.post('/artifacts/:id/canvas/edges', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid edge payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/canvas/edge', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/canvas/edge', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/canvas/sub-artifacts', async (c) => {
@@ -417,11 +598,12 @@ apiRouter.post('/artifacts/:id/canvas/sub-artifacts', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid sub-artifact payload', details: parsed.error.flatten() }, 400);
   }
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   const result = await createCanvasSubArtifact({
     env: c.env,
     request: c.req.raw,
     parentId: id,
-    headers: c.req.raw.headers,
+    headers,
     input: parsed.data,
   });
   return c.json(result.body, result.status as 201 | 400 | 403 | 404 | 500);
@@ -431,7 +613,8 @@ apiRouter.get('/artifacts/:id/canvas/sub-secrets', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  return forwardToDo(stub, '/canvas/sub-secrets', 'GET', c.req.raw.headers);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/canvas/sub-secrets', 'GET', headers);
 });
 
 apiRouter.post('/artifacts/:id/doc/markdown', async (c) => {
@@ -443,7 +626,8 @@ apiRouter.post('/artifacts/:id/doc/markdown', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid doc markdown payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/doc/markdown', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/doc/markdown', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/sheet/cells', async (c) => {
@@ -455,7 +639,8 @@ apiRouter.post('/artifacts/:id/sheet/cells', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid sheet cells payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/sheet/cells', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/sheet/cells', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/slides', async (c) => {
@@ -467,7 +652,8 @@ apiRouter.post('/artifacts/:id/slides', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid slide payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/slides', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/slides', 'POST', headers, parsed.data);
 });
 
 apiRouter.delete('/artifacts/:id/slides/:slideId', async (c) => {
@@ -475,11 +661,12 @@ apiRouter.delete('/artifacts/:id/slides/:slideId', async (c) => {
   const slideId = c.req.param('slideId');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(
     stub,
     `/slides/${encodeURIComponent(slideId)}`,
     'DELETE',
-    c.req.raw.headers,
+    headers,
   );
 });
 
@@ -492,7 +679,8 @@ apiRouter.post('/artifacts/:id/app/files', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid app file payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/app/file', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/app/file', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/dashboard/widgets', async (c) => {
@@ -504,7 +692,8 @@ apiRouter.post('/artifacts/:id/dashboard/widgets', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid dashboard widget payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/dashboard/widget', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/dashboard/widget', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/review/files', async (c) => {
@@ -516,7 +705,8 @@ apiRouter.post('/artifacts/:id/review/files', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid review file payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/review/file', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/review/file', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/diagram/patch', async (c) => {
@@ -528,7 +718,8 @@ apiRouter.post('/artifacts/:id/diagram/patch', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid diagram patch payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/diagram/patch', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/diagram/patch', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/media/items', async (c) => {
@@ -540,7 +731,8 @@ apiRouter.post('/artifacts/:id/media/items', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid media item payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/media/item', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/media/item', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/board/cards', async (c) => {
@@ -552,7 +744,8 @@ apiRouter.post('/artifacts/:id/board/cards', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid board card payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/board/card', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/board/card', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/board/move', async (c) => {
@@ -564,14 +757,16 @@ apiRouter.post('/artifacts/:id/board/move', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid board move payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/board/move', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/board/move', 'POST', headers, parsed.data);
 });
 
 apiRouter.get('/artifacts/:id/form/responses', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  return forwardToDo(stub, '/form/responses', 'GET', c.req.raw.headers);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/form/responses', 'GET', headers);
 });
 
 apiRouter.post('/artifacts/:id/form/responses', async (c) => {
@@ -583,29 +778,46 @@ apiRouter.post('/artifacts/:id/form/responses', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid form response payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/form/responses', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/form/responses', 'POST', headers, parsed.data);
 });
 
 apiRouter.delete('/artifacts/:id/form/responses', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  return forwardToDo(stub, '/form/responses', 'DELETE', c.req.raw.headers);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/form/responses', 'DELETE', headers);
 });
 
 apiRouter.post('/artifacts/:id/assets', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
-  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
 
+  const effectiveHeaders = await withOwnerHeaders(c.env, c.req.raw, id);
   // Verify edit capability before writing anything to R2.
-  const authCheck = await forwardToDo(stub, '/get', 'GET', c.req.raw.headers);
+  const authCheck = await forwardToDo(stub, '/get', 'GET', effectiveHeaders);
   if (!authCheck.ok) {
     return authCheck;
   }
   const summary = (await authCheck.json()) as { canEdit?: boolean };
   if (!summary.canEdit) {
     return c.json({ error: 'Unauthorized: writeToken or editSecret required' }, 403);
+  }
+
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  const ownerInfo = await resolveOwnerForQuota(c.env, c.req.raw, id);
+  const limits = PLAN_LIMITS[ownerInfo?.plan ?? 'free'];
+  let usedBytes = 0;
+  if (ownerInfo && c.env.DB) {
+    const now = Date.now();
+    const row = await c.env.DB.prepare(
+      'SELECT COALESCE(SUM(storage_bytes), 0) AS bytes FROM pokkis WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
+    )
+      .bind(ownerInfo.ownerId, now)
+      .first<{ bytes: number }>();
+    usedBytes = Number(row?.bytes ?? 0);
   }
 
   const contentTypeHeader = c.req.header('Content-Type') || '';
@@ -621,15 +833,25 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
     }
     filename = file.name || filename;
     mimeType = file.type || mimeType;
-    if (file.size > MAX_ASSET_BYTES) {
-      return c.json({ error: `Asset exceeds max size (${MAX_ASSET_BYTES} bytes)` }, 413);
+    if (file.size > limits.maxUploadBytes) {
+      return c.json(
+        {
+          error: `File exceeds ${limits.name} plan max upload size (${Math.round(limits.maxUploadBytes / (1024 * 1024))} MB).`,
+        },
+        413,
+      );
     }
     bytes = await file.arrayBuffer();
   } else {
     mimeType = contentTypeHeader.split(';')[0].trim() || mimeType;
     bytes = await c.req.raw.arrayBuffer();
-    if (bytes.byteLength > MAX_ASSET_BYTES) {
-      return c.json({ error: `Asset exceeds max size (${MAX_ASSET_BYTES} bytes)` }, 413);
+    if (bytes.byteLength > limits.maxUploadBytes) {
+      return c.json(
+        {
+          error: `File exceeds ${limits.name} plan max upload size (${Math.round(limits.maxUploadBytes / (1024 * 1024))} MB).`,
+        },
+        413,
+      );
     }
   }
 
@@ -640,6 +862,16 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
     return c.json(
       { error: `Unsupported MIME type "${mimeType}". Allowed: image/*, video/*, audio/*, application/pdf` },
       415,
+    );
+  }
+  if (ownerInfo && usedBytes + bytes.byteLength > limits.maxStorageBytes) {
+    return c.json(
+      {
+        error: `Storage quota exceeded on ${limits.name} plan. Upgrade at ${appOrigin}/pricing.`,
+        code: 'STORAGE_QUOTA_EXCEEDED',
+        upgradeUrl: `${appOrigin}/pricing`,
+      },
+      402,
     );
   }
 
@@ -659,7 +891,7 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
     },
   });
 
-  const regRes = await forwardToDo(stub, '/assets', 'POST', c.req.raw.headers, {
+  const regRes = await forwardToDo(stub, '/assets', 'POST', effectiveHeaders, {
     id: assetId,
     r2Key,
     filename,
@@ -674,7 +906,14 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
     return regRes;
   }
 
-  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  if (c.env.DB) {
+    await c.env.DB.prepare(
+      'UPDATE pokkis SET storage_bytes = storage_bytes + ?, updated_at = ? WHERE id = ?',
+    )
+      .bind(bytes.byteLength, createdAt, id)
+      .run();
+  }
+
   return c.json(
     {
       asset: {
@@ -685,8 +924,8 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
         sha256,
         createdAt,
       },
-      assetUrl: `${appOrigin}/a/${id}/assets/${assetId}`,
-      assetUri: `afa-asset://${assetId}`,
+      assetUrl: `${appOrigin}/p/${id}/assets/${assetId}`,
+      assetUri: `pokki-asset://${assetId}`,
     },
     201,
   );
@@ -696,7 +935,8 @@ apiRouter.get('/artifacts/:id/versions', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  return forwardToDo(stub, '/versions', 'GET', c.req.raw.headers);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/versions', 'GET', headers);
 });
 
 apiRouter.post('/artifacts/:id/versions/:version/restore', async (c) => {
@@ -704,12 +944,13 @@ apiRouter.post('/artifacts/:id/versions/:version/restore', async (c) => {
   const version = c.req.param('version');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   const body = await c.req.json().catch(() => ({}));
   return forwardToDo(
     stub,
     `/versions/${encodeURIComponent(version)}/restore`,
     'POST',
-    c.req.raw.headers,
+    headers,
     body,
   );
 });
@@ -718,8 +959,9 @@ apiRouter.get('/artifacts/:id/comments', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   const unresolved = c.req.query('unresolved') === '1' ? '?unresolved=1' : '';
-  return forwardToDo(stub, `/comments${unresolved}`, 'GET', c.req.raw.headers);
+  return forwardToDo(stub, `/comments${unresolved}`, 'GET', headers);
 });
 
 apiRouter.post('/artifacts/:id/comments', async (c) => {
@@ -731,7 +973,8 @@ apiRouter.post('/artifacts/:id/comments', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid comment payload', details: parsed.error.flatten() }, 400);
   }
-  return forwardToDo(stub, '/comments', 'POST', c.req.raw.headers, parsed.data);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/comments', 'POST', headers, parsed.data);
 });
 
 apiRouter.patch('/artifacts/:id/comments/:commentId', async (c) => {
@@ -744,11 +987,12 @@ apiRouter.patch('/artifacts/:id/comments/:commentId', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid comment update', details: parsed.error.flatten() }, 400);
   }
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(
     stub,
     `/comments/${encodeURIComponent(commentId)}`,
     'PATCH',
-    c.req.raw.headers,
+    headers,
     parsed.data,
   );
 });

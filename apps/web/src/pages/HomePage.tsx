@@ -1,5 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
-import type { ArtifactType } from '@afa/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  PLAN_LIMITS,
+  type AccountUsage,
+  type ArtifactType,
+  type CliTokenSummary,
+  type OwnedPokkiSummary,
+  type PlanTier,
+  type UserProfile,
+} from '@afa/shared';
 import {
   AlertCircleIcon,
   AppWindowIcon,
@@ -7,7 +15,9 @@ import {
   BarChart3Icon,
   CheckIcon,
   ClipboardListIcon,
+  ClockIcon,
   CopyIcon,
+  CreditCardIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
   FilmIcon,
@@ -15,34 +25,54 @@ import {
   KanbanIcon,
   KeyRoundIcon,
   LayersIcon,
+  LogOutIcon,
   MoonIcon,
   PlusIcon,
   PresentationIcon,
   ShieldIcon,
+  SparklesIcon,
   SunIcon,
   TerminalIcon,
+  Trash2Icon,
   WorkflowIcon,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { createArtifact } from '../lib/api.js';
+import {
+  createArtifact,
+  createBillingCheckout,
+  createBillingPortal,
+  deletePokki,
+  getMe,
+  listCliTokens,
+  listMyPokkis,
+  logout,
+  revokeCliToken,
+  signInWithGoogle,
+} from '../lib/api.js';
 import {
   type RecentArtifactItem,
   getRecentArtifacts,
-  getStoredFactoryKey,
   setEditSecretForArtifact,
-  setStoredFactoryKey,
   upsertRecentArtifact,
 } from '../lib/storage.js';
 
 interface HomePageProps {
   theme: 'dark' | 'light';
+  initialSection?: 'pricing';
   onToggleTheme: () => void;
   onNavigate: (path: string) => void;
 }
@@ -62,8 +92,8 @@ const ARTIFACT_TYPES: StudioDefinition[] = [
     type: 'canvas',
     label: 'Infinite Canvas',
     tier: 'core',
-    desc: 'Multi-page artboards, sandboxed HTML frames, R2 images & videos, Markdown notes, and code blocks.',
-    highlights: ['@xyflow/react', 'Sandboxed HTML', 'Standalone HTML export'],
+    desc: 'Multi-page artboards embedding docs, sheets, dashboards, boards, and sandboxed HTML as live connected sub-Pokkis.',
+    highlights: ['Nested sub-Pokkis', 'Sandboxed HTML', 'Live multiplayer'],
     icon: LayersIcon,
   },
   {
@@ -96,7 +126,6 @@ const ARTIFACT_TYPES: StudioDefinition[] = [
     tier: 'interactive',
     desc: 'Multi-file HTML/CSS/JS sandbox with viewport switcher, state presets, console stream, and DOM picker.',
     highlights: ['Isolated sandbox origin', 'Preset states', 'Selector comments'],
-    badge: 'New',
     icon: AppWindowIcon,
   },
   {
@@ -105,7 +134,6 @@ const ARTIFACT_TYPES: StudioDefinition[] = [
     tier: 'interactive',
     desc: 'KPI cards, interactive SVG charts (area, bar, line, pie, scatter), global filters, and sortable tables.',
     highlights: ['Filterable datasets', 'SVG charts', 'CSV export'],
-    badge: 'New',
     icon: BarChart3Icon,
   },
   {
@@ -114,7 +142,6 @@ const ARTIFACT_TYPES: StudioDefinition[] = [
     tier: 'interactive',
     desc: 'Guided PR diff walkthrough combining unified/split diffs, narrative tour steps, and line-range comments.',
     highlights: ['Unified / Split diff', 'Guided tour', 'Line-anchored feedback'],
-    badge: 'New',
     icon: GitPullRequestIcon,
   },
   {
@@ -123,7 +150,6 @@ const ARTIFACT_TYPES: StudioDefinition[] = [
     tier: 'interactive',
     desc: 'Auto-layouted architecture, ERD, and state graphs with animated Play Flow tracing and Mermaid export.',
     highlights: ['Auto-Layout (LR/TB)', 'Play Flow', 'Mermaid (.mmd)'],
-    badge: 'New',
     icon: WorkflowIcon,
   },
   {
@@ -132,62 +158,100 @@ const ARTIFACT_TYPES: StudioDefinition[] = [
     tier: 'interactive',
     desc: 'Frame-accurate video/audio scrubber backed by R2 HTTP 206 streams, A/B compare slider, and spatial pins.',
     highlights: ['R2 206 streaming', 'A/B compare slider', '(x, y) + timecode pins'],
-    badge: 'New',
     icon: FilmIcon,
   },
   {
     type: 'board',
     label: 'Task Board',
     tier: 'interactive',
-    desc: 'Multiplayer Kanban board, sortable table, and timeline roadmap with interactive checklists.',
-    highlights: ['Kanban / Table / Timeline', 'Checklists', 'Card comments'],
-    badge: 'New',
+    desc: 'Linear-grade Kanban board, grouped list table, and roadmap timeline with quick-add & checklists.',
+    highlights: ['Kanban / List / Timeline', 'Checklists', 'Card comments'],
     icon: KanbanIcon,
   },
   {
     type: 'form',
     label: 'Form & Poll',
     tier: 'interactive',
-    desc: 'Shareable decision poll or sign-off form persisting votes inside the artifact Durable Object in real time.',
-    highlights: ['Viewer submissions', 'Live WS results', 'form_get_responses MCP'],
-    badge: 'New',
+    desc: 'Shareable decision poll or sign-off form persisting responses inside the Pokki Durable Object in real time.',
+    highlights: ['Viewer submissions', 'Live WS results', 'CSV & CLI query'],
     icon: ClipboardListIcon,
   },
 ];
 
 const ECOSYSTEM_MARKS = [
+  'pokki CLI (npm)',
   'Claude Code',
   'OpenAI Codex',
   'Cursor',
-  'OpenCode',
   'Cloudflare Workers',
   'Durable Objects',
-  'Cloudflare R2',
+  'Polar.sh',
 ];
 
-export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
+function formatBytesShort(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatDaysLeft(expiresAt: number | null): string | null {
+  if (!expiresAt) return null;
+  const days = Math.max(0, Math.ceil((expiresAt - Date.now()) / 86_400_000));
+  return days === 0 ? 'Expires today' : `${days}d left`;
+}
+
+export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: HomePageProps) {
   const [selectedType, setSelectedType] = useState<ArtifactType>('canvas');
   const [title, setTitle] = useState('');
-  const [factoryKey, setFactoryKey] = useState(() => getStoredFactoryKey());
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentArtifactItem[]>(() => getRecentArtifacts());
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [usage, setUsage] = useState<AccountUsage | null>(null);
+  const [providers, setProviders] = useState({ google: true, polar: false });
+  const [myPokkis, setMyPokkis] = useState<OwnedPokkiSummary[]>([]);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [signInReason, setSignInReason] = useState<string | null>(null);
+  const [tokensOpen, setTokensOpen] = useState(false);
+  const [cliTokens, setCliTokens] = useState<CliTokenSummary[]>([]);
+  const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('month');
+  const [checkoutBusyTier, setCheckoutBusyTier] = useState<string | null>(null);
+  const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://artifacts.kedalen.dev';
+  const refreshAccount = async () => {
+    const me = await getMe();
+    setUser(me.user);
+    setUsage(me.usage);
+    setProviders(me.providers);
+    if (me.user) {
+      const list = await listMyPokkis().catch(() => null);
+      if (list) {
+        setMyPokkis(list.pokkis);
+        setUsage(list.usage);
+      }
+    } else {
+      setMyPokkis([]);
+    }
+  };
+
+  useEffect(() => {
+    void refreshAccount();
+    if (initialSection === 'pricing') {
+      setTimeout(() => {
+        document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+      }, 150);
+    }
+  }, [initialSection]);
 
   const activeStudio = useMemo(
-    () => ARTIFACT_TYPES.find((a) => a.type === selectedType) || ARTIFACT_TYPES[0],
+    () => ARTIFACT_TYPES.find((a) => a.type === selectedType) || ARTIFACT_TYPES[0]!,
     [selectedType],
   );
   const ActiveIcon = activeStudio.icon;
-
-  const coreStudios = useMemo(
-    () => ARTIFACT_TYPES.filter((a) => a.tier === 'core'),
-    [],
-  );
+  const coreStudios = useMemo(() => ARTIFACT_TYPES.filter((a) => a.tier === 'core'), []);
   const interactiveStudios = useMemo(
     () => ARTIFACT_TYPES.filter((a) => a.tier === 'interactive'),
     [],
@@ -202,13 +266,18 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!user) {
+      setSignInReason(
+        'Sign in to create your Pokki. Free accounts get 15 active Pokkis kept for 14 days.',
+      );
+      setSignInOpen(true);
+      return;
+    }
     setCreating(true);
     try {
-      setStoredFactoryKey(factoryKey);
       const res = await createArtifact({
         type: selectedType,
         title: title.trim() || `Untitled ${selectedType}`,
-        factoryKey: factoryKey.trim() || undefined,
       });
       setEditSecretForArtifact(res.id, res.editSecret);
       const item: RecentArtifactItem = {
@@ -221,16 +290,54 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
       };
       upsertRecentArtifact(item);
       setRecents(getRecentArtifacts());
-      onNavigate(`/a/${res.id}#edit=${res.editSecret}`);
+      onNavigate(`/p/${res.id}#edit=${res.editSecret}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create artifact');
+      const msg = err instanceof Error ? err.message : 'Failed to create Pokki';
+      setError(msg);
+      if (/quota|limit/i.test(msg)) {
+        document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+      }
     } finally {
       setCreating(false);
     }
   };
 
-  const mcpSnippet = `claude mcp add artifacts-for-all --transport http ${origin}/mcp`;
-  const cliSnippet = `npx @afa/cli create ${selectedType} --title "Exploration"`;
+  const handleCheckout = async (tier: 'maker' | 'pro') => {
+    setBillingMsg(null);
+    if (!user) {
+      setSignInReason(`Sign in first to upgrade to ${tier === 'pro' ? 'Pro' : 'Maker'}.`);
+      setSignInOpen(true);
+      return;
+    }
+    setCheckoutBusyTier(tier);
+    try {
+      const url = await createBillingCheckout(tier, billingInterval);
+      window.location.href = url;
+    } catch (err) {
+      setBillingMsg(err instanceof Error ? err.message : 'Could not open checkout');
+    } finally {
+      setCheckoutBusyTier(null);
+    }
+  };
+
+  const handleOpenPortal = async () => {
+    setBillingMsg(null);
+    try {
+      const url = await createBillingPortal();
+      window.location.href = url;
+    } catch (err) {
+      setBillingMsg(err instanceof Error ? err.message : 'Could not open billing portal');
+    }
+  };
+
+  const openCliTokensModal = async () => {
+    setTokensOpen(true);
+    const list = await listCliTokens().catch(() => []);
+    setCliTokens(list);
+  };
+
+  const installSnippet = 'npm i -g pokki && pokki login';
+  const createSnippet = `pokki create ${selectedType} --title "Exploration"`;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -239,7 +346,11 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
         <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between px-6">
           <div className="flex items-center gap-6">
             <a
-              href="#"
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/');
+              }}
               className="flex items-center gap-2 text-[15px] font-[510] tracking-[-0.011em] text-foreground"
             >
               <svg
@@ -249,11 +360,12 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                 aria-hidden="true"
               >
                 <rect x="2" y="2" width="7" height="7" rx="1.5" fill="currentColor" />
-                <rect x="11" y="2" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+                <rect x="11" y="2" width="7" height="7" rx="1.5" fill="#e4f222" />
                 <rect x="2" y="11" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-                <rect x="11" y="11" width="7" height="7" rx="1.5" fill="currentColor" fillOpacity="0.45" />
+                <rect x="11" y="11" width="7" height="7" rx="1.5" fill="currentColor" fillOpacity="0.35" />
               </svg>
-              <span>Artifacts for All</span>
+              <span>Pokki</span>
+              <span className="font-mono text-[11px] font-normal text-muted-foreground">.me</span>
             </a>
 
             <nav className="hidden items-center gap-1 md:flex">
@@ -264,25 +376,75 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                 Studios
               </a>
               <a
-                href="#connect"
+                href="#cli"
                 className="px-3 py-1.5 text-[13px] font-normal text-card-foreground transition hover:text-foreground hover:underline underline-offset-4"
               >
-                MCP &amp; CLI
+                CLI
               </a>
               <a
-                href="#recent"
+                href="#pricing"
                 className="px-3 py-1.5 text-[13px] font-normal text-card-foreground transition hover:text-foreground hover:underline underline-offset-4"
               >
-                Recent ({recents.length})
+                Pricing
+              </a>
+              <a
+                href="#pokkis"
+                className="px-3 py-1.5 text-[13px] font-normal text-card-foreground transition hover:text-foreground hover:underline underline-offset-4"
+              >
+                {user ? `My Pokkis (${myPokkis.length})` : `Recent (${recents.length})`}
               </a>
             </nav>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 font-mono text-[11px] text-muted-foreground sm:inline-flex">
-              <ShieldIcon className="size-3 text-[#27a644]" />
-              UUID · noindex
-            </span>
+            {user && usage ? (
+              <>
+                <span className="hidden rounded-[4px] border border-border bg-muted/30 px-2 py-0.5 font-mono text-[11px] text-muted-foreground lg:inline-flex">
+                  {usage.activeArtifacts}/{usage.limits.maxArtifacts} Pokkis ·{' '}
+                  {formatBytesShort(usage.storageBytes)}/{formatBytesShort(usage.limits.maxStorageBytes)}
+                </span>
+                <Button type="button" variant="outline" size="xs" onClick={openCliTokensModal}>
+                  <KeyRoundIcon data-icon="inline-start" />
+                  <span className="hidden sm:inline">CLI Tokens</span>
+                </Button>
+                {user.plan === 'free' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() =>
+                      document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                  >
+                    <SparklesIcon data-icon="inline-start" className="text-cta" />
+                    Upgrade
+                  </Button>
+                ) : (
+                  <Button type="button" variant="outline" size="xs" onClick={handleOpenPortal}>
+                    <CreditCardIcon data-icon="inline-start" />
+                    <span className="uppercase">{user.plan}</span>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={async () => {
+                    await logout();
+                    await refreshAccount();
+                  }}
+                  title={`Sign out (${user.email})`}
+                  aria-label="Sign out"
+                >
+                  <LogOutIcon />
+                </Button>
+              </>
+            ) : (
+              <span className="hidden items-center gap-1.5 font-mono text-[11px] text-muted-foreground sm:inline-flex">
+                <ShieldIcon className="size-3 text-[#27a644]" />
+                UUID · noindex
+              </span>
+            )}
 
             <Tooltip>
               <TooltipTrigger
@@ -300,16 +462,29 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
               <TooltipContent>Toggle theme</TooltipContent>
             </Tooltip>
 
-            <Button
-              variant="paper"
-              size="sm"
-              onClick={() => {
-                document.getElementById('studios')?.scrollIntoView({ behavior: 'smooth' });
-                setTimeout(() => titleInputRef.current?.focus(), 200);
-              }}
-            >
-              New Artifact
-            </Button>
+            {user ? (
+              <Button
+                variant="paper"
+                size="sm"
+                onClick={() => {
+                  document.getElementById('studios')?.scrollIntoView({ behavior: 'smooth' });
+                  setTimeout(() => titleInputRef.current?.focus(), 200);
+                }}
+              >
+                New Pokki
+              </Button>
+            ) : (
+              <Button
+                variant="paper"
+                size="sm"
+                onClick={() => {
+                  setSignInReason(null);
+                  setSignInOpen(true);
+                }}
+              >
+                Sign In
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -320,29 +495,29 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
           <div className="flex flex-col gap-4 lg:col-span-7">
             <div className="flex items-center gap-2">
               <Badge variant="secondary" className="font-mono">
-                MIT · EDGE NATIVE
+                POKKI.ME · EDGE NATIVE
               </Badge>
               <Badge variant="outline" className="font-mono">
                 11 REAL-TIME STUDIOS
               </Badge>
             </div>
             <h1 className="text-[40px] leading-[1.02] font-[510] tracking-[-0.022em] text-foreground sm:text-[56px]">
-              Artifacts built for coding agents.
+              Rich Pokkis shipped straight from your CLI.
             </h1>
           </div>
 
           <div className="flex flex-col gap-3 lg:col-span-5">
             <p className="text-[15px] leading-[1.6] tracking-[-0.011em] text-muted-foreground">
-              Give Claude Code, Codex, Cursor, or any MCP client an isolated SQLite Durable Object
-              and private R2 bucket per artifact — rendered live with multiplayer presence and
-              selection-anchored review comments.
+              Let coding agents or makers output live canvases, docs, spreadsheets, dashboards,
+              diffs, boards, and polls as private <code>pokki.me/p/&lt;uuid&gt;</code> links
+              backed by Durable Objects and R2.
             </p>
             <div className="flex items-center gap-3 font-mono text-[12px] text-muted-foreground">
-              <span>/a/&lt;uuid&gt;</span>
+              <span>npm i -g pokki</span>
               <span className="text-border">·</span>
-              <span>#edit=&lt;secret&gt;</span>
+              <span>pokki login</span>
               <span className="text-border">·</span>
-              <span>POST /mcp</span>
+              <span>pokki.me/p/&lt;uuid&gt;</span>
             </div>
           </div>
         </section>
@@ -355,19 +530,17 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
           />
 
           <div className="relative overflow-hidden rounded-[12px] bg-card shadow-[inset_0_0_0_1px_var(--border)]">
-            {/* Frame Chrome Header */}
             <div className="flex h-10 items-center justify-between border-b border-border px-4">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="size-2 rounded-full bg-cta" />
-                <span className="font-[510] text-card-foreground">Create Artifact Workbench</span>
+                <span className="font-[510] text-card-foreground">Create Pokki Workbench</span>
               </div>
               <span className="font-mono text-[11px] text-muted-foreground">
-                afa-do · {selectedType.toUpperCase()}
+                pokki-do · {selectedType.toUpperCase()}
               </span>
             </div>
 
             <div className="grid lg:grid-cols-12">
-              {/* Left Column: Precision Studio Picker */}
               <div className="border-b border-border p-3 lg:col-span-5 lg:border-r lg:border-b-0">
                 <ToggleGroup
                   value={[selectedType]}
@@ -458,7 +631,6 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                 </ToggleGroup>
               </div>
 
-              {/* Right Column: Studio Preview Summary & Provisioning Form */}
               <div className="flex flex-col justify-between gap-6 p-6 lg:col-span-7">
                 <div className="flex flex-col gap-4 rounded-[8px] border border-border bg-foreground/[0.02] p-4">
                   <div className="flex items-center justify-between gap-3">
@@ -475,11 +647,6 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                         </div>
                       </div>
                     </div>
-                    {activeStudio.badge && (
-                      <Badge variant="secondary" className="border-border text-foreground">
-                        {activeStudio.badge}
-                      </Badge>
-                    )}
                   </div>
 
                   <p className="text-[13px] leading-[1.55] text-muted-foreground">
@@ -496,34 +663,19 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                 </div>
 
                 <form onSubmit={handleCreate} className="flex flex-col gap-4">
-                  <FieldGroup className="grid gap-3 sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel htmlFor="artifact-title" className="text-xs font-normal text-card-foreground">
-                        Artifact Title
-                      </FieldLabel>
-                      <Input
-                        ref={titleInputRef}
-                        id="artifact-title"
-                        type="text"
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        placeholder={`e.g. ${activeStudio.label} Exploration`}
-                      />
-                    </Field>
-
-                    <Field>
-                      <FieldLabel htmlFor="factory-key" className="text-xs font-normal text-card-foreground">
-                        <KeyRoundIcon className="size-3 text-muted-foreground" /> Factory API Key
-                      </FieldLabel>
-                      <Input
-                        id="factory-key"
-                        type="password"
-                        value={factoryKey}
-                        onChange={(e) => setFactoryKey(e.target.value)}
-                        placeholder="Optional in local dev"
-                      />
-                    </Field>
-                  </FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="artifact-title" className="text-xs font-normal text-card-foreground">
+                      Pokki Title
+                    </FieldLabel>
+                    <Input
+                      ref={titleInputRef}
+                      id="artifact-title"
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder={`e.g. ${activeStudio.label} Exploration`}
+                    />
+                  </Field>
 
                   {error && (
                     <Alert variant="destructive">
@@ -534,11 +686,17 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
 
                   <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
                     <span className="font-mono text-[11px] text-muted-foreground">
-                      Provisioned with instant #edit secret &amp; DO WebSocket
+                      {user
+                        ? `Linked to ${user.email} (${usage?.limits.retentionDays ? '14d Free TTL' : 'Permanent'})`
+                        : 'Sign in with Google · Free includes 15 Pokkis (14d)'}
                     </span>
                     <Button type="submit" variant="cta" size="lg" disabled={creating} className="sm:w-auto">
                       <PlusIcon data-icon="inline-start" />
-                      {creating ? 'Provisioning Durable Object...' : 'Create Artifact'}
+                      {creating
+                        ? 'Provisioning Pokki...'
+                        : user
+                          ? 'Create Pokki'
+                          : 'Sign In & Create'}
                     </Button>
                   </div>
                 </form>
@@ -559,15 +717,15 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
           ))}
         </section>
 
-        {/* Agent & CLI Integration Pair */}
-        <section id="connect" className="flex flex-col gap-5">
+        {/* Pokki CLI Section */}
+        <section id="cli" className="flex flex-col gap-5">
           <div className="flex flex-col gap-1">
             <h2 className="text-[24px] font-[510] tracking-[-0.012em] text-foreground">
-              Connect any agent or terminal
+              One npm CLI for terminals &amp; AI agents
             </h2>
             <p className="text-[14px] text-muted-foreground">
-              Streamable HTTP MCP exposes 24 structured tools; the <code>afa</code> CLI handles
-              binary R2 uploads up to 50 MB.
+              Zero MCP overhead. Link your account once with <code>pokki login</code>, then run
+              any command with <code>--json</code> or print <code>pokki skill</code> for agent instructions.
             </p>
           </div>
 
@@ -576,23 +734,23 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-[13px] font-[510] text-foreground">
                   <TerminalIcon className="size-3.5 text-muted-foreground" />
-                  Remote Streamable HTTP MCP
+                  1. Install &amp; Interactive Sign In
                 </span>
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() => handleCopy('mcp', mcpSnippet)}
+                  onClick={() => handleCopy('install', installSnippet)}
                 >
-                  {copiedId === 'mcp' ? (
+                  {copiedId === 'install' ? (
                     <CheckIcon data-icon="inline-start" />
                   ) : (
                     <CopyIcon data-icon="inline-start" />
                   )}
-                  {copiedId === 'mcp' ? 'Copied' : 'Copy'}
+                  {copiedId === 'install' ? 'Copied' : 'Copy'}
                 </Button>
               </div>
               <code className="block overflow-x-auto rounded-[6px] border border-border bg-background/60 px-3 py-2 font-mono text-[12px] text-card-foreground">
-                {mcpSnippet}
+                {installSnippet}
               </code>
             </div>
 
@@ -600,12 +758,12 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-[13px] font-[510] text-foreground">
                   <TerminalIcon className="size-3.5 text-muted-foreground" />
-                  CLI (<code>afa</code>)
+                  2. Ship a {activeStudio.label} Pokki
                 </span>
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() => handleCopy('cli', cliSnippet)}
+                  onClick={() => handleCopy('cli', createSnippet)}
                 >
                   {copiedId === 'cli' ? (
                     <CheckIcon data-icon="inline-start" />
@@ -616,27 +774,227 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                 </Button>
               </div>
               <code className="block overflow-x-auto rounded-[6px] border border-border bg-background/60 px-3 py-2 font-mono text-[12px] text-card-foreground">
-                {cliSnippet}
+                {createSnippet}
               </code>
             </div>
           </div>
         </section>
 
-        {/* Recent Local Artifacts (Issue-list Density) */}
-        <section id="recent" className="flex flex-col gap-4 pb-8">
+        {/* Pricing Section (Polar.sh) */}
+        <section id="pricing" className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-[24px] font-[510] tracking-[-0.012em] text-foreground">
+                Simple, transparent storage &amp; retention
+              </h2>
+              <p className="text-[14px] text-muted-foreground">
+                Start free with 14-day automatic pruning, or upgrade via Polar.sh for permanent Pokkis and generous R2 storage.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 rounded-[8px] border border-border bg-card p-1">
+              <Button
+                type="button"
+                size="xs"
+                variant={billingInterval === 'month' ? 'paper' : 'ghost'}
+                onClick={() => setBillingInterval('month')}
+              >
+                Monthly
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={billingInterval === 'year' ? 'paper' : 'ghost'}
+                onClick={() => setBillingInterval('year')}
+              >
+                Yearly (20% off)
+              </Button>
+            </div>
+          </div>
+
+          {billingMsg && (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{billingMsg}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {(['free', 'maker', 'pro'] as PlanTier[]).map((tierKey) => {
+              const limits = PLAN_LIMITS[tierKey];
+              const isCurrent = user?.plan === tierKey;
+              const priceDisplay =
+                tierKey === 'free'
+                  ? '$0'
+                  : billingInterval === 'year'
+                    ? `$${limits.priceYearlyUsd}/yr`
+                    : `$${limits.priceMonthlyUsd}/mo`;
+
+              return (
+                <div
+                  key={tierKey}
+                  className={cn(
+                    'flex flex-col justify-between gap-6 rounded-[12px] bg-card p-6 shadow-[inset_0_0_0_1px_var(--border)]',
+                    tierKey === 'maker' && 'shadow-[inset_0_0_0_1px_rgba(228,242,34,0.35)]',
+                  )}
+                >
+                  <div className="flex flex-col gap-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[15px] font-[510] text-foreground">
+                        {limits.name}
+                      </span>
+                      {tierKey === 'maker' && (
+                        <Badge className="bg-cta font-mono text-[10px] font-[510] text-cta-foreground">
+                          POPULAR
+                        </Badge>
+                      )}
+                      {isCurrent && (
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          CURRENT
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="text-[32px] font-[510] tracking-[-0.02em] text-foreground">
+                      {priceDisplay}
+                    </div>
+
+                    <ul className="space-y-2 text-[13px] text-muted-foreground">
+                      <li className="flex items-center justify-between">
+                        <span>Active Pokkis</span>
+                        <span className="font-mono text-foreground">{limits.maxArtifacts}</span>
+                      </li>
+                      <li className="flex items-center justify-between">
+                        <span>Retention</span>
+                        <span className="font-mono text-foreground">
+                          {limits.retentionDays ? `${limits.retentionDays} days` : 'Permanent'}
+                        </span>
+                      </li>
+                      <li className="flex items-center justify-between">
+                        <span>R2 Storage</span>
+                        <span className="font-mono text-foreground">
+                          {formatBytesShort(limits.maxStorageBytes)}
+                        </span>
+                      </li>
+                      <li className="flex items-center justify-between">
+                        <span>Max Upload</span>
+                        <span className="font-mono text-foreground">
+                          {formatBytesShort(limits.maxUploadBytes)}
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  {tierKey === 'free' ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isCurrent}
+                      onClick={() => {
+                        if (!user) {
+                          setSignInReason(null);
+                          setSignInOpen(true);
+                        }
+                      }}
+                    >
+                      {isCurrent ? 'Current Plan' : 'Start Free'}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant={tierKey === 'maker' ? 'cta' : 'paper'}
+                      disabled={isCurrent || checkoutBusyTier === tierKey}
+                      onClick={() =>
+                        isCurrent ? handleOpenPortal() : handleCheckout(tierKey)
+                      }
+                    >
+                      {checkoutBusyTier === tierKey
+                        ? 'Opening Polar...'
+                        : isCurrent
+                          ? 'Active Plan'
+                          : `Upgrade to ${limits.name}`}
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* My Pokkis / Recent Local */}
+        <section id="pokkis" className="flex flex-col gap-4 pb-8">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[20px] font-[510] tracking-[-0.012em] text-foreground">
-              Recent Artifacts
+              {user ? 'My Pokkis' : 'Recent Pokkis'}
             </h2>
             <span className="font-mono text-[11px] text-muted-foreground">
-              Browser local · No public gallery
+              {user ? `Account cloud index · ${user.email}` : 'Browser local · Sign in to sync CLI Pokkis'}
             </span>
           </div>
 
           <div className="overflow-hidden rounded-[12px] bg-card shadow-[inset_0_0_0_1px_var(--border)]">
-            {recents.length === 0 ? (
+            {user ? (
+              myPokkis.length === 0 ? (
+                <div className="px-6 py-10 text-center text-[13px] text-muted-foreground">
+                  No Pokkis created under your account yet. Create one above or via <code>pokki create</code>.
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {myPokkis.map((item) => {
+                    const ttlLabel = formatDaysLeft(item.expiresAt);
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-4 px-4 py-2.5 text-[13px] transition hover:bg-foreground/[0.03]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const u = new URL(item.editUrl);
+                            onNavigate(u.pathname + u.hash);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        >
+                          <span className="w-20 shrink-0 font-mono text-[11px] text-muted-foreground">
+                            {item.id.slice(0, 8)}
+                          </span>
+                          <Badge variant="secondary" className="shrink-0 uppercase">
+                            <span className="truncate">{item.type}</span>
+                          </Badge>
+                          <span className="truncate font-[510] text-foreground">{item.title}</span>
+                        </button>
+                        <div className="flex shrink-0 items-center gap-3 text-[12px] text-muted-foreground">
+                          {ttlLabel && (
+                            <Badge variant="outline" className="gap-1 font-mono text-[10px]">
+                              <ClockIcon className="size-3 text-amber-400" />
+                              {ttlLabel}
+                            </Badge>
+                          )}
+                          <span className="hidden font-mono text-[11px] sm:inline">
+                            {formatBytesShort(item.storageBytes)}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={async () => {
+                              await deletePokki(item.id);
+                              await refreshAccount();
+                            }}
+                            aria-label={`Delete ${item.title}`}
+                            className="hover:text-destructive"
+                          >
+                            <Trash2Icon className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : recents.length === 0 ? (
               <div className="px-6 py-10 text-center text-[13px] text-muted-foreground">
-                No artifacts opened in this browser yet. Create one above or open a UUID link.
+                No Pokkis opened in this browser yet. Sign in to create or run <code>pokki login</code>.
               </div>
             ) : (
               <div className="divide-y divide-border">
@@ -647,7 +1005,7 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                     onClick={() => {
                       const target = item.editUrl
                         ? new URL(item.editUrl).pathname + new URL(item.editUrl).hash
-                        : `/a/${item.id}`;
+                        : `/p/${item.id}`;
                       onNavigate(target);
                     }}
                     className="flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left text-[13px] transition hover:bg-foreground/[0.03]"
@@ -677,6 +1035,79 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
           </div>
         </section>
       </main>
+
+      {/* Sign In Dialog */}
+      <Dialog open={signInOpen} onOpenChange={setSignInOpen}>
+        <DialogContent className="max-w-sm sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Sign in to Pokki</DialogTitle>
+            <DialogDescription>
+              {signInReason ||
+                'Sign in with Google via Better Auth to sync your workspaces, quotas, and `pokki` CLI.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2.5 pt-2">
+            <Button
+              type="button"
+              disabled={!providers.google}
+              onClick={() => void signInWithGoogle('/')}
+              className="h-9 w-full bg-[#ffffff] text-[13px] font-[510] text-[#08090a] hover:bg-[#e5e5e6]"
+            >
+              Continue with Google
+            </Button>
+            {!providers.google && (
+              <p className="text-center font-mono text-[11px] text-muted-foreground">
+                Configure GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET worker secrets to enable Google OAuth.
+              </p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* CLI Tokens Dialog */}
+      <Dialog open={tokensOpen} onOpenChange={setTokensOpen}>
+        <DialogContent className="max-w-md sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Linked CLI Devices</DialogTitle>
+            <DialogDescription>
+              Tokens created by running <code>pokki login</code>. Revoke any token anytime.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {cliTokens.length === 0 ? (
+              <div className="rounded-[8px] border border-border bg-muted/20 p-4 text-center text-xs text-muted-foreground">
+                No CLI devices linked yet. Run <code>npm i -g pokki &amp;&amp; pokki login</code>.
+              </div>
+            ) : (
+              cliTokens.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-2 rounded-[8px] border border-border bg-muted/20 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-[510] text-foreground">{t.name}</div>
+                    <div className="font-mono text-[10.5px] text-muted-foreground">
+                      {t.prefix}… · Created {new Date(t.createdAt).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={async () => {
+                      await revokeCliToken(t.id);
+                      setCliTokens((prev) => prev.filter((x) => x.id !== t.id));
+                    }}
+                    className="text-destructive hover:text-destructive"
+                  >
+                    Revoke
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

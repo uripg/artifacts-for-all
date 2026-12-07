@@ -1,0 +1,205 @@
+import { Hono } from 'hono';
+import type { Env } from '../types.js';
+import {
+  createCliToken,
+  getUserUsage,
+  resolveAuthUser,
+} from '../lib/auth.js';
+import { randomHumanCode, randomToken } from '../lib/crypto.js';
+import { resolveAppOrigin } from '../lib/origin.js';
+
+export const authRouter = new Hono<{ Bindings: Env }>();
+
+function getProviderAvailability(env: Env) {
+  return {
+    google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    polar: Boolean(
+      env.POLAR_ACCESS_TOKEN &&
+        (env.POLAR_MAKER_MONTHLY_PRODUCT_ID ||
+          env.POLAR_MAKER_YEARLY_PRODUCT_ID ||
+          env.POLAR_PRO_MONTHLY_PRODUCT_ID ||
+          env.POLAR_PRO_YEARLY_PRODUCT_ID),
+    ),
+  };
+}
+
+authRouter.get('/providers', (c) => {
+  return c.json(getProviderAvailability(c.env));
+});
+
+authRouter.get('/me', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  const providers = getProviderAvailability(c.env);
+  if (!auth) {
+    return c.json({ user: null, usage: null, providers });
+  }
+  const usage = await getUserUsage(c.env, auth.user);
+  return c.json({ user: auth.user, usage, providers });
+});
+
+authRouter.get('/tokens', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const rows = await c.env.DB.prepare(
+    `SELECT id, name, prefix, last_used_at, created_at
+     FROM cli_tokens
+     WHERE user_id = ? AND revoked_at IS NULL
+     ORDER BY created_at DESC`,
+  )
+    .bind(auth.user.id)
+    .all<{
+      id: string;
+      name: string;
+      prefix: string;
+      last_used_at: number | null;
+      created_at: number;
+    }>();
+
+  return c.json({
+    tokens: (rows.results || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      prefix: r.prefix,
+      lastUsedAt: r.last_used_at,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+authRouter.delete('/tokens/:tokenId', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const tokenId = c.req.param('tokenId');
+  await c.env.DB.prepare(
+    'UPDATE cli_tokens SET revoked_at = ? WHERE id = ? AND user_id = ?',
+  )
+    .bind(Date.now(), tokenId, auth.user.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+// --- CLI Device Authorization Flow ---
+
+authRouter.post('/device/start', async (c) => {
+  const now = Date.now();
+  const expiresAt = now + 10 * 60 * 1000;
+  const deviceCode = randomToken(32);
+  const userCode = randomHumanCode();
+  const body = (await c.req.json().catch(() => ({}))) as { label?: string };
+  const label = typeof body.label === 'string' ? body.label.trim().slice(0, 80) : 'Pokki CLI';
+
+  await c.env.DB.prepare(
+    `INSERT INTO device_codes (device_code, user_code, status, label, expires_at, created_at)
+     VALUES (?, ?, 'pending', ?, ?, ?)`,
+  )
+    .bind(deviceCode, userCode, label || 'Pokki CLI', expiresAt, now)
+    .run();
+
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  return c.json({
+    deviceCode,
+    userCode,
+    verificationUrl: `${appOrigin}/cli-auth?code=${encodeURIComponent(userCode)}`,
+    intervalSec: 2,
+    expiresInSec: 600,
+  });
+});
+
+authRouter.post('/device/approve', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) {
+    return c.json({ error: 'Sign in in the browser first before authorizing the CLI.' }, 401);
+  }
+  const body = (await c.req.json().catch(() => null)) as {
+    userCode?: string;
+    label?: string;
+  } | null;
+  const code = body?.userCode?.trim().toUpperCase();
+  if (!code) {
+    return c.json({ error: 'Missing device code.' }, 400);
+  }
+
+  const now = Date.now();
+  const row = await c.env.DB.prepare(
+    `SELECT device_code, status, label, expires_at
+     FROM device_codes
+     WHERE user_code = ?`,
+  )
+    .bind(code)
+    .first<{ device_code: string; status: string; label: string | null; expires_at: number }>();
+
+  if (!row || row.expires_at < now) {
+    return c.json({ error: 'Code is invalid or expired. Re-run `pokki login`.' }, 410);
+  }
+  if (row.status !== 'pending') {
+    return c.json({ error: 'Code has already been used.' }, 409);
+  }
+
+  const tokenLabel = body?.label?.trim() || row.label || 'Pokki CLI';
+  const created = await createCliToken(c.env, auth.user.id, tokenLabel);
+
+  await c.env.DB.prepare(
+    `UPDATE device_codes
+     SET status = 'approved', user_id = ?, cli_token_plaintext = ?, label = ?
+     WHERE device_code = ? AND status = 'pending'`,
+  )
+    .bind(auth.user.id, created.token, tokenLabel, row.device_code)
+    .run();
+
+  return c.json({ ok: true, userCode: code, prefix: created.prefix });
+});
+
+authRouter.post('/device/poll', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { deviceCode?: string } | null;
+  const deviceCode = body?.deviceCode?.trim();
+  if (!deviceCode) {
+    return c.json({ error: 'Missing deviceCode' }, 400);
+  }
+
+  const now = Date.now();
+  const row = await c.env.DB.prepare(
+    `SELECT device_code, status, user_id, cli_token_plaintext, expires_at
+     FROM device_codes
+     WHERE device_code = ?`,
+  )
+    .bind(deviceCode)
+    .first<{
+      device_code: string;
+      status: string;
+      user_id: string | null;
+      cli_token_plaintext: string | null;
+      expires_at: number;
+    }>();
+
+  if (!row || row.expires_at < now) {
+    return c.json({ status: 'expired' }, 410);
+  }
+  if (row.status === 'pending') {
+    return c.json({ status: 'pending' });
+  }
+  if (row.status === 'consumed' || !row.cli_token_plaintext || !row.user_id) {
+    return c.json({ status: 'expired' }, 410);
+  }
+
+  const token = row.cli_token_plaintext;
+  await c.env.DB.prepare(
+    `UPDATE device_codes
+     SET status = 'consumed', cli_token_plaintext = NULL
+     WHERE device_code = ? AND status = 'approved'`,
+  )
+    .bind(deviceCode)
+    .run();
+
+  const syntheticReq = new Request(c.req.url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const auth = await resolveAuthUser(syntheticReq, c.env);
+  const usage = auth ? await getUserUsage(c.env, auth.user) : null;
+
+  return c.json({
+    status: 'approved',
+    token,
+    user: auth?.user ?? null,
+    usage,
+  });
+});

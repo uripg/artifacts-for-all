@@ -55,6 +55,7 @@ import {
   SelectionActionBar,
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
+import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 
 interface AppStudioProps {
   artifactId: string;
@@ -72,15 +73,6 @@ interface ConsoleEntry {
   level: 'log' | 'info' | 'warn' | 'error';
   text: string;
   ts: number;
-}
-
-function resolveSandboxOrigin(): string {
-  if (typeof window === 'undefined') return 'https://artifacts-sandbox.kedalen.dev';
-  const h = window.location.hostname;
-  if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') {
-    return window.location.origin;
-  }
-  return 'https://artifacts-sandbox.kedalen.dev';
 }
 
 function hashFiles(files: AppFile[]): string {
@@ -139,7 +131,7 @@ export function AppStudio({
     [data.files, selectedFilePath],
   );
 
-  const sandboxOrigin = resolveSandboxOrigin();
+  const sandboxOrigin = resolveClientSandboxOrigin();
   const contentHash = useMemo(() => hashFiles(data.files), [data.files]);
   const iframeSrc = `${sandboxOrigin}/render/${artifactId}/app?preset=${encodeURIComponent(
     activePresetId,

@@ -59,6 +59,7 @@ import {
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
 import { uploadAsset } from '../../lib/api.js';
+import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 
 interface SlidesStudioProps {
   artifactId: string;
@@ -118,15 +119,6 @@ const THEMES: Record<
     border: '#44403c',
   },
 };
-
-function resolveClientSandboxOrigin(): string {
-  if (typeof window === 'undefined') return 'https://artifacts-sandbox.kedalen.dev';
-  const h = window.location.hostname;
-  if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') {
-    return window.location.origin;
-  }
-  return 'https://artifacts-sandbox.kedalen.dev';
-}
 
 function makeTemplateSlide(kind: 'title' | 'content' | 'two-col' | 'code' | 'blank'): SlideItem {
   const id = `slide-${Date.now().toString(36)}`;
@@ -592,7 +584,7 @@ function SlideStage({
 
             {el.kind === 'image' && (
               <img
-                src={`/a/${artifactId}/assets/${el.assetId}`}
+                src={`/p/${artifactId}/assets/${el.assetId}`}
                 alt={el.alt || 'Slide asset'}
                 draggable={false}
                 className="h-full w-full rounded-lg object-contain"
@@ -601,7 +593,7 @@ function SlideStage({
 
             {el.kind === 'video' && (
               <video
-                src={`/a/${artifactId}/assets/${el.assetId}`}
+                src={`/p/${artifactId}/assets/${el.assetId}`}
                 controls
                 playsInline
                 autoPlay={el.autoplay}

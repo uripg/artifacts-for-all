@@ -266,7 +266,7 @@ export function DocStudio({
     setUploading(true);
     try {
       const res = await uploadAsset(artifactId, file, editSecret);
-      editor.chain().focus().setImage({ src: `/a/${artifactId}/assets/${res.asset.id}`, alt: file.name }).run();
+      editor.chain().focus().setImage({ src: `/p/${artifactId}/assets/${res.asset.id}`, alt: file.name }).run();
     } finally {
       setUploading(false);
     }

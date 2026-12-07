@@ -2,22 +2,39 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Env } from './types.js';
 import { apiRouter, getArtifactStub, serveArtifactAsset } from './routes/api.js';
+import { authRouter } from './routes/auth.js';
+import { billingRouter } from './routes/billing.js';
 import { sandboxRouter } from './routes/sandbox.js';
-import { handleMcpRequest } from './mcp/server.js';
-import { isLocalHost, resolveSandboxOrigin } from './lib/origin.js';
+import { createBetterAuth } from './lib/betterAuth.js';
+import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
 
 export { ArtifactDO } from './do/ArtifactDO.js';
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.use('/api/*', cors());
-app.use('/mcp', cors());
+app.use('/api/v1/*', cors());
+app.use('/api/auth/*', async (c, next) => {
+  const mw = cors({
+    origin: (origin) => origin || resolveAppOrigin(c.req.raw, c.env),
+    allowHeaders: ['Content-Type', 'Authorization'],
+    allowMethods: ['POST', 'GET', 'OPTIONS'],
+    exposeHeaders: ['Content-Length'],
+    maxAge: 600,
+    credentials: true,
+  });
+  return mw(c, next);
+});
 
 app.use('*', async (c, next) => {
   await next();
   if (!c.res || c.res.status === 101) return;
   const path = new URL(c.req.url).pathname;
-  if (path.startsWith('/a/') || path.startsWith('/api/') || path.startsWith('/render/')) {
+  if (
+    path.startsWith('/p/') ||
+    path.startsWith('/a/') ||
+    path.startsWith('/api/') ||
+    path.startsWith('/render/')
+  ) {
     const headers = new Headers(c.res.headers);
     headers.set('X-Robots-Tag', 'noindex, nofollow');
     headers.set('Referrer-Policy', 'no-referrer');
@@ -32,36 +49,51 @@ app.use('*', async (c, next) => {
 app.get('/health', (c) => {
   return c.json({
     ok: true,
-    service: 'artifacts-for-all',
+    service: 'pokki',
     time: Date.now(),
   });
 });
 
-app.route('/', sandboxRouter);
-app.route('/api/v1', apiRouter);
-
-app.all('/mcp', (c) => handleMcpRequest(c.req.raw, c.env));
-
-app.get('/ws/a/:id', (c) => {
-  const id = c.req.param('id');
-  const stub = getArtifactStub(c.env, id);
-  if (!stub) {
-    return c.json({ error: 'Invalid artifact ID' }, 400);
-  }
-  return stub.fetch(new Request('https://do.internal/ws', c.req.raw));
+app.on(['POST', 'GET'], '/api/auth/*', (c) => {
+  const auth = createBetterAuth(c.env, c.req.raw);
+  return auth.handler(c.req.raw);
 });
 
+app.route('/', sandboxRouter);
+app.route('/api/v1/auth', authRouter);
+app.route('/api/v1/billing', billingRouter);
+app.route('/api/v1', apiRouter);
+
+const handleWs = (id: string, request: Request, env: Env) => {
+  const stub = getArtifactStub(env, id);
+  if (!stub) {
+    return new Response(JSON.stringify({ error: 'Invalid Pokki ID' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  return stub.fetch(new Request('https://do.internal/ws', request));
+};
+
+app.get('/ws/p/:id', (c) => handleWs(c.req.param('id'), c.req.raw, c.env));
+app.get('/ws/a/:id', (c) => handleWs(c.req.param('id'), c.req.raw, c.env));
+
+app.get('/p/:id/assets/:assetId', (c) => {
+  return serveArtifactAsset(c.req.raw, c.env, c.req.param('id'), c.req.param('assetId'));
+});
 app.get('/a/:id/assets/:assetId', (c) => {
   return serveArtifactAsset(c.req.raw, c.env, c.req.param('id'), c.req.param('assetId'));
 });
 
 app.all('*', async (c) => {
   const reqUrl = new URL(c.req.url);
-  const sandboxOrigin = resolveSandboxOrigin(c.req.raw, c.env);
-  const sandboxHost = new URL(sandboxOrigin).host;
 
-  // Never serve the main SPA on the isolated sandbox domain in production.
-  if (!isLocalHost(reqUrl.hostname) && reqUrl.host === sandboxHost) {
+  // Never serve the main SPA on sandbox domains in production.
+  if (
+    !isLocalHost(reqUrl.hostname) &&
+    (reqUrl.hostname === 'sandbox.pokki.me' ||
+      reqUrl.hostname === 'artifacts-sandbox.kedalen.dev')
+  ) {
     return c.text('Not found on sandbox host', 404);
   }
 

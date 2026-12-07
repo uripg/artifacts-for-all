@@ -18,8 +18,8 @@ export interface VideoNodeData extends Record<string, unknown> {
 
 export function VideoNode({ data, selected }: NodeProps) {
   const d = data as VideoNodeData;
-  const src = `/a/${d.artifactId}/assets/${d.assetId}`;
-  const poster = d.posterAssetId ? `/a/${d.artifactId}/assets/${d.posterAssetId}` : undefined;
+  const src = `/p/${d.artifactId}/assets/${d.assetId}`;
+  const poster = d.posterAssetId ? `/p/${d.artifactId}/assets/${d.posterAssetId}` : undefined;
 
   return (
     <div

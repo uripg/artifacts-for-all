@@ -200,10 +200,10 @@ export function ArtifactPage({
             id: res.id,
             type: res.type,
             title: res.title,
-            url: `${window.location.origin}/a/${res.id}`,
+            url: `${window.location.origin}/p/${res.id}`,
             editUrl:
               res.canEdit && editSecret
-                ? `${window.location.origin}/a/${res.id}#edit=${editSecret}`
+                ? `${window.location.origin}/p/${res.id}#edit=${editSecret}`
                 : undefined,
             updatedAt: res.updatedAt,
           });
@@ -223,7 +223,7 @@ export function ArtifactPage({
 
     const connect = () => {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws/a/${artifactId}`);
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws/p/${artifactId}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -621,6 +621,7 @@ export function ArtifactPage({
           title={artifact.title}
           type={artifact.type}
           version={artifact.version}
+          expiresAt={artifact.expiresAt}
           canEdit={artifact.canEdit}
           connected={connected}
           peers={peers}
