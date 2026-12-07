@@ -274,6 +274,23 @@ export async function postComment(
   return data.comment;
 }
 
+export async function kvRequest(
+  id: string,
+  method: 'GET' | 'PUT' | 'DELETE',
+  opts: { key?: string; value?: unknown } = {},
+): Promise<unknown> {
+  const query = method === 'GET' && opts.key !== undefined ? `?key=${encodeURIComponent(opts.key)}` : '';
+  const res = await fetch(`/api/v1/artifacts/${id}/kv${query}`, {
+    method,
+    credentials: 'same-origin',
+    headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json' },
+    body: method === 'GET' ? undefined : JSON.stringify({ key: opts.key, value: opts.value }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `kv ${method} failed`);
+  return data;
+}
+
 export async function rotateEditSecret(id: string): Promise<{ editSecret: string; editUrl: string }> {
   const res = await fetch(`/api/v1/artifacts/${id}/secrets/rotate`, {
     method: 'POST',

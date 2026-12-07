@@ -9,6 +9,7 @@ import {
   verifyStandardWebhookSignature,
 } from '../lib/crypto.js';
 import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
+import { KV_MAX_VALUE_BYTES, serializeKvValue, validateKvKey } from '../lib/runtime.js';
 import {
   decodeVerifiedUser,
   encodeVerifiedUser,
@@ -131,6 +132,19 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     expect(isPokkiOwner('u2', row)).toBe(false);
     expect(isPokkiOwner(undefined, row)).toBe(false);
     expect(isPokkiOwner('u1', null)).toBe(false);
+  });
+
+  it('caps page-runtime kv keys and values', () => {
+    expect(validateKvKey('votes')).toBe('votes');
+    expect(validateKvKey('')).toBeNull();
+    expect(validateKvKey('k'.repeat(129))).toBeNull();
+    expect(validateKvKey(42)).toBeNull();
+    expect(serializeKvValue({ yes: 3 })).toEqual({ ok: true, json: '{"yes":3}' });
+    expect(serializeKvValue(undefined).ok).toBe(false);
+    expect(serializeKvValue('x'.repeat(KV_MAX_VALUE_BYTES)).ok).toBe(false);
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(serializeKvValue(cyclic).ok).toBe(false);
   });
 
   it('infers Maker and Pro tiers from Polar product IDs', () => {

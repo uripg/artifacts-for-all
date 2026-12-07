@@ -1,5 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  KV_MAX_KEYS,
+  ROOM_MAX_PAYLOAD_BYTES,
+  serializeKvValue,
+  validateKvKey,
+} from '../lib/runtime.js';
+import {
   VERIFIED_USER_HEADER,
   decodeVerifiedUser,
   resolveCommentIdentity,
@@ -146,6 +152,11 @@ export class ArtifactDO extends DurableObject<Env> {
           edit_secret TEXT NOT NULL,
           write_token TEXT NOT NULL,
           created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS kv (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
         );
       `);
     });
@@ -408,6 +419,7 @@ export class ArtifactDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM assets');
     this.sql.exec('DELETE FROM yjs_updates');
     this.sql.exec('DELETE FROM form_responses');
+    this.sql.exec('DELETE FROM kv');
     this.sql.exec('DELETE FROM sub_artifact_secrets');
     this.sql.exec('DELETE FROM meta');
     this.setMeta('deleted', '1');
@@ -458,6 +470,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM assets');
       this.sql.exec('DELETE FROM yjs_updates');
       this.sql.exec('DELETE FROM form_responses');
+      this.sql.exec('DELETE FROM kv');
       this.sql.exec('DELETE FROM sub_artifact_secrets');
 
       this.setMeta('initialized', '1');
@@ -1308,6 +1321,46 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ comment: updated });
     }
 
+    if (path === '/kv' && request.method === 'GET') {
+      const key = url.searchParams.get('key');
+      if (key !== null) {
+        const rows = this.sql
+          .exec<{ value: string; updated_at: number }>('SELECT value, updated_at FROM kv WHERE key = ?', key)
+          .toArray();
+        if (rows.length === 0) return Response.json({ key, value: null, exists: false });
+        return Response.json({ key, value: JSON.parse(rows[0].value), exists: true, updatedAt: rows[0].updated_at });
+      }
+      const entries = this.sql
+        .exec<{ key: string; value: string; updated_at: number }>('SELECT key, value, updated_at FROM kv ORDER BY key')
+        .toArray()
+        .map((r) => ({ key: r.key, value: JSON.parse(r.value), updatedAt: r.updated_at }));
+      return Response.json({ entries });
+    }
+
+    if (path === '/kv' && (request.method === 'PUT' || request.method === 'DELETE')) {
+      const body = (await request.json().catch(() => null)) as { key?: unknown; value?: unknown } | null;
+      const key = validateKvKey(body?.key);
+      if (!key) return Response.json({ error: 'Invalid key' }, { status: 400 });
+      if (request.method === 'DELETE') {
+        this.sql.exec('DELETE FROM kv WHERE key = ?', key);
+        return Response.json({ ok: true });
+      }
+      const serialized = serializeKvValue(body?.value);
+      if (!serialized.ok) return Response.json({ error: serialized.error }, { status: 400 });
+      const exists = this.sql.exec('SELECT 1 FROM kv WHERE key = ?', key).toArray().length > 0;
+      const count = Number(this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM kv').toArray()[0]?.n ?? 0);
+      if (!exists && count >= KV_MAX_KEYS) {
+        return Response.json({ error: `Key limit reached (${KV_MAX_KEYS})` }, { status: 413 });
+      }
+      this.sql.exec(
+        'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+        key,
+        serialized.json,
+        Date.now(),
+      );
+      return Response.json({ ok: true });
+    }
+
     if (path === '/secrets/rotate' && request.method === 'POST') {
       if (!(await this.canEditRequest(request))) {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });
@@ -1356,6 +1409,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM assets');
       this.sql.exec('DELETE FROM yjs_updates');
       this.sql.exec('DELETE FROM form_responses');
+      this.sql.exec('DELETE FROM kv');
       this.sql.exec('DELETE FROM sub_artifact_secrets');
       this.sql.exec('DELETE FROM meta');
       this.setMeta('deleted', '1');
@@ -1501,6 +1555,14 @@ export class ArtifactDO extends DurableObject<Env> {
       } else {
         ws.send(JSON.stringify({ type: 'auth_error', error: 'Invalid edit secret' }));
       }
+      return;
+    }
+
+    if (msg.type === 'room') {
+      // Ephemeral fan-out for app pages (pokki.use('room')); nothing is stored.
+      const payload = JSON.stringify(msg.payload ?? null);
+      if (new TextEncoder().encode(payload).length > ROOM_MAX_PAYLOAD_BYTES) return;
+      this.broadcastJson({ type: 'room', from: att.clientId, payload: msg.payload ?? null }, ws);
       return;
     }
 

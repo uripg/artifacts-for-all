@@ -56,6 +56,7 @@ import {
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
+import { getMe, kvRequest } from '../../lib/api.js';
 
 interface AppStudioProps {
   artifactId: string;
@@ -66,6 +67,8 @@ interface AppStudioProps {
   onChange: (next: AppData, opts?: { checkpoint?: boolean; message?: string }) => void;
   onSelectionAnchorChange?: (anchor: CommentAnchor | null) => void;
   onOpenComments?: () => void;
+  sendRoom?: (payload: unknown) => boolean;
+  subscribeRoom?: (fn: (payload: unknown, from: string) => void) => () => void;
 }
 
 interface ConsoleEntry {
@@ -96,6 +99,8 @@ export function AppStudio({
   onChange,
   onSelectionAnchorChange,
   onOpenComments,
+  sendRoom,
+  subscribeRoom,
 }: AppStudioProps) {
   const [selectedFilePath, setSelectedFilePath] = useState<string>(
     () => data.entryFile || data.files[0]?.path || 'index.html',
@@ -170,6 +175,69 @@ export function AppStudio({
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [activePresetId, onSelectionAnchorChange]);
+
+  // Page runtime host: answers pokki.use() calls from this iframe only. Never pass secrets or emails.
+  useEffect(() => {
+    const reply = (id: unknown, result?: unknown, error?: string) =>
+      iframeRef.current?.contentWindow?.postMessage(
+        { source: 'afa-app-host', kind: 'rpc-result', id, result, error },
+        '*',
+      );
+    const run = async (op: string, args: Record<string, unknown>): Promise<unknown> => {
+      const key = typeof args.key === 'string' ? args.key : undefined;
+      if (op === 'kv.get') {
+        const res = (await kvRequest(artifactId, 'GET', { key })) as { value: unknown };
+        return res.value;
+      }
+      if (op === 'kv.list') {
+        const res = (await kvRequest(artifactId, 'GET')) as { entries: unknown[] };
+        return res.entries;
+      }
+      if (op === 'kv.set') {
+        await kvRequest(artifactId, 'PUT', { key, value: args.value });
+        return true;
+      }
+      if (op === 'kv.delete') {
+        await kvRequest(artifactId, 'DELETE', { key });
+        return true;
+      }
+      if (op === 'user.get') {
+        const me = await getMe();
+        return {
+          signedIn: Boolean(me.user),
+          name: me.user?.name ?? null,
+          role: canEdit ? 'editor' : 'viewer',
+        };
+      }
+      if (op === 'room.send') {
+        if (!sendRoom?.(args.payload ?? null)) throw new Error('room is not connected');
+        return true;
+      }
+      throw new Error(`unknown op ${op}`);
+    };
+    const onRpc = (ev: MessageEvent) => {
+      if (ev.source !== iframeRef.current?.contentWindow) return;
+      const msg = ev.data;
+      if (!msg || typeof msg !== 'object' || msg.source !== 'afa-app-sandbox' || msg.kind !== 'rpc') return;
+      const args = msg.args && typeof msg.args === 'object' ? (msg.args as Record<string, unknown>) : {};
+      run(String(msg.op), args).then(
+        (result) => reply(msg.id, result),
+        (err: unknown) => reply(msg.id, undefined, err instanceof Error ? err.message : String(err)),
+      );
+    };
+    window.addEventListener('message', onRpc);
+    return () => window.removeEventListener('message', onRpc);
+  }, [artifactId, canEdit, sendRoom]);
+
+  useEffect(() => {
+    if (!subscribeRoom) return;
+    return subscribeRoom((payload, from) => {
+      iframeRef.current?.contentWindow?.postMessage(
+        { source: 'afa-app-host', kind: 'room-message', payload, from },
+        '*',
+      );
+    });
+  }, [subscribeRoom]);
 
   const sendPickerToIframe = useCallback((enabled: boolean) => {
     setPickerActive(enabled);

@@ -47,6 +47,22 @@ All commands accept `--json` for structured JSON output.
   `pokki comments <id> [--unresolved] [--json]`
   `pokki reply <id> <commentId> --body "<response>" [--resolve]`
 
+## Page Runtime for `app` Pokkis (`pokki.use`)
+
+HTML in an `app` Pokki can keep data and talk to other viewers:
+
+```js
+const kv = await pokki.use('kv');        // shared storage, anyone with the link can read/write
+await kv.set('votes', { yes: 3 });       // JSON values up to 16 KB, keys up to 128 chars, 1000 keys
+const votes = await kv.get('votes');     // null when missing; kv.list(), kv.delete(key)
+const me = await (await pokki.use('user')).get(); // { signedIn, name, role: 'editor' | 'viewer' }
+const room = await pokki.use('room');    // live messages to everyone with the page open
+room.onMessage((payload, from) => {});   // nothing is stored; payloads up to 8 KB
+await room.send({ type: 'cursor', x: 10 });
+```
+
+Never store secrets in kv. Canvas HTML nodes do not have the runtime yet.
+
 ## Plan Rules
 - **Free ($0)**: 15 active Pokkis · 14-day retention · 250 MB R2 storage · 10 MB/file upload
 - **Maker ($5/mo)**: 150 active Pokkis · Permanent · 5 GB R2 storage · 50 MB/file upload

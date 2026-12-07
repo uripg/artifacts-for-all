@@ -524,6 +524,25 @@ apiRouter.patch('/artifacts/:id', async (c) => {
   return res;
 });
 
+// Page runtime storage (pokki.use('kv')): readable and writable by anyone who can open the pokki.
+apiRouter.get('/artifacts/:id/kv', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const key = c.req.query('key');
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, key === undefined ? '/kv' : `/kv?key=${encodeURIComponent(key)}`, 'GET', headers);
+});
+
+apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/kv', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/kv', c.req.method, headers, body);
+});
+
 apiRouter.post('/artifacts/:id/secrets/rotate', async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);

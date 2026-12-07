@@ -134,6 +134,51 @@ function buildAppHtml(app: AppData, presetParam?: string | null): string {
     }
     return parts.join(' > ') || el.tagName.toLowerCase();
   }
+  // Page runtime v0: pokki.use('kv' | 'user' | 'room'), relayed through the host page.
+  var rpcSeq = 0;
+  var rpcPending = {};
+  var roomHandlers = [];
+  function rpc(op, args) {
+    return new Promise(function(resolve, reject) {
+      var id = ++rpcSeq;
+      rpcPending[id] = { resolve: resolve, reject: reject };
+      send({ kind: 'rpc', id: id, op: op, args: args || {} });
+      setTimeout(function() {
+        if (rpcPending[id]) { delete rpcPending[id]; reject(new Error('pokki: ' + op + ' timed out')); }
+      }, 15000);
+    });
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev && ev.data;
+    if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
+    if (d.kind === 'rpc-result' && rpcPending[d.id]) {
+      var p = rpcPending[d.id];
+      delete rpcPending[d.id];
+      if (d.error) p.reject(new Error(String(d.error))); else p.resolve(d.result);
+    } else if (d.kind === 'room-message') {
+      roomHandlers.slice().forEach(function(fn) { try { fn(d.payload, d.from); } catch (e) { console.error(e); } });
+    }
+  });
+  var namespaces = {
+    kv: {
+      get: function(key) { return rpc('kv.get', { key: key }); },
+      set: function(key, value) { return rpc('kv.set', { key: key, value: value }); },
+      delete: function(key) { return rpc('kv.delete', { key: key }); },
+      list: function() { return rpc('kv.list'); }
+    },
+    user: { get: function() { return rpc('user.get'); } },
+    room: {
+      send: function(payload) { return rpc('room.send', { payload: payload }); },
+      onMessage: function(fn) {
+        roomHandlers.push(fn);
+        return function() { roomHandlers = roomHandlers.filter(function(h) { return h !== fn; }); };
+      }
+    }
+  };
+  window.pokki = Object.freeze({
+    use: function(name) { return Promise.resolve(Object.prototype.hasOwnProperty.call(namespaces, name) ? namespaces[name] : null); }
+  });
+
   window.addEventListener('message', function(ev) {
     var d = ev && ev.data;
     if (!d || d.source !== 'afa-app-host') return;

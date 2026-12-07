@@ -271,6 +271,8 @@ export function ArtifactPage({
                 }
               : prev,
           );
+        } else if (msg.type === 'room') {
+          for (const fn of roomListenersRef.current) fn(msg.payload, String(msg.from || ''));
         } else if (msg.type === 'comments_sync') {
           setComments((msg.comments as ArtifactComment[]) || []);
         } else if (msg.type === 'form_responses_sync') {
@@ -382,6 +384,20 @@ export function ArtifactPage({
     },
     [],
   );
+
+  const roomListenersRef = useRef(new Set<(payload: unknown, from: string) => void>());
+  const subscribeRoom = useCallback((fn: (payload: unknown, from: string) => void) => {
+    roomListenersRef.current.add(fn);
+    return () => {
+      roomListenersRef.current.delete(fn);
+    };
+  }, []);
+  const sendRoom = useCallback((payload: unknown) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: 'room', payload }));
+    return true;
+  }, []);
 
   const handleCursorMove = useCallback(
     (cursor: { x: number; y: number }) => handlePresenceUpdate({ cursor }),
@@ -714,6 +730,8 @@ export function ArtifactPage({
                 onChange={handleDataChange}
                 onSelectionAnchorChange={setSelectedAnchor}
                 onOpenComments={handleOpenComments}
+                sendRoom={sendRoom}
+                subscribeRoom={subscribeRoom}
               />
             )}
             {artifact.type === 'dashboard' && (
