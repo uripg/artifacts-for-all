@@ -1173,9 +1173,9 @@ export function SlidesStudio({
                     setContextMenu({ x: e.clientX, y: e.clientY, target: 'thumb', slideIdx: idx });
                   }}
                   className={cn(
-                    'group relative cursor-pointer rounded-2xl border p-1.5 transition',
+                    'group relative cursor-pointer rounded-[12px] border p-1.5 transition',
                     active
-                      ? 'border-primary ring-2 ring-primary/30'
+                      ? 'border-foreground ring-1 ring-foreground/40'
                       : 'border-border hover:border-foreground/30',
                   )}
                 >
@@ -1444,6 +1444,7 @@ export function SlidesStudio({
             {canEdit && (
               <Button
                 type="button"
+                variant="cta"
                 size="sm"
                 onClick={() =>
                   onChange(

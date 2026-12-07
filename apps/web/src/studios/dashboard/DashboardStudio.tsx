@@ -627,6 +627,7 @@ export function DashboardStudio({
               </Button>
               <Button
                 type="button"
+                variant="cta"
                 size="sm"
                 onClick={() => onChange(data, { checkpoint: true, message: 'Saved dashboard' })}
               >
@@ -668,7 +669,7 @@ export function DashboardStudio({
                     <>
                       <CardHeader className="pb-1">
                         <CardDescription>{widget.title}</CardDescription>
-                        <CardTitle className="text-2xl font-bold tabular-nums">
+                        <CardTitle className="text-[28px] font-[510] tracking-[-0.02em] text-foreground tabular-nums">
                           {widget.value}
                         </CardTitle>
                       </CardHeader>

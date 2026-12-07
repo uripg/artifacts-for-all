@@ -1272,7 +1272,7 @@ function CanvasInner({
 
           {canEdit && (
             <Panel position="bottom-center">
-              <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-lg ring-1 ring-foreground/5 backdrop-blur-md dark:ring-foreground/10">
+              <div className="flex flex-wrap items-center gap-1 rounded-[8px] border border-border bg-popover/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md">
                 <Button variant="ghost" size="sm" onClick={() => addPage()}>
                   <Frame data-icon="inline-start" className="text-primary" /> Page
                 </Button>
@@ -1296,6 +1296,7 @@ function CanvasInner({
                 </Button>
                 <Separator orientation="vertical" className="mx-1 h-4" />
                 <Button
+                  variant="cta"
                   size="sm"
                   onClick={() =>
                     onChange(dataRef.current, { checkpoint: true, message: 'Manual checkpoint' })

@@ -408,6 +408,7 @@ export function MediaStudio({
             {canEdit && (
               <Button
                 type="button"
+                variant="cta"
                 size="sm"
                 onClick={() => onChange(data, { checkpoint: true, message: 'Saved media room' })}
               >
@@ -464,7 +465,7 @@ export function MediaStudio({
                   dropPinAtEvent(e.clientX, e.clientY);
                   setContextMenu({ x: e.clientX, y: e.clientY });
                 }}
-                className="relative w-full cursor-crosshair overflow-hidden rounded-2xl border border-border bg-black shadow-lg"
+                className="relative w-full cursor-crosshair overflow-hidden rounded-[12px] border border-border bg-black"
               >
                 {activeItem.kind === 'image' && compareMode === 'compare' && hasCompare ? (
                   <div className="relative aspect-video w-full select-none">
@@ -578,7 +579,7 @@ export function MediaStudio({
 
               {/* A/B Split Slider Control */}
               {compareMode === 'compare' && hasCompare && (
-                <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-2 text-xs">
+                <div className="flex items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-2 text-xs">
                   <span className="font-medium text-muted-foreground">A/B Split</span>
                   <input
                     type="range"
@@ -595,7 +596,7 @@ export function MediaStudio({
 
               {/* Video / Audio Frame-Accurate Transport Bar */}
               {(activeItem.kind === 'video' || activeItem.kind === 'audio') && (
-                <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card px-4 py-2.5">
+                <div className="flex flex-col gap-2 rounded-[12px] border border-border bg-card px-4 py-2.5">
                   <div className="relative flex items-center">
                     <input
                       type="range"

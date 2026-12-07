@@ -106,13 +106,13 @@ export function TopBar({
   };
 
   return (
-    <header className="print:hidden relative z-30 flex h-13 shrink-0 items-center justify-between border-b border-border bg-background/95 px-3 backdrop-blur">
+    <header className="print:hidden relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-border bg-card/95 px-3 backdrop-blur-md">
       <div className="flex min-w-0 items-center gap-2">
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
-                variant="outline"
+                variant="ghost"
                 size="icon-sm"
                 onClick={onNavigateHome}
                 aria-label="Home"
@@ -124,7 +124,7 @@ export function TopBar({
           <TooltipContent>Home</TooltipContent>
         </Tooltip>
 
-        <Badge variant="secondary" className="uppercase">
+        <Badge variant="secondary" className="font-mono uppercase">
           <TypeIcon data-icon="inline-start" />
           {type}
         </Badge>
@@ -160,7 +160,7 @@ export function TopBar({
               setDraftTitle(title);
               setEditingTitle(true);
             }}
-            className="max-w-xs truncate px-2 font-semibold"
+            className="max-w-xs truncate px-2 font-[510] text-foreground"
             title={canEdit ? 'Click to rename' : title}
           >
             <span className="truncate">{title}</span>
@@ -239,7 +239,7 @@ export function TopBar({
           <MessageSquareIcon data-icon="inline-start" />
           <span className="hidden sm:inline">Comments</span>
           {unresolvedComments > 0 && (
-            <Badge className="ml-0.5 h-4 px-1.5 text-[10px]">
+            <Badge className="ml-0.5 h-4 bg-cta px-1.5 font-mono text-[10px] font-[510] text-cta-foreground">
               {unresolvedComments}
             </Badge>
           )}
@@ -266,7 +266,7 @@ export function TopBar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button size="sm" onClick={onOpenShare}>
+        <Button variant="paper" size="sm" onClick={onOpenShare}>
           <Share2Icon data-icon="inline-start" />
           Share
         </Button>

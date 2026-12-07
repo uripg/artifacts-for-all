@@ -508,6 +508,7 @@ export function ReviewStudio({
             {canEdit && (
               <Button
                 type="button"
+                variant="cta"
                 size="sm"
                 onClick={() => onChange(data, { checkpoint: true, message: 'Saved review' })}
               >

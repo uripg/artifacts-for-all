@@ -804,7 +804,7 @@ export function SheetStudio({
               <Upload data-icon="inline-start" />
               {importing ? 'Importing...' : 'Import .xlsx / .csv'}
             </Button>
-            <Button type="button" size="sm" onClick={handleSaveCheckpoint}>
+            <Button type="button" variant="cta" size="sm" onClick={handleSaveCheckpoint}>
               <Save data-icon="inline-start" /> Save Version
             </Button>
             <input

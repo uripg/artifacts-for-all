@@ -275,6 +275,7 @@ export function FormStudio({
             </div>
             <Button
               type="button"
+              variant={tab === 'fill' ? 'outline' : 'cta'}
               size="sm"
               onClick={() => onChange(data, { checkpoint: true, message: 'Saved form schema' })}
             >
@@ -481,6 +482,7 @@ export function FormStudio({
 
               <Button
                 type="submit"
+                variant="cta"
                 size="lg"
                 disabled={submitting || data.closed}
                 className="w-full"

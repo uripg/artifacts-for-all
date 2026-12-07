@@ -164,10 +164,12 @@ export function CommentsDrawer({
   };
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background">
+    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card">
       <div className="flex items-center justify-between px-4 py-3">
         <div>
-          <h3 className="text-sm font-semibold">Comments ({comments.length})</h3>
+          <h3 className="text-sm font-[510] tracking-[-0.011em] text-foreground">
+            Comments ({comments.length})
+          </h3>
           <p className="text-[11px] text-muted-foreground">
             Agents can read &amp; reply via MCP / CLI
           </p>
@@ -257,7 +259,7 @@ export function CommentsDrawer({
                           variant="secondary"
                           size="xs"
                           onClick={() => onJumpToAnchor?.(c.anchor!)}
-                          className="h-5 max-w-full rounded-lg px-2 text-[10px]"
+                          className="h-5 max-w-full rounded-[4px] px-2 text-[10px]"
                           title="Jump to selection"
                         >
                           <CrosshairIcon data-icon="inline-start" />
@@ -310,10 +312,10 @@ export function CommentsDrawer({
             <div className="flex items-center gap-1 text-[11px]">
               <Button
                 type="button"
-                variant={linkToSelection ? 'default' : 'outline'}
+                variant={linkToSelection ? 'secondary' : 'outline'}
                 size="xs"
                 onClick={() => setLinkToSelection(true)}
-                className="min-w-0 flex-1 justify-start rounded-xl"
+                className="min-w-0 flex-1 justify-start rounded-[6px] border-border"
                 title={formatAnchorLabel(selectedAnchor)}
               >
                 <Link2Icon data-icon="inline-start" />
@@ -324,20 +326,20 @@ export function CommentsDrawer({
                 variant={!linkToSelection ? 'secondary' : 'outline'}
                 size="xs"
                 onClick={() => setLinkToSelection(false)}
-                className="shrink-0 rounded-xl"
+                className="shrink-0 rounded-[6px]"
               >
                 <GlobeIcon data-icon="inline-start" />
                 General
               </Button>
             </div>
             {linkToSelection && selectedAnchor?.quote && (
-              <div className="truncate rounded-r-lg border-l-2 border-primary bg-muted/60 px-2.5 py-1 text-[11px] italic text-muted-foreground">
+              <div className="truncate rounded-r-[6px] border-l-2 border-cta bg-muted/70 px-2.5 py-1 text-[11px] italic text-muted-foreground">
                 “{selectedAnchor.quote}”
               </div>
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 rounded-xl bg-muted px-2.5 py-1.5 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-1.5 rounded-[6px] border border-border bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
             <GlobeIcon className="size-3 shrink-0" />
             <span className="truncate">General comment (select something to link)</span>
           </div>
@@ -359,6 +361,7 @@ export function CommentsDrawer({
           />
           <Button
             type="submit"
+            variant="cta"
             size="icon"
             disabled={submitting || !body.trim()}
             aria-label="Send comment"

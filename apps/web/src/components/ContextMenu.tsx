@@ -66,7 +66,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       data-slot="context-menu-content"
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-      className="afa-context-menu fixed z-50 flex min-w-48 flex-col gap-0.5 rounded-2xl bg-popover/95 p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md outline-none"
+      className="afa-context-menu fixed z-50 flex min-w-48 flex-col gap-0.5 rounded-[8px] border border-border bg-popover/98 p-1 text-popover-foreground shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md outline-none"
     >
       {items.map((entry, idx) => {
         if (entry.type === 'separator') {
@@ -86,7 +86,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
               entry.onSelect();
             }}
             className={cn(
-              'h-7 w-full justify-between rounded-xl px-2 font-normal',
+              'h-7 w-full justify-between rounded-[6px] px-2 font-normal',
               entry.danger &&
                 'text-destructive hover:bg-destructive/10 hover:text-destructive',
             )}
@@ -122,7 +122,7 @@ export function SelectionActionBar({ className, style, children }: SelectionActi
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
       className={cn(
-        'pointer-events-auto flex items-center gap-1 rounded-2xl border border-border bg-popover/95 p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/5 backdrop-blur-md dark:ring-foreground/10',
+        'pointer-events-auto flex items-center gap-1 rounded-[8px] border border-border bg-popover/98 p-1 text-popover-foreground shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md',
         className,
       )}
     >
@@ -158,7 +158,7 @@ export function SelectionActionButton({
         e.stopPropagation();
         onClick();
       }}
-      className="rounded-xl"
+      className="rounded-[6px]"
     >
       {icon}
       {label && <span>{label}</span>}

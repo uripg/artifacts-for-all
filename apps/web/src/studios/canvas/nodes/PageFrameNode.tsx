@@ -18,7 +18,7 @@ export function PageFrameNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'group relative h-full w-full rounded-2xl border-2 border-dashed transition',
+        'group relative h-full w-full rounded-[12px] border-2 border-dashed transition',
         selected ? 'border-primary bg-primary/[0.03]' : 'border-border bg-muted/25',
       )}
       style={d.background ? { background: d.background } : undefined}

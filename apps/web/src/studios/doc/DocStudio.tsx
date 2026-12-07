@@ -584,7 +584,7 @@ export function DocStudio({
             >
               <Redo />
             </Button>
-            <Button type="button" size="sm" onClick={handleSaveCheckpoint} className="ml-1">
+            <Button type="button" variant="cta" size="sm" onClick={handleSaveCheckpoint} className="ml-1">
               <Save data-icon="inline-start" /> Save Version
             </Button>
           </div>
@@ -656,7 +656,7 @@ export function DocStudio({
             const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
             onPresenceRef.current({ cursor: { x, y } });
           }}
-          className="relative mx-auto max-w-3xl rounded-3xl border border-border bg-card px-8 py-10 text-card-foreground shadow-sm print:border-0 print:shadow-none"
+          className="relative mx-auto max-w-3xl rounded-[12px] border border-border bg-card px-8 py-10 text-card-foreground print:border-0 print:shadow-none"
         >
           <EditorContent editor={editor} />
 

@@ -24,7 +24,7 @@ export function VideoNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-lg',
+        'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground',
         selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
       )}
     >

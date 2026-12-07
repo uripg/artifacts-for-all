@@ -106,9 +106,9 @@ function DiagramNodeCard({ data, selected }: NodeProps<Node<DiagramNodePayload>>
   return (
     <div
       className={cn(
-        'min-w-44 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-card-foreground shadow-sm transition-all',
-        selected && 'border-primary ring-2 ring-primary/40',
-        data.highlighted && 'border-primary shadow-md ring-2 ring-primary/60',
+        'min-w-44 rounded-[12px] border border-border bg-card px-3.5 py-2.5 text-card-foreground transition-all',
+        selected && 'border-foreground ring-2 ring-foreground/20',
+        data.highlighted && 'border-cta shadow-sm ring-2 ring-cta/40',
         data.dimmed && 'opacity-45',
       )}
     >
@@ -530,7 +530,7 @@ function DiagramCanvasInner({
 
         {/* Top-left layout & edit tools */}
         <Panel position="top-left">
-          <div className="flex items-center gap-1.5 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-md backdrop-blur">
+          <div className="flex items-center gap-1.5 rounded-[8px] border border-border bg-popover/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur">
             <Badge variant="outline" className="uppercase text-[10px]">
               {data.diagramKind}
             </Badge>
@@ -579,6 +579,7 @@ function DiagramCanvasInner({
                 </Button>
                 <Button
                   type="button"
+                  variant="cta"
                   size="xs"
                   onClick={() => onChange(data, { checkpoint: true, message: 'Saved diagram' })}
                 >
@@ -628,7 +629,7 @@ function DiagramCanvasInner({
         {/* Bottom-center Play Flow Walkthrough Bar */}
         {data.flowSteps.length > 0 && (
           <Panel position="bottom-center">
-            <div className="flex max-w-xl flex-col gap-1.5 rounded-2xl border border-border bg-popover/95 p-2.5 shadow-lg backdrop-blur">
+            <div className="flex max-w-xl flex-col gap-1.5 rounded-[12px] border border-border bg-popover/95 p-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <Button

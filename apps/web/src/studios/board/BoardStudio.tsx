@@ -350,6 +350,7 @@ export function BoardStudio({
             </Button>
             <Button
               type="button"
+              variant="cta"
               size="sm"
               onClick={() => onChange(data, { checkpoint: true, message: 'Saved board' })}
             >
@@ -375,7 +376,7 @@ export function BoardStudio({
                   if (dragCardId) moveCardToColumn(dragCardId, col.id);
                   setDragCardId(null);
                 }}
-                className="flex w-76 shrink-0 flex-col rounded-2xl border border-border bg-muted/25 p-2.5"
+                className="flex w-76 shrink-0 flex-col rounded-[12px] border border-border bg-card/60 p-2.5"
               >
                 <div className="mb-2 flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">

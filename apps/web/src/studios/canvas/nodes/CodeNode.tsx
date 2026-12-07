@@ -32,7 +32,7 @@ export function CodeNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-zinc-950 text-zinc-100 shadow-lg',
+        'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-zinc-950 text-zinc-100',
         selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
       )}
     >

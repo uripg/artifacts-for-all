@@ -47,10 +47,10 @@ export function VersionDrawer({
   };
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background">
+    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card">
       <div className="flex items-center justify-between px-4 py-3">
         <div>
-          <h3 className="text-sm font-semibold">Version History</h3>
+          <h3 className="text-sm font-[510] tracking-[-0.011em] text-foreground">Version History</h3>
           <p className="text-[11px] text-muted-foreground">Saved in Durable Object SQLite</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close history">

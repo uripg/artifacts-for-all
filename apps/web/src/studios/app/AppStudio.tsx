@@ -427,6 +427,7 @@ export function AppStudio({
           {canEdit && (
             <Button
               type="button"
+              variant="cta"
               size="sm"
               onClick={() => onChange(data, { checkpoint: true, message: 'Saved prototype' })}
             >
@@ -544,7 +545,7 @@ export function AppStudio({
             <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto p-4">
               <div
                 className={cn(
-                  'flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-md transition-all',
+                  'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-background transition-all',
                   viewportWidthClass,
                 )}
               >
