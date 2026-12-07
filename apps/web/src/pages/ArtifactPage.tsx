@@ -1,12 +1,20 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  type AppData,
   type ArtifactComment,
   type ArtifactData,
   type ArtifactView,
+  type BoardData,
   type CanvasData,
   type CommentAnchor,
+  type DashboardData,
+  type DiagramData,
   type DocData,
+  type FormData,
+  type FormResponse,
+  type MediaData,
   type PeerPresence,
+  type ReviewData,
   type SheetData,
   type SlidesData,
   rewriteAssetUrls,
@@ -18,7 +26,7 @@ import { type ExportOption, TopBar } from '../components/TopBar.js';
 import { ShareModal } from '../components/ShareModal.js';
 import { CommentsDrawer } from '../components/CommentsDrawer.js';
 import { VersionDrawer } from '../components/VersionDrawer.js';
-import { getArtifact, updateArtifact } from '../lib/api.js';
+import { getArtifact, listFormResponses, updateArtifact } from '../lib/api.js';
 import {
   setEditSecretForArtifact,
   upsertRecentArtifact,
@@ -40,6 +48,27 @@ const SheetStudio = lazy(() =>
 );
 const SlidesStudio = lazy(() =>
   import('../studios/slides/SlidesStudio.js').then((m) => ({ default: m.SlidesStudio })),
+);
+const AppStudio = lazy(() =>
+  import('../studios/app/AppStudio.js').then((m) => ({ default: m.AppStudio })),
+);
+const DashboardStudio = lazy(() =>
+  import('../studios/dashboard/DashboardStudio.js').then((m) => ({ default: m.DashboardStudio })),
+);
+const ReviewStudio = lazy(() =>
+  import('../studios/review/ReviewStudio.js').then((m) => ({ default: m.ReviewStudio })),
+);
+const DiagramStudio = lazy(() =>
+  import('../studios/diagram/DiagramStudio.js').then((m) => ({ default: m.DiagramStudio })),
+);
+const MediaStudio = lazy(() =>
+  import('../studios/media/MediaStudio.js').then((m) => ({ default: m.MediaStudio })),
+);
+const BoardStudio = lazy(() =>
+  import('../studios/board/BoardStudio.js').then((m) => ({ default: m.BoardStudio })),
+);
+const FormStudio = lazy(() =>
+  import('../studios/form/FormStudio.js').then((m) => ({ default: m.FormStudio })),
 );
 
 interface ArtifactPageProps {
@@ -131,6 +160,7 @@ export function ArtifactPage({
 
   const [artifact, setArtifact] = useState<ArtifactView | null>(null);
   const [comments, setComments] = useState<ArtifactComment[]>([]);
+  const [formResponses, setFormResponses] = useState<FormResponse[]>([]);
   const [peers, setPeers] = useState<PeerPresence[]>([]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,6 +177,7 @@ export function ArtifactPage({
   useEffect(() => {
     setSelectedAnchor(null);
     setJumpTarget(null);
+    setFormResponses([]);
   }, [artifactId]);
 
   useEffect(() => {
@@ -155,6 +186,13 @@ export function ArtifactPage({
       .then((res) => {
         if (!active) return;
         setArtifact(res);
+        if (res.type === 'form') {
+          void listFormResponses(artifactId)
+            .then((rows) => {
+              if (active) setFormResponses(rows);
+            })
+            .catch(() => {});
+        }
         upsertRecentArtifact({
           id: res.id,
           type: res.type,
@@ -197,6 +235,9 @@ export function ArtifactPage({
         if (msg.type === 'init') {
           setComments((msg.comments as ArtifactComment[]) || []);
           setPeers((msg.peers as PeerPresence[]) || []);
+          if (Array.isArray(msg.formResponses)) {
+            setFormResponses(msg.formResponses as FormResponse[]);
+          }
           setArtifact((prev) =>
             prev
               ? {
@@ -226,6 +267,8 @@ export function ArtifactPage({
           );
         } else if (msg.type === 'comments_sync') {
           setComments((msg.comments as ArtifactComment[]) || []);
+        } else if (msg.type === 'form_responses_sync') {
+          setFormResponses((msg.responses as FormResponse[]) || []);
         } else if (msg.type === 'peer_joined') {
           const peer = msg.peer as PeerPresence;
           setPeers((prev) => [...prev.filter((p) => p.clientId !== peer.clientId), peer]);
@@ -459,6 +502,111 @@ export function ArtifactPage({
           },
           jsonOption,
         ];
+      case 'app':
+        return [
+          {
+            label: 'Open Sandbox Preview',
+            onClick: () => {
+              window.open(`/render/${artifact.id}/app`, '_blank', 'noopener,noreferrer');
+            },
+          },
+          jsonOption,
+        ];
+      case 'dashboard':
+        return [
+          {
+            label: 'Export Dataset (.csv)',
+            onClick: () => {
+              const dash = artifact.data as DashboardData;
+              const ds = dash.datasets[0];
+              if (!ds) return;
+              const header = ds.columns.join(',');
+              const lines = ds.rows.map((r) =>
+                ds.columns.map((c) => JSON.stringify(r[c] ?? '')).join(','),
+              );
+              downloadBlob(`${slug}.csv`, [header, ...lines].join('\n'), 'text/csv');
+            },
+          },
+          jsonOption,
+        ];
+      case 'review':
+        return [
+          {
+            label: 'Export Summary (.md)',
+            onClick: () => {
+              const rev = artifact.data as ReviewData;
+              const md = [
+                `# ${artifact.title}`,
+                rev.summary,
+                ...rev.files.map(
+                  (f) => `## ${f.path} (${f.status})\n\`\`\`\n${f.newContent}\n\`\`\``,
+                ),
+              ].join('\n\n');
+              downloadBlob(`${slug}.md`, md, 'text/markdown');
+            },
+          },
+          jsonOption,
+        ];
+      case 'diagram':
+        return [
+          {
+            label: 'Export Mermaid (.mmd)',
+            onClick: () => {
+              const diag = artifact.data as DiagramData;
+              const lines = [
+                `flowchart ${diag.direction}`,
+                ...diag.nodes.map((n) => `  ${n.id}["${n.label.replace(/"/g, "'")}"]`),
+                ...diag.edges.map(
+                  (e) =>
+                    `  ${e.source} ${e.dashed ? '-.->' : '-->'}${e.label ? `|"${e.label}"|` : ''} ${e.target}`,
+                ),
+              ];
+              downloadBlob(`${slug}.mmd`, lines.join('\n'), 'text/plain');
+            },
+          },
+          jsonOption,
+        ];
+      case 'media':
+        return [jsonOption];
+      case 'board':
+        return [
+          {
+            label: 'Export Board (.md)',
+            onClick: () => {
+              const board = artifact.data as BoardData;
+              const md = board.columns
+                .map((col) => {
+                  const cards = board.cards.filter((c) => c.columnId === col.id);
+                  return `## ${col.title}\n${cards.map((c) => `- [${c.priority}] ${c.title}`).join('\n')}`;
+                })
+                .join('\n\n');
+              downloadBlob(`${slug}.md`, md, 'text/markdown');
+            },
+          },
+          jsonOption,
+        ];
+      case 'form':
+        return [
+          {
+            label: 'Export Responses (.csv)',
+            onClick: () => {
+              const form = artifact.data as FormData;
+              const cols = ['respondent', 'createdAt', ...form.fields.map((f) => f.id)];
+              const header = ['Respondent', 'Submitted', ...form.fields.map((f) => f.label)]
+                .map((s) => JSON.stringify(s))
+                .join(',');
+              const lines = formResponses.map((r) =>
+                [
+                  JSON.stringify(r.respondent),
+                  JSON.stringify(new Date(r.createdAt).toISOString()),
+                  ...cols.slice(2).map((fid) => JSON.stringify(r.answers[fid] ?? '')),
+                ].join(','),
+              );
+              downloadBlob(`${slug}-responses.csv`, [header, ...lines].join('\n'), 'text/csv');
+            },
+          },
+          jsonOption,
+        ];
     }
   })();
 
@@ -543,6 +691,92 @@ export function ArtifactPage({
                 jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
                 onPresenceUpdate={handlePresenceUpdate}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'app' && (
+              <AppStudio
+                artifactId={artifact.id}
+                data={artifact.data as AppData}
+                canEdit={artifact.canEdit}
+                peers={peers}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'dashboard' && (
+              <DashboardStudio
+                data={artifact.data as DashboardData}
+                canEdit={artifact.canEdit}
+                peers={peers}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'review' && (
+              <ReviewStudio
+                data={artifact.data as ReviewData}
+                canEdit={artifact.canEdit}
+                peers={peers}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'diagram' && (
+              <DiagramStudio
+                data={artifact.data as DiagramData}
+                canEdit={artifact.canEdit}
+                peers={peers}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onCursorMove={handleCursorMove}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'media' && (
+              <MediaStudio
+                artifactId={artifact.id}
+                data={artifact.data as MediaData}
+                canEdit={artifact.canEdit}
+                editSecret={editSecret}
+                peers={peers}
+                comments={comments}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'board' && (
+              <BoardStudio
+                data={artifact.data as BoardData}
+                canEdit={artifact.canEdit}
+                peers={peers}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'form' && (
+              <FormStudio
+                artifactId={artifact.id}
+                data={artifact.data as FormData}
+                canEdit={artifact.canEdit}
+                editSecret={editSecret}
+                peers={peers}
+                responses={formResponses}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
+                onResponsesChange={setFormResponses}
                 onSelectionAnchorChange={setSelectedAnchor}
                 onOpenComments={handleOpenComments}
               />

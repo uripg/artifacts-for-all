@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ArtifactTypeSchema,
   CanvasDataSchema,
+  CommentAnchorSchema,
   SheetDataSchema,
   SlidesDataSchema,
   a1ToRowCol,
@@ -103,5 +105,33 @@ describe('@afa/shared', () => {
       ],
     });
     expect(deck.slides[0].elements).toHaveLength(2);
+  });
+
+  it('provides valid defaultArtifactData and parseArtifactData round-trips for all 11 artifact types', () => {
+    for (const type of ArtifactTypeSchema.options) {
+      const def = defaultArtifactData(type);
+      const reparsed = parseArtifactData(type, def);
+      expect(reparsed).toBeTruthy();
+    }
+
+    const anchor = CommentAnchorSchema.parse({
+      selector: '[data-testid="primary-cta"]',
+      presetId: 'populated',
+      widgetId: 'kpi-mrr',
+      filePath: 'worker/lib/rateLimit.ts',
+      lineStart: 8,
+      lineEnd: 12,
+      side: 'new',
+      mediaId: 'item-1',
+      timecodeSec: 12.5,
+      x: 42,
+      y: 68,
+      cardId: 'card-1',
+      columnId: 'done',
+      fieldId: 'f-priority',
+      label: 'CTA button',
+    });
+    expect(anchor.selector).toBe('[data-testid="primary-cta"]');
+    expect(anchor.timecodeSec).toBe(12.5);
   });
 });

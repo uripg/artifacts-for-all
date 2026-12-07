@@ -2,10 +2,16 @@ import { useState } from 'react';
 import type { ArtifactType } from '@afa/shared';
 import {
   AlertCircleIcon,
+  AppWindowIcon,
+  BarChart3Icon,
   CheckIcon,
+  ClipboardListIcon,
   CopyIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
+  FilmIcon,
+  GitPullRequestIcon,
+  KanbanIcon,
   KeyRoundIcon,
   LayersIcon,
   MoonIcon,
@@ -14,6 +20,7 @@ import {
   ShieldIcon,
   SunIcon,
   TerminalIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -56,7 +63,7 @@ const ARTIFACT_TYPES: Array<{
   {
     type: 'canvas',
     label: 'Infinite Canvas',
-    desc: 'Multi-page artboards, sandboxed HTML apps, R2 images/videos, Markdown & code.',
+    desc: 'Multi-page artboards, sandboxed HTML, R2 media, notes & code.',
     icon: LayersIcon,
   },
   {
@@ -76,6 +83,55 @@ const ARTIFACT_TYPES: Array<{
     label: 'Slides',
     desc: '16:9 interactive presentation studio & .pptx export.',
     icon: PresentationIcon,
+  },
+  {
+    type: 'app',
+    label: 'Interactive App',
+    desc: 'Multi-file sandbox prototype, presets, console & DOM picker.',
+    badge: 'New',
+    icon: AppWindowIcon,
+  },
+  {
+    type: 'dashboard',
+    label: 'BI Dashboard',
+    desc: 'KPIs, SVG charts, filters & sortable data tables.',
+    badge: 'New',
+    icon: BarChart3Icon,
+  },
+  {
+    type: 'review',
+    label: 'Code Review',
+    desc: 'Guided PR diff walkthrough with line-anchored comments.',
+    badge: 'New',
+    icon: GitPullRequestIcon,
+  },
+  {
+    type: 'diagram',
+    label: 'System Diagram',
+    desc: 'Auto-layouted architecture & ERD with Play Flow steps.',
+    badge: 'New',
+    icon: WorkflowIcon,
+  },
+  {
+    type: 'media',
+    label: 'Media Room',
+    desc: 'Frame-accurate video/image pins & A/B compare slider.',
+    badge: 'New',
+    icon: FilmIcon,
+  },
+  {
+    type: 'board',
+    label: 'Task Board',
+    desc: 'Kanban, table & timeline roadmap with checklists.',
+    badge: 'New',
+    icon: KanbanIcon,
+  },
+  {
+    type: 'form',
+    label: 'Form & Poll',
+    desc: 'Shareable decision poll or form with live DO results.',
+    badge: 'New',
+    icon: ClipboardListIcon,
   },
 ];
 
@@ -171,8 +227,8 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
       </header>
 
       <main className="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-10">
-        <section className="grid gap-8 lg:grid-cols-5">
-          <div className="flex flex-col gap-4 lg:col-span-2">
+        <section className="grid gap-8 lg:grid-cols-12">
+          <div className="flex flex-col gap-4 lg:col-span-4">
             <Badge variant="outline" className="w-fit">
               MIT Licensed · Edge Native · Real-Time
             </Badge>
@@ -238,7 +294,7 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
             </div>
           </div>
 
-          <Card className="lg:col-span-3">
+          <Card className="lg:col-span-8">
             <CardHeader>
               <CardTitle>Create a new Artifact</CardTitle>
               <CardDescription>
@@ -254,7 +310,7 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                     const next = vals[vals.length - 1];
                     if (next) setSelectedType(next as ArtifactType);
                   }}
-                  className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2"
+                  className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
                 >
                   {ARTIFACT_TYPES.map((item) => {
                     const Icon = item.icon;
@@ -263,20 +319,20 @@ export function HomePage({ theme, onToggleTheme, onNavigate }: HomePageProps) {
                         key={item.type}
                         value={item.type}
                         variant="outline"
-                        className="h-auto flex-col items-start gap-1.5 rounded-2xl p-3.5 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:ring-1 aria-pressed:ring-primary"
+                        className="h-auto flex-col items-start gap-1 rounded-2xl p-3 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:ring-1 aria-pressed:ring-primary"
                       >
                         <div className="flex w-full items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 text-sm font-semibold">
-                            <Icon className="size-4 text-primary" />
+                          <span className="flex items-center gap-2 text-xs font-semibold">
+                            <Icon className="size-3.5 shrink-0 text-primary" />
                             {item.label}
                           </span>
                           {item.badge && (
-                            <Badge variant="secondary" className="text-[10px]">
+                            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                               {item.badge}
                             </Badge>
                           )}
                         </div>
-                        <span className="text-xs font-normal text-muted-foreground">
+                        <span className="text-[11px] leading-snug font-normal text-muted-foreground">
                           {item.desc}
                         </span>
                       </ToggleGroupItem>

@@ -1,11 +1,19 @@
 import { Hono } from 'hono';
 import {
+  AppUpsertFileRequestSchema,
+  BoardMoveCardRequestSchema,
+  BoardUpsertCardRequestSchema,
   CanvasUpsertEdgeRequestSchema,
   CanvasUpsertNodeRequestSchema,
   CanvasUpsertPageRequestSchema,
   CreateArtifactRequestSchema,
   CreateCommentRequestSchema,
+  DashboardUpsertWidgetRequestSchema,
+  DiagramPatchRequestSchema,
   DocUpdateMarkdownRequestSchema,
+  FormSubmitResponseRequestSchema,
+  MediaUpsertItemRequestSchema,
+  ReviewUpsertFileRequestSchema,
   SheetUpdateCellsRequestSchema,
   SlidesUpsertSlideRequestSchema,
   UpdateArtifactRequestSchema,
@@ -30,7 +38,10 @@ function isAllowedMimeType(mime: string): boolean {
     normalized.startsWith('image/') ||
     normalized.startsWith('video/') ||
     normalized.startsWith('audio/') ||
-    normalized === 'application/pdf'
+    normalized === 'application/pdf' ||
+    normalized === 'text/csv' ||
+    normalized === 'application/json' ||
+    normalized === 'text/plain'
   );
 }
 
@@ -300,6 +311,116 @@ apiRouter.delete('/artifacts/:id/slides/:slideId', async (c) => {
     'DELETE',
     c.req.raw.headers,
   );
+});
+
+apiRouter.post('/artifacts/:id/app/files', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = AppUpsertFileRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid app file payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/app/file', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/dashboard/widgets', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = DashboardUpsertWidgetRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid dashboard widget payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/dashboard/widget', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/review/files', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = ReviewUpsertFileRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid review file payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/review/file', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/diagram/patch', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = DiagramPatchRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid diagram patch payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/diagram/patch', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/media/items', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = MediaUpsertItemRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid media item payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/media/item', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/board/cards', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = BoardUpsertCardRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid board card payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/board/card', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/board/move', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = BoardMoveCardRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid board move payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/board/move', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.get('/artifacts/:id/form/responses', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  return forwardToDo(stub, '/form/responses', 'GET', c.req.raw.headers);
+});
+
+apiRouter.post('/artifacts/:id/form/responses', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = FormSubmitResponseRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid form response payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/form/responses', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.delete('/artifacts/:id/form/responses', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  return forwardToDo(stub, '/form/responses', 'DELETE', c.req.raw.headers);
 });
 
 apiRouter.post('/artifacts/:id/assets', async (c) => {

@@ -1,19 +1,29 @@
 import { useState } from 'react';
 import type { ArtifactType, PeerPresence } from '@afa/shared';
 import {
+  AppWindowIcon,
+  BarChart3Icon,
   CheckIcon,
+  ClipboardListIcon,
   DownloadIcon,
   EyeIcon,
+  FileSpreadsheetIcon,
+  FileTextIcon,
+  FilmIcon,
+  GitPullRequestIcon,
   HistoryIcon,
   HomeIcon,
+  KanbanIcon,
   LayersIcon,
   MessageSquareIcon,
   MoonIcon,
   PencilIcon,
+  PresentationIcon,
   Share2Icon,
   SunIcon,
   WifiIcon,
   WifiOffIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarGroup } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -72,6 +82,21 @@ export function TopBar({
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
 
+  const TYPE_ICON: Record<ArtifactType, typeof LayersIcon> = {
+    canvas: LayersIcon,
+    doc: FileTextIcon,
+    sheet: FileSpreadsheetIcon,
+    slides: PresentationIcon,
+    app: AppWindowIcon,
+    dashboard: BarChart3Icon,
+    review: GitPullRequestIcon,
+    diagram: WorkflowIcon,
+    media: FilmIcon,
+    board: KanbanIcon,
+    form: ClipboardListIcon,
+  };
+  const TypeIcon = TYPE_ICON[type] || LayersIcon;
+
   const commitTitle = () => {
     setEditingTitle(false);
     const trimmed = draftTitle.trim();
@@ -100,7 +125,7 @@ export function TopBar({
         </Tooltip>
 
         <Badge variant="secondary" className="uppercase">
-          <LayersIcon data-icon="inline-start" />
+          <TypeIcon data-icon="inline-start" />
           {type}
         </Badge>
 

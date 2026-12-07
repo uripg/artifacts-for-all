@@ -1,6 +1,18 @@
 import { z } from 'zod';
 
-export const ArtifactTypeSchema = z.enum(['canvas', 'doc', 'sheet', 'slides']);
+export const ArtifactTypeSchema = z.enum([
+  'canvas',
+  'doc',
+  'sheet',
+  'slides',
+  'app',
+  'dashboard',
+  'review',
+  'diagram',
+  'media',
+  'board',
+  'form',
+]);
 export type ArtifactType = z.infer<typeof ArtifactTypeSchema>;
 
 export const CanvasPageSchema = z.object({
@@ -225,11 +237,300 @@ export const SlidesDataSchema = z.object({
 });
 export type SlidesData = z.infer<typeof SlidesDataSchema>;
 
+// --- Tier 1: Interactive Prototype / Mini-App Studio (`app`) ---
+
+export const AppFileSchema = z.object({
+  path: z.string().min(1),
+  language: z.enum(['html', 'css', 'js', 'json', 'md']).default('html'),
+  content: z.string(),
+});
+export type AppFile = z.infer<typeof AppFileSchema>;
+
+export const AppPresetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  state: z.record(z.unknown()).default({}),
+});
+export type AppPreset = z.infer<typeof AppPresetSchema>;
+
+export const AppDataSchema = z.object({
+  files: z.array(AppFileSchema).default([]),
+  entryFile: z.string().default('index.html'),
+  presets: z.array(AppPresetSchema).default([]),
+  activePresetId: z.string().optional(),
+  defaultViewport: z.enum(['desktop', 'tablet', 'mobile']).default('desktop'),
+});
+export type AppData = z.infer<typeof AppDataSchema>;
+
+// --- Tier 1: Data & BI Dashboard (`dashboard`) ---
+
+export const DashboardFilterSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  column: z.string().min(1),
+  options: z.array(z.string()).default([]),
+  selected: z.string().optional(),
+});
+export type DashboardFilter = z.infer<typeof DashboardFilterSchema>;
+
+export const DashboardRowValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export const DashboardDatasetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  columns: z.array(z.string()).default([]),
+  rows: z.array(z.record(DashboardRowValueSchema)).default([]),
+});
+export type DashboardDataset = z.infer<typeof DashboardDatasetSchema>;
+
+export const DashboardWidgetSchema = z.discriminatedUnion('kind', [
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('kpi'),
+    title: z.string().min(1),
+    value: z.union([z.string(), z.number()]),
+    delta: z.string().optional(),
+    trend: z.enum(['up', 'down', 'flat']).optional(),
+    subtitle: z.string().optional(),
+    span: z.number().int().min(1).max(4).optional(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('chart'),
+    title: z.string().min(1),
+    chartType: z.enum(['line', 'bar', 'area', 'pie', 'scatter']),
+    datasetId: z.string().min(1),
+    xKey: z.string().min(1),
+    yKeys: z.array(z.string().min(1)).min(1),
+    colors: z.array(z.string()).optional(),
+    subtitle: z.string().optional(),
+    span: z.number().int().min(1).max(4).optional(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('table'),
+    title: z.string().min(1),
+    datasetId: z.string().min(1),
+    columns: z.array(z.string()).optional(),
+    subtitle: z.string().optional(),
+    span: z.number().int().min(1).max(4).optional(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('markdown'),
+    title: z.string().optional(),
+    content: z.string(),
+    span: z.number().int().min(1).max(4).optional(),
+  }),
+]);
+export type DashboardWidget = z.infer<typeof DashboardWidgetSchema>;
+
+export const DashboardDataSchema = z.object({
+  subtitle: z.string().optional(),
+  filters: z.array(DashboardFilterSchema).default([]),
+  datasets: z.array(DashboardDatasetSchema).default([]),
+  widgets: z.array(DashboardWidgetSchema).default([]),
+});
+export type DashboardData = z.infer<typeof DashboardDataSchema>;
+
+// --- Tier 1: Guided Code Tour / Diff Review (`review`) ---
+
+export const ReviewFileSchema = z.object({
+  path: z.string().min(1),
+  language: z.string().optional(),
+  status: z.enum(['added', 'modified', 'deleted', 'renamed']).default('modified'),
+  oldContent: z.string().default(''),
+  newContent: z.string().default(''),
+  summary: z.string().optional(),
+});
+export type ReviewFile = z.infer<typeof ReviewFileSchema>;
+
+export const ReviewStepSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  body: z.string(),
+  filePath: z.string().optional(),
+  lineStart: z.number().int().positive().optional(),
+  lineEnd: z.number().int().positive().optional(),
+});
+export type ReviewStep = z.infer<typeof ReviewStepSchema>;
+
+export const ReviewDataSchema = z.object({
+  summary: z.string().default(''),
+  baseRef: z.string().optional(),
+  headRef: z.string().optional(),
+  status: z.enum(['draft', 'in_review', 'approved', 'changes_requested']).default('in_review'),
+  files: z.array(ReviewFileSchema).default([]),
+  steps: z.array(ReviewStepSchema).default([]),
+});
+export type ReviewData = z.infer<typeof ReviewDataSchema>;
+
+// --- Tier 1: System Diagram & Flow Walkthrough (`diagram`) ---
+
+export const DiagramNodeSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  subtitle: z.string().optional(),
+  kind: z
+    .enum(['service', 'database', 'queue', 'client', 'worker', 'group', 'note', 'decision'])
+    .default('service'),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+  groupId: z.string().optional(),
+  color: z.string().optional(),
+  badge: z.string().optional(),
+  fields: z.array(z.string()).optional(),
+});
+export type DiagramNode = z.infer<typeof DiagramNodeSchema>;
+
+export const DiagramEdgeSchema = z.object({
+  id: z.string().min(1),
+  source: z.string().min(1),
+  target: z.string().min(1),
+  label: z.string().optional(),
+  animated: z.boolean().optional(),
+  dashed: z.boolean().optional(),
+  protocol: z.string().optional(),
+});
+export type DiagramEdge = z.infer<typeof DiagramEdgeSchema>;
+
+export const DiagramFlowStepSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string(),
+  activeNodeIds: z.array(z.string()).default([]),
+  activeEdgeIds: z.array(z.string()).default([]),
+});
+export type DiagramFlowStep = z.infer<typeof DiagramFlowStepSchema>;
+
+export const DiagramDataSchema = z.object({
+  diagramKind: z
+    .enum(['architecture', 'sequence', 'erd', 'state', 'flowchart'])
+    .default('architecture'),
+  direction: z.enum(['LR', 'TB']).default('LR'),
+  nodes: z.array(DiagramNodeSchema).default([]),
+  edges: z.array(DiagramEdgeSchema).default([]),
+  flowSteps: z.array(DiagramFlowStepSchema).default([]),
+});
+export type DiagramData = z.infer<typeof DiagramDataSchema>;
+
+// --- Tier 2: Media & Video Review Room (`media`) ---
+
+export const MediaItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  kind: z.enum(['video', 'image', 'audio']),
+  assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  url: z.string().optional(),
+  version: z.string().optional(),
+  durationSec: z.number().nonnegative().optional(),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+  description: z.string().optional(),
+  compareAssetId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  compareUrl: z.string().optional(),
+  compareLabel: z.string().optional(),
+});
+export type MediaItem = z.infer<typeof MediaItemSchema>;
+
+export const MediaDataSchema = z.object({
+  items: z.array(MediaItemSchema).default([]),
+  activeItemId: z.string().optional(),
+});
+export type MediaData = z.infer<typeof MediaDataSchema>;
+
+// --- Tier 2: Live Kanban / Roadmap / Agent Task Board (`board`) ---
+
+export const BoardColumnSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  color: z.string().optional(),
+  limit: z.number().int().positive().optional(),
+});
+export type BoardColumn = z.infer<typeof BoardColumnSchema>;
+
+export const BoardChecklistItemSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1),
+  done: z.boolean().default(false),
+});
+export type BoardChecklistItem = z.infer<typeof BoardChecklistItemSchema>;
+
+export const BoardCardSchema = z.object({
+  id: z.string().min(1),
+  columnId: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
+  assignee: z.string().optional(),
+  labels: z.array(z.string()).default([]),
+  checklist: z.array(BoardChecklistItemSchema).default([]),
+  startDate: z.string().optional(),
+  dueDate: z.string().optional(),
+  linkedArtifactUrl: z.string().optional(),
+  order: z.number().default(0),
+});
+export type BoardCard = z.infer<typeof BoardCardSchema>;
+
+export const BoardDataSchema = z.object({
+  columns: z.array(BoardColumnSchema).default([]),
+  cards: z.array(BoardCardSchema).default([]),
+  defaultView: z.enum(['kanban', 'table', 'timeline']).default('kanban'),
+});
+export type BoardData = z.infer<typeof BoardDataSchema>;
+
+// --- Tier 2: Live Form / Decision Poll / Sign-off (`form`) ---
+
+export const FormFieldSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['single_choice', 'multi_choice', 'text', 'textarea', 'rating', 'boolean']),
+  label: z.string().min(1),
+  description: z.string().optional(),
+  required: z.boolean().default(false),
+  options: z.array(z.string()).optional(),
+});
+export type FormField = z.infer<typeof FormFieldSchema>;
+
+export const FormDataSchema = z.object({
+  description: z.string().default(''),
+  mode: z.enum(['form', 'poll', 'signoff']).default('poll'),
+  submitLabel: z.string().default('Submit Response'),
+  allowMultiple: z.boolean().default(true),
+  closed: z.boolean().default(false),
+  fields: z.array(FormFieldSchema).default([]),
+});
+export type FormData = z.infer<typeof FormDataSchema>;
+
+export const FormAnswerValueSchema = z.union([
+  z.string(),
+  z.array(z.string()),
+  z.number(),
+  z.boolean(),
+]);
+export type FormAnswerValue = z.infer<typeof FormAnswerValueSchema>;
+
+export const FormResponseSchema = z.object({
+  id: z.string().min(1),
+  respondent: z.string().min(1).max(80),
+  answers: z.record(FormAnswerValueSchema).default({}),
+  createdAt: z.number().int(),
+});
+export type FormResponse = z.infer<typeof FormResponseSchema>;
+
 export const ArtifactDataSchema = z.union([
   CanvasDataSchema,
   DocDataSchema,
   SheetDataSchema,
   SlidesDataSchema,
+  AppDataSchema,
+  DashboardDataSchema,
+  ReviewDataSchema,
+  DiagramDataSchema,
+  MediaDataSchema,
+  BoardDataSchema,
+  FormDataSchema,
 ]);
 export type ArtifactData = z.infer<typeof ArtifactDataSchema>;
 
@@ -243,8 +544,34 @@ export function parseArtifactData(type: ArtifactType, data: unknown): ArtifactDa
       return SheetDataSchema.parse(data);
     case 'slides':
       return SlidesDataSchema.parse(data);
+    case 'app':
+      return AppDataSchema.parse(data);
+    case 'dashboard':
+      return DashboardDataSchema.parse(data);
+    case 'review':
+      return ReviewDataSchema.parse(data);
+    case 'diagram':
+      return DiagramDataSchema.parse(data);
+    case 'media':
+      return MediaDataSchema.parse(data);
+    case 'board':
+      return BoardDataSchema.parse(data);
+    case 'form':
+      return FormDataSchema.parse(data);
   }
 }
+
+const SAMPLE_MEDIA_V1_SVG =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#18181b"/><stop offset="100%" stop-color="#27272a"/></linearGradient></defs><rect width="1280" height="720" fill="url(#g1)"/><rect x="80" y="90" width="1120" height="540" rx="24" fill="#09090b" stroke="#3f3f46" stroke-width="2"/><text x="140" y="190" fill="#a1a1aa" font-family="system-ui,sans-serif" font-size="24" font-weight="600">VERSION 1 · BASELINE</text><text x="140" y="275" fill="#f4f4f5" font-family="system-ui,sans-serif" font-size="56" font-weight="700">Checkout Hero Exploration</text><rect x="140" y="340" width="320" height="190" rx="16" fill="#18181b" stroke="#3f3f46"/><rect x="490" y="340" width="320" height="190" rx="16" fill="#18181b" stroke="#3f3f46"/><rect x="840" y="340" width="300" height="190" rx="16" fill="#27272a"/><text x="905" y="445" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="26" font-weight="600">Pay $49/mo</text></svg>',
+  );
+
+const SAMPLE_MEDIA_V2_SVG =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#09090b"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="1280" height="720" fill="url(#g2)"/><rect x="80" y="90" width="1120" height="540" rx="28" fill="#0c0a1d" stroke="#6366f1" stroke-width="2"/><text x="140" y="190" fill="#818cf8" font-family="system-ui,sans-serif" font-size="24" font-weight="600">VERSION 2 · HIGH CONTRAST CTA</text><text x="140" y="275" fill="#ffffff" font-family="system-ui,sans-serif" font-size="56" font-weight="700">Checkout Hero — Ship Candidate</text><rect x="140" y="340" width="320" height="190" rx="16" fill="#131129" stroke="#312e81"/><rect x="490" y="340" width="320" height="190" rx="16" fill="#131129" stroke="#312e81"/><rect x="840" y="340" width="300" height="190" rx="20" fill="#4f46e5"/><text x="890" y="445" fill="#ffffff" font-family="system-ui,sans-serif" font-size="26" font-weight="700">Upgrade Now →</text></svg>',
+  );
 
 export function defaultArtifactData(type: ArtifactType): ArtifactData {
   switch (type) {
@@ -269,6 +596,499 @@ export function defaultArtifactData(type: ArtifactType): ArtifactData {
           },
         ],
       } satisfies SlidesData;
+    case 'app':
+      return {
+        entryFile: 'index.html',
+        defaultViewport: 'desktop',
+        activePresetId: 'populated',
+        presets: [
+          {
+            id: 'populated',
+            name: 'Populated (Pro)',
+            description: 'Standard team workspace with 12 seats',
+            state: { plan: 'Pro', seats: 12, pricePerSeat: 24, status: 'ready', banner: 'Annual discount active (20% off)' },
+          },
+          {
+            id: 'enterprise',
+            name: 'Enterprise (100 seats)',
+            description: 'High-volume SSO & Dedicated DO deployment',
+            state: { plan: 'Enterprise', seats: 100, pricePerSeat: 19, status: 'ready', banner: 'SLA 99.99% + R2 Private Bucket included' },
+          },
+          {
+            id: 'loading',
+            name: 'Loading State',
+            description: 'Skeleton state while billing estimate loads',
+            state: { plan: 'Pro', seats: 0, pricePerSeat: 0, status: 'loading', banner: 'Calculating quote...' },
+          },
+          {
+            id: 'error',
+            name: 'Error State',
+            description: 'Seat limit exceeded validation banner',
+            state: { plan: 'Starter', seats: 50, pricePerSeat: 15, status: 'error', banner: 'Starter plan is capped at 10 seats. Upgrade to Pro.' },
+          },
+        ],
+        files: [
+          {
+            path: 'index.html',
+            language: 'html',
+            content: `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Workspace Billing Prototype</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <span class="badge" data-testid="plan-badge">PRO WORKSPACE</span>
+      <span class="env-chip" id="preset-name">Preset</span>
+    </header>
+    <h1 id="headline">Interactive Plan Configurator</h1>
+    <p id="banner" class="banner"></p>
+    <section class="grid" id="metrics-grid">
+      <div class="card" data-testid="seats-card">
+        <div class="label">Active Seats</div>
+        <div class="value" id="seats-value">12</div>
+        <div class="actions">
+          <button type="button" id="dec-btn" class="btn secondary">-1 Seat</button>
+          <button type="button" id="inc-btn" class="btn primary">+1 Seat</button>
+        </div>
+      </div>
+      <div class="card" data-testid="total-card">
+        <div class="label">Monthly Estimate</div>
+        <div class="value" id="total-value">$288</div>
+        <div class="sub" id="rate-label">$24 / seat / month</div>
+      </div>
+    </section>
+    <footer class="footer">
+      <button type="button" id="cta-btn" class="btn primary lg" data-testid="primary-cta">Confirm Provisioning</button>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>`,
+          },
+          {
+            path: 'styles.css',
+            language: 'css',
+            content: `* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background: #09090b;
+  color: #fafafa;
+  padding: 28px;
+}
+.shell {
+  max-width: 780px;
+  margin: 0 auto;
+  background: #111114;
+  border: 1px solid #27272a;
+  border-radius: 18px;
+  padding: 24px;
+}
+.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.badge { background: #27272a; color: #e4e4e7; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; letter-spacing: .04em; }
+.env-chip { color: #a1a1aa; font-size: 12px; }
+h1 { margin: 8px 0; font-size: 24px; letter-spacing: -0.02em; }
+.banner { padding: 10px 14px; border-radius: 10px; background: #18181b; border: 1px solid #27272a; color: #d4d4d8; font-size: 13px; }
+.banner.error { border-color: #ef4444; background: rgba(239,68,68,.12); color: #fca5a5; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: #18181b; border: 1px solid #27272a; border-radius: 14px; padding: 16px; }
+.label { font-size: 12px; color: #a1a1aa; }
+.value { font-size: 32px; font-weight: 700; margin: 8px 0; }
+.sub { font-size: 12px; color: #a1a1aa; }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
+.btn { border: 1px solid #3f3f46; border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.btn.primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
+.btn.secondary { background: #27272a; color: #fafafa; }
+.btn.lg { width: 100%; padding: 11px 16px; font-size: 13px; }`,
+          },
+          {
+            path: 'app.js',
+            language: 'js',
+            content: `const state = Object.assign({ plan: 'Pro', seats: 12, pricePerSeat: 24, status: 'ready', banner: 'Ready' }, window.__AFA_STATE__ || {});
+let seats = Number(state.seats || 12);
+const rate = Number(state.pricePerSeat || 24);
+const presetLabel = document.getElementById('preset-name');
+const banner = document.getElementById('banner');
+const seatsEl = document.getElementById('seats-value');
+const totalEl = document.getElementById('total-value');
+const rateEl = document.getElementById('rate-label');
+const badgeEl = document.querySelector('[data-testid="plan-badge"]');
+
+function render() {
+  if (badgeEl) badgeEl.textContent = String(state.plan || 'Pro').toUpperCase() + ' WORKSPACE';
+  if (presetLabel) presetLabel.textContent = window.__AFA_PRESET__ || 'default';
+  if (banner) {
+    banner.textContent = state.banner || '';
+    banner.className = 'banner' + (state.status === 'error' ? ' error' : '');
+  }
+  if (state.status === 'loading') {
+    seatsEl.textContent = '...';
+    totalEl.textContent = 'Loading';
+  } else {
+    seatsEl.textContent = String(seats);
+    totalEl.textContent = '$' + (seats * rate).toLocaleString();
+  }
+  rateEl.textContent = '$' + rate + ' / seat / month';
+}
+
+document.getElementById('inc-btn')?.addEventListener('click', () => {
+  seats += 1;
+  console.log('Incremented seats ->', seats);
+  render();
+});
+document.getElementById('dec-btn')?.addEventListener('click', () => {
+  seats = Math.max(1, seats - 1);
+  console.log('Decremented seats ->', seats);
+  render();
+});
+document.getElementById('cta-btn')?.addEventListener('click', () => {
+  if (state.status === 'error') {
+    console.error('Cannot confirm provisioning while in error state');
+  } else {
+    console.info('Provisioned plan:', state.plan, 'seats:', seats);
+  }
+});
+
+console.log('Prototype booted with preset:', window.__AFA_PRESET__ || 'default', state);
+render();`,
+          },
+        ],
+      } satisfies AppData;
+    case 'dashboard':
+      return {
+        subtitle: 'Live Cloudflare Workers + Durable Objects telemetry & SaaS revenue',
+        filters: [
+          {
+            id: 'region',
+            label: 'Region',
+            column: 'region',
+            options: ['All', 'North America', 'Europe', 'APAC'],
+            selected: 'All',
+          },
+        ],
+        datasets: [
+          {
+            id: 'monthly',
+            name: 'Monthly Metrics',
+            columns: ['month', 'region', 'mrr', 'latencyMs', 'requestsK'],
+            rows: [
+              { month: 'Jul', region: 'North America', mrr: 18400, latencyMs: 22, requestsK: 410 },
+              { month: 'Aug', region: 'Europe', mrr: 21900, latencyMs: 19, requestsK: 495 },
+              { month: 'Sep', region: 'North America', mrr: 26300, latencyMs: 17, requestsK: 580 },
+              { month: 'Oct', region: 'APAC', mrr: 31200, latencyMs: 16, requestsK: 670 },
+              { month: 'Nov', region: 'Europe', mrr: 37800, latencyMs: 14, requestsK: 790 },
+              { month: 'Dec', region: 'North America', mrr: 44600, latencyMs: 12, requestsK: 920 },
+            ],
+          },
+          {
+            id: 'endpoints',
+            name: 'API Endpoints',
+            columns: ['endpoint', 'region', 'p95Ms', 'rpm', 'status'],
+            rows: [
+              { endpoint: 'POST /api/v1/artifacts', region: 'North America', p95Ms: 18, rpm: 420, status: 'Healthy' },
+              { endpoint: 'WS /ws/a/:id', region: 'Europe', p95Ms: 9, rpm: 1840, status: 'Healthy' },
+              { endpoint: 'POST /mcp', region: 'North America', p95Ms: 24, rpm: 690, status: 'Healthy' },
+              { endpoint: 'GET /a/:id/assets/:asset', region: 'APAC', p95Ms: 31, rpm: 950, status: '206 Stream' },
+            ],
+          },
+        ],
+        widgets: [
+          { id: 'kpi-mrr', kind: 'kpi', title: 'Monthly Recurring Revenue', value: '$44,600', delta: '+18.0% MoM', trend: 'up', span: 1 },
+          { id: 'kpi-latency', kind: 'kpi', title: 'Median DO Latency', value: '12 ms', delta: '-14.3% faster', trend: 'up', span: 1 },
+          { id: 'kpi-requests', kind: 'kpi', title: 'Edge Requests / mo', value: '920K', delta: '+16.5%', trend: 'up', span: 1 },
+          { id: 'kpi-uptime', kind: 'kpi', title: 'Availability (30d)', value: '99.98%', delta: '0 incidents', trend: 'flat', span: 1 },
+          {
+            id: 'chart-mrr',
+            kind: 'chart',
+            title: 'MRR & Edge Volume Trend',
+            subtitle: 'Monthly revenue growth vs thousands of DO requests',
+            chartType: 'area',
+            datasetId: 'monthly',
+            xKey: 'month',
+            yKeys: ['mrr', 'requestsK'],
+            span: 2,
+          },
+          {
+            id: 'chart-latency',
+            kind: 'chart',
+            title: 'Edge P50 Latency (ms)',
+            subtitle: 'Warm SQLite Durable Object response time',
+            chartType: 'bar',
+            datasetId: 'monthly',
+            xKey: 'month',
+            yKeys: ['latencyMs'],
+            span: 2,
+          },
+          {
+            id: 'table-endpoints',
+            kind: 'table',
+            title: 'Production Route Breakdown',
+            subtitle: 'Click column headers to sort by P95 latency or throughput',
+            datasetId: 'endpoints',
+            span: 4,
+          },
+        ],
+      } satisfies DashboardData;
+    case 'review':
+      return {
+        summary: 'Add token-bucket rate limiting and structured telemetry to /api/v1/artifacts creation route.',
+        baseRef: 'main',
+        headRef: 'feat/edge-rate-limit',
+        status: 'in_review',
+        files: [
+          {
+            path: 'worker/lib/rateLimit.ts',
+            language: 'typescript',
+            status: 'added',
+            summary: 'Sliding-window edge limiter with Retry-After header support',
+            oldContent: '',
+            newContent: `export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  resetAt: number;
+}
+
+const WINDOW_MS = 60_000;
+
+export function checkSlidingWindow(
+  buckets: Map<string, number[]>,
+  key: string,
+  limit = 60,
+  now = Date.now(),
+): RateLimitResult {
+  const hits = (buckets.get(key) || []).filter((ts) => now - ts < WINDOW_MS);
+  if (hits.length >= limit) {
+    return { allowed: false, remaining: 0, resetAt: hits[0] + WINDOW_MS };
+  }
+  hits.push(now);
+  buckets.set(key, hits);
+  return { allowed: true, remaining: limit - hits.length, resetAt: now + WINDOW_MS };
+}`,
+          },
+          {
+            path: 'worker/routes/api.ts',
+            language: 'typescript',
+            status: 'modified',
+            summary: 'Guard POST /artifacts against unauthenticated burst floods',
+            oldContent: `apiRouter.post('/artifacts', async (c) => {
+  if (!(await verifyFactoryApiKey(c.req.raw, c.env))) {
+    return c.json({ error: 'Invalid or missing Factory API key' }, 401);
+  }
+  const id = crypto.randomUUID();
+  return c.json({ id }, 201);
+});`,
+            newContent: `apiRouter.post('/artifacts', async (c) => {
+  if (!(await verifyFactoryApiKey(c.req.raw, c.env))) {
+    return c.json({ error: 'Invalid or missing Factory API key' }, 401);
+  }
+  const clientIp = c.req.header('CF-Connecting-IP') || 'local';
+  const rl = checkSlidingWindow(createBuckets, clientIp, 60);
+  if (!rl.allowed) {
+    return c.json({ error: 'Rate limit exceeded' }, 429);
+  }
+  const id = crypto.randomUUID();
+  return c.json({ id, remaining: rl.remaining }, 201);
+});`,
+          },
+        ],
+        steps: [
+          {
+            id: 'step-1',
+            title: '1. Sliding-window implementation',
+            body: 'Introduces a pure in-memory sliding-window check that returns remaining quota and reset timestamp.',
+            filePath: 'worker/lib/rateLimit.ts',
+            lineStart: 8,
+            lineEnd: 18,
+          },
+          {
+            id: 'step-2',
+            title: '2. Wire guard into POST /artifacts',
+            body: 'Reads CF-Connecting-IP with a safe local fallback and rejects burst abuse with HTTP 429.',
+            filePath: 'worker/routes/api.ts',
+            lineStart: 5,
+            lineEnd: 9,
+          },
+        ],
+      } satisfies ReviewData;
+    case 'diagram':
+      return {
+        diagramKind: 'architecture',
+        direction: 'LR',
+        nodes: [
+          { id: 'client', label: 'Browser / Agent', subtitle: 'HTTPS + WebSocket + MCP', kind: 'client', x: 40, y: 180, width: 220, height: 84, badge: 'Client' },
+          { id: 'worker', label: 'Cloudflare Worker', subtitle: 'Hono API + MCP Router', kind: 'worker', x: 390, y: 180, width: 230, height: 84, badge: 'Edge' },
+          { id: 'do', label: 'ArtifactDO', subtitle: 'SQLite + Hibernatable WS', kind: 'database', x: 760, y: 70, width: 230, height: 96, badge: 'SQLite', fields: ['meta', 'state_json', 'comments', 'form_responses'] },
+          { id: 'r2', label: 'Cloudflare R2', subtitle: 'HTTP 206 Media Storage', kind: 'queue', x: 760, y: 270, width: 230, height: 84, badge: 'Private' },
+          { id: 'sandbox', label: 'Sandbox Origin', subtitle: 'Strict CSP /render/:id', kind: 'service', x: 1120, y: 180, width: 220, height: 84, badge: 'Isolated' },
+        ],
+        edges: [
+          { id: 'e1', source: 'client', target: 'worker', label: 'REST / WS / MCP', protocol: 'TLS 1.3' },
+          { id: 'e2', source: 'worker', target: 'do', label: 'Durable State & SQL', protocol: 'RPC' },
+          { id: 'e3', source: 'worker', target: 'r2', label: '206 Range Stream', protocol: 'R2' },
+          { id: 'e4', source: 'worker', target: 'sandbox', label: 'CSP Render', protocol: 'HTML', dashed: true },
+        ],
+        flowSteps: [
+          {
+            id: 'flow-1',
+            title: '1. Edge Ingestion & Auth',
+            description: 'Browser or MCP coding agent authenticates at the Cloudflare Worker perimeter.',
+            activeNodeIds: ['client', 'worker'],
+            activeEdgeIds: ['e1'],
+          },
+          {
+            id: 'flow-2',
+            title: '2. Single-Artifact Durable Object',
+            description: 'Writes commit atomically to per-artifact SQLite tables and broadcast over hibernatable WebSockets.',
+            activeNodeIds: ['worker', 'do'],
+            activeEdgeIds: ['e2'],
+          },
+          {
+            id: 'flow-3',
+            title: '3. R2 Media & Isolated Sandbox',
+            description: 'Large media streams from R2 while HTML/App prototypes execute on the isolated sandbox origin.',
+            activeNodeIds: ['worker', 'r2', 'sandbox'],
+            activeEdgeIds: ['e3', 'e4'],
+          },
+        ],
+      } satisfies DiagramData;
+    case 'media':
+      return {
+        activeItemId: 'item-1',
+        items: [
+          {
+            id: 'item-1',
+            title: 'Checkout Hero — v1 vs v2 Redesign',
+            kind: 'image',
+            version: 'v2',
+            url: SAMPLE_MEDIA_V2_SVG,
+            compareUrl: SAMPLE_MEDIA_V1_SVG,
+            compareLabel: 'v1 Baseline',
+            description: 'Click anywhere on the frame to drop a spatial pin comment, or toggle A/B Compare to swipe v1 vs v2.',
+          },
+        ],
+      } satisfies MediaData;
+    case 'board':
+      return {
+        defaultView: 'kanban',
+        columns: [
+          { id: 'backlog', title: 'Backlog' },
+          { id: 'in_progress', title: 'In Progress', limit: 3 },
+          { id: 'review', title: 'Review' },
+          { id: 'done', title: 'Shipped' },
+        ],
+        cards: [
+          {
+            id: 'card-1',
+            columnId: 'done',
+            title: 'Provision Durable Object SQLite schema',
+            description: 'Isolated state, versions, comments, and R2 asset index per artifact.',
+            priority: 'high',
+            assignee: 'Claude Code',
+            labels: ['infra', 'do'],
+            checklist: [
+              { id: 'c1', text: 'Create version snapshots table', done: true },
+              { id: 'c2', text: 'Add hibernatable WebSocket broadcast', done: true },
+            ],
+            startDate: '2026-12-01',
+            dueDate: '2026-12-03',
+            order: 0,
+          },
+          {
+            id: 'card-2',
+            columnId: 'in_progress',
+            title: 'Streamline App Sandbox element picker',
+            description: 'Highlight DOM nodes and link selector directly to comment anchor.',
+            priority: 'urgent',
+            assignee: 'Uri',
+            labels: ['ui-sdk', 'sandbox'],
+            checklist: [
+              { id: 'c3', text: 'Wire postMessage bridge', done: true },
+              { id: 'c4', text: 'Verify cross-origin CSP policy', done: false },
+            ],
+            startDate: '2026-12-04',
+            dueDate: '2026-12-08',
+            order: 0,
+          },
+          {
+            id: 'card-3',
+            columnId: 'review',
+            title: 'Publish Tier 1 & Tier 2 MCP tools',
+            description: 'Allow coding agents to drive dashboards, diagrams, reviews, boards, and polls.',
+            priority: 'medium',
+            assignee: 'Agent',
+            labels: ['mcp', 'cli'],
+            checklist: [],
+            startDate: '2026-12-05',
+            dueDate: '2026-12-09',
+            order: 0,
+          },
+          {
+            id: 'card-4',
+            columnId: 'backlog',
+            title: 'Add Playwright visual regression screenshots',
+            description: 'Capture light & dark PNG verification across all studios.',
+            priority: 'low',
+            assignee: 'QA Bot',
+            labels: ['testing'],
+            checklist: [],
+            startDate: '2026-12-07',
+            dueDate: '2026-12-12',
+            order: 0,
+          },
+        ],
+      } satisfies BoardData;
+    case 'form':
+      return {
+        description: 'Vote on our next architectural milestone. Results persist inside this artifact Durable Object and update live.',
+        mode: 'poll',
+        submitLabel: 'Submit Vote',
+        allowMultiple: true,
+        closed: false,
+        fields: [
+          {
+            id: 'f-priority',
+            kind: 'single_choice',
+            label: 'Which capability should we prioritize next?',
+            description: 'Selected option informs our next sprint MCP roadmap.',
+            required: true,
+            options: [
+              'Real-time Yjs CRDT cursors everywhere',
+              'Public Shareable Snapshots & Embeds',
+              'Agent Webhook Notifications on Comments',
+            ],
+          },
+          {
+            id: 'f-exports',
+            kind: 'multi_choice',
+            label: 'Which export formats matter most to your workflow?',
+            required: false,
+            options: ['PDF', 'PNG / SVG', 'JSON Snapshot', 'Markdown / Patch'],
+          },
+          {
+            id: 'f-confidence',
+            kind: 'rating',
+            label: 'How confident are you shipping with Artifacts for All?',
+            required: true,
+          },
+          {
+            id: 'f-signoff',
+            kind: 'boolean',
+            label: 'Ready for production team rollout?',
+            required: false,
+          },
+          {
+            id: 'f-notes',
+            kind: 'textarea',
+            label: 'Feedback or blockers for the coding agent',
+            required: false,
+          },
+        ],
+      } satisfies FormData;
   }
 }
 
@@ -297,6 +1117,21 @@ export const CommentAnchorSchema = z.object({
   quote: z.string().optional(),
   blockId: z.string().optional(),
   label: z.string().optional(),
+  // Tier 1 & Tier 2 anchor fields
+  selector: z.string().optional(),
+  presetId: z.string().optional(),
+  widgetId: z.string().optional(),
+  filePath: z.string().optional(),
+  lineStart: z.number().int().optional(),
+  lineEnd: z.number().int().optional(),
+  side: z.enum(['old', 'new']).optional(),
+  stepId: z.string().optional(),
+  edgeId: z.string().optional(),
+  mediaId: z.string().optional(),
+  timecodeSec: z.number().nonnegative().optional(),
+  cardId: z.string().optional(),
+  columnId: z.string().optional(),
+  fieldId: z.string().optional(),
 });
 export type CommentAnchor = z.infer<typeof CommentAnchorSchema>;
 
@@ -409,6 +1244,65 @@ export const SlidesUpsertSlideRequestSchema = z.object({
   message: z.string().max(300).optional(),
 });
 
+// Incremental API / MCP schemas for Tier 1 & Tier 2 artifacts
+export const AppUpsertFileRequestSchema = z.object({
+  file: AppFileSchema,
+  entryFile: z.string().optional(),
+  activePresetId: z.string().optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const DashboardUpsertWidgetRequestSchema = z.object({
+  widget: DashboardWidgetSchema,
+  dataset: DashboardDatasetSchema.optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const ReviewUpsertFileRequestSchema = z.object({
+  file: ReviewFileSchema,
+  step: ReviewStepSchema.optional(),
+  status: z.enum(['draft', 'in_review', 'approved', 'changes_requested']).optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const DiagramPatchRequestSchema = z.object({
+  nodes: z.array(DiagramNodeSchema).optional(),
+  edges: z.array(DiagramEdgeSchema).optional(),
+  flowSteps: z.array(DiagramFlowStepSchema).optional(),
+  direction: z.enum(['LR', 'TB']).optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const MediaUpsertItemRequestSchema = z.object({
+  item: MediaItemSchema,
+  setActive: z.boolean().optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const BoardUpsertCardRequestSchema = z.object({
+  card: BoardCardSchema,
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const BoardMoveCardRequestSchema = z.object({
+  cardId: z.string().min(1),
+  columnId: z.string().min(1),
+  order: z.number().optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const FormSubmitResponseRequestSchema = z.object({
+  respondent: z.string().min(1).max(80).default('Anonymous'),
+  answers: z.record(FormAnswerValueSchema).default({}),
+});
+
 export interface PeerPresence {
   clientId: string;
   name: string;
@@ -428,5 +1322,10 @@ export interface PeerPresence {
   slideState?: {
     slideId: string;
     elementId?: string | null;
+  };
+  focus?: {
+    view?: string;
+    itemId?: string;
+    label?: string;
   };
 }

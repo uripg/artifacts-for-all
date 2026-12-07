@@ -51,7 +51,7 @@ describe('worker crypto & MCP dispatch', () => {
       env,
     );
     const listJson = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
-    expect(listJson.result.tools).toHaveLength(16);
+    expect(listJson.result.tools).toHaveLength(24);
     expect(listJson.result.tools).toHaveLength(MCP_TOOLS.length);
     expect(listJson.result.tools.map((t) => t.name)).toEqual(
       expect.arrayContaining([
@@ -59,6 +59,14 @@ describe('worker crypto & MCP dispatch', () => {
         'sheet_update_cells',
         'slides_upsert_slide',
         'slides_remove_slide',
+        'app_upsert_file',
+        'dashboard_upsert_widget',
+        'review_upsert_file',
+        'diagram_upsert',
+        'media_upsert_item',
+        'board_upsert_card',
+        'board_move_card',
+        'form_get_responses',
       ]),
     );
 

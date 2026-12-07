@@ -1,21 +1,44 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  type AppData,
   type ArtifactComment,
   type ArtifactData,
   type ArtifactType,
   type AssetMeta,
+  type BoardData,
   type CanvasData,
+  type DashboardData,
+  type DiagramData,
+  type FormData,
+  type FormResponse,
+  type MediaData,
   type PeerPresence,
+  type ReviewData,
   type SheetData,
   type SlidesData,
   type VersionSummary,
+  AppDataSchema,
+  AppUpsertFileRequestSchema,
+  BoardDataSchema,
+  BoardMoveCardRequestSchema,
+  BoardUpsertCardRequestSchema,
   CanvasDataSchema,
   CanvasEdgeSchema,
   CanvasNodeSchema,
   CanvasPageSchema,
   CreateCommentRequestSchema,
+  DashboardDataSchema,
+  DashboardUpsertWidgetRequestSchema,
+  DiagramDataSchema,
+  DiagramPatchRequestSchema,
   DocDataSchema,
   DocUpdateMarkdownRequestSchema,
+  FormDataSchema,
+  FormSubmitResponseRequestSchema,
+  MediaDataSchema,
+  MediaUpsertItemRequestSchema,
+  ReviewDataSchema,
+  ReviewUpsertFileRequestSchema,
   SheetDataSchema,
   SheetUpdateCellsRequestSchema,
   SlidesDataSchema,
@@ -36,6 +59,7 @@ interface WsAttachment {
   docSelection?: PeerPresence['docSelection'];
   sheetSelection?: PeerPresence['sheetSelection'];
   slideState?: PeerPresence['slideState'];
+  focus?: PeerPresence['focus'];
 }
 
 const PEER_COLORS = [
@@ -104,6 +128,12 @@ export class ArtifactDO extends DurableObject<Env> {
           mime_type TEXT NOT NULL,
           size_bytes INTEGER NOT NULL,
           sha256 TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS form_responses (
+          id TEXT PRIMARY KEY,
+          respondent TEXT NOT NULL,
+          answers_json TEXT NOT NULL,
           created_at INTEGER NOT NULL
         );
       `);
@@ -222,6 +252,23 @@ export class ArtifactDO extends DurableObject<Env> {
       }));
   }
 
+  private getAllFormResponses(): FormResponse[] {
+    return this.sql
+      .exec<{
+        id: string;
+        respondent: string;
+        answers_json: string;
+        created_at: number;
+      }>('SELECT id, respondent, answers_json, created_at FROM form_responses ORDER BY created_at DESC')
+      .toArray()
+      .map((row) => ({
+        id: row.id,
+        respondent: row.respondent,
+        answers: JSON.parse(row.answers_json) as FormResponse['answers'],
+        createdAt: row.created_at,
+      }));
+  }
+
   private persistNextVersion(
     data: ArtifactData,
     author: string,
@@ -276,6 +323,7 @@ export class ArtifactDO extends DurableObject<Env> {
           docSelection: att.docSelection,
           sheetSelection: att.sheetSelection,
           slideState: att.slideState,
+          focus: att.focus,
         });
       }
     }
@@ -344,6 +392,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM comments');
       this.sql.exec('DELETE FROM assets');
       this.sql.exec('DELETE FROM yjs_updates');
+      this.sql.exec('DELETE FROM form_responses');
 
       this.setMeta('initialized', '1');
       this.setMeta('deleted', '0');
@@ -685,6 +734,273 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ ok: true, artifact: this.buildSummary(true) });
     }
 
+    if (path === '/app/file' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'app') {
+        return Response.json({ error: 'Not an app artifact' }, { status: 400 });
+      }
+      const parsed = AppUpsertFileRequestSchema.parse(await request.json());
+      const appData: AppData = AppDataSchema.parse(this.getCurrentState().data);
+      const idx = appData.files.findIndex((f) => f.path === parsed.file.path);
+      if (idx >= 0) {
+        appData.files[idx] = parsed.file;
+      } else {
+        appData.files.push(parsed.file);
+      }
+      if (parsed.entryFile) appData.entryFile = parsed.entryFile;
+      if (parsed.activePresetId) appData.activePresetId = parsed.activePresetId;
+      const { version, updatedAt } = this.persistNextVersion(
+        appData,
+        parsed.author || 'agent',
+        parsed.message || `Upsert app file "${parsed.file.path}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: appData,
+        version,
+        updatedAt,
+      });
+      return Response.json({ file: parsed.file, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/dashboard/widget' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'dashboard') {
+        return Response.json({ error: 'Not a dashboard artifact' }, { status: 400 });
+      }
+      const parsed = DashboardUpsertWidgetRequestSchema.parse(await request.json());
+      const dash: DashboardData = DashboardDataSchema.parse(this.getCurrentState().data);
+      if (parsed.dataset) {
+        const dsIdx = dash.datasets.findIndex((d) => d.id === parsed.dataset!.id);
+        if (dsIdx >= 0) dash.datasets[dsIdx] = parsed.dataset;
+        else dash.datasets.push(parsed.dataset);
+      }
+      const wIdx = dash.widgets.findIndex((w) => w.id === parsed.widget.id);
+      if (wIdx >= 0) dash.widgets[wIdx] = parsed.widget;
+      else dash.widgets.push(parsed.widget);
+      const { version, updatedAt } = this.persistNextVersion(
+        dash,
+        parsed.author || 'agent',
+        parsed.message || `Upsert dashboard widget "${parsed.widget.title || parsed.widget.id}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: dash,
+        version,
+        updatedAt,
+      });
+      return Response.json({ widget: parsed.widget, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/review/file' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'review') {
+        return Response.json({ error: 'Not a review artifact' }, { status: 400 });
+      }
+      const parsed = ReviewUpsertFileRequestSchema.parse(await request.json());
+      const rev: ReviewData = ReviewDataSchema.parse(this.getCurrentState().data);
+      const fIdx = rev.files.findIndex((f) => f.path === parsed.file.path);
+      if (fIdx >= 0) rev.files[fIdx] = parsed.file;
+      else rev.files.push(parsed.file);
+      if (parsed.step) {
+        const sIdx = rev.steps.findIndex((s) => s.id === parsed.step!.id);
+        if (sIdx >= 0) rev.steps[sIdx] = parsed.step;
+        else rev.steps.push(parsed.step);
+      }
+      if (parsed.status) rev.status = parsed.status;
+      const { version, updatedAt } = this.persistNextVersion(
+        rev,
+        parsed.author || 'agent',
+        parsed.message || `Upsert review file "${parsed.file.path}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: rev,
+        version,
+        updatedAt,
+      });
+      return Response.json({ file: parsed.file, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/diagram/patch' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'diagram') {
+        return Response.json({ error: 'Not a diagram artifact' }, { status: 400 });
+      }
+      const parsed = DiagramPatchRequestSchema.parse(await request.json());
+      const diag: DiagramData = DiagramDataSchema.parse(this.getCurrentState().data);
+      if (parsed.direction) diag.direction = parsed.direction;
+      for (const n of parsed.nodes || []) {
+        const idx = diag.nodes.findIndex((x) => x.id === n.id);
+        if (idx >= 0) diag.nodes[idx] = n;
+        else diag.nodes.push(n);
+      }
+      for (const e of parsed.edges || []) {
+        const idx = diag.edges.findIndex((x) => x.id === e.id);
+        if (idx >= 0) diag.edges[idx] = e;
+        else diag.edges.push(e);
+      }
+      for (const st of parsed.flowSteps || []) {
+        const idx = diag.flowSteps.findIndex((x) => x.id === st.id);
+        if (idx >= 0) diag.flowSteps[idx] = st;
+        else diag.flowSteps.push(st);
+      }
+      const { version, updatedAt } = this.persistNextVersion(
+        diag,
+        parsed.author || 'agent',
+        parsed.message || 'Updated diagram',
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: diag,
+        version,
+        updatedAt,
+      });
+      return Response.json({ artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/media/item' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'media') {
+        return Response.json({ error: 'Not a media artifact' }, { status: 400 });
+      }
+      const parsed = MediaUpsertItemRequestSchema.parse(await request.json());
+      const media: MediaData = MediaDataSchema.parse(this.getCurrentState().data);
+      const idx = media.items.findIndex((i) => i.id === parsed.item.id);
+      if (idx >= 0) media.items[idx] = parsed.item;
+      else media.items.push(parsed.item);
+      if (parsed.setActive || !media.activeItemId) {
+        media.activeItemId = parsed.item.id;
+      }
+      const { version, updatedAt } = this.persistNextVersion(
+        media,
+        parsed.author || 'agent',
+        parsed.message || `Upsert media item "${parsed.item.title}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: media,
+        version,
+        updatedAt,
+      });
+      return Response.json({ item: parsed.item, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/board/card' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'board') {
+        return Response.json({ error: 'Not a board artifact' }, { status: 400 });
+      }
+      const parsed = BoardUpsertCardRequestSchema.parse(await request.json());
+      const board: BoardData = BoardDataSchema.parse(this.getCurrentState().data);
+      const idx = board.cards.findIndex((c) => c.id === parsed.card.id);
+      if (idx >= 0) board.cards[idx] = parsed.card;
+      else board.cards.push(parsed.card);
+      const { version, updatedAt } = this.persistNextVersion(
+        board,
+        parsed.author || 'agent',
+        parsed.message || `Upsert board card "${parsed.card.title}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: board,
+        version,
+        updatedAt,
+      });
+      return Response.json({ card: parsed.card, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/board/move' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'board') {
+        return Response.json({ error: 'Not a board artifact' }, { status: 400 });
+      }
+      const parsed = BoardMoveCardRequestSchema.parse(await request.json());
+      const board: BoardData = BoardDataSchema.parse(this.getCurrentState().data);
+      const card = board.cards.find((c) => c.id === parsed.cardId);
+      if (!card) {
+        return Response.json({ error: 'Card not found' }, { status: 404 });
+      }
+      card.columnId = parsed.columnId;
+      if (parsed.order !== undefined) card.order = parsed.order;
+      const { version, updatedAt } = this.persistNextVersion(
+        board,
+        parsed.author || 'agent',
+        parsed.message || `Moved card "${card.title}" to ${parsed.columnId}`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: board,
+        version,
+        updatedAt,
+      });
+      return Response.json({ card, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/form/responses' && request.method === 'GET') {
+      if (this.getMeta('type') !== 'form') {
+        return Response.json({ error: 'Not a form artifact' }, { status: 400 });
+      }
+      return Response.json({ responses: this.getAllFormResponses() });
+    }
+
+    if (path === '/form/responses' && request.method === 'POST') {
+      if (this.getMeta('type') !== 'form') {
+        return Response.json({ error: 'Not a form artifact' }, { status: 400 });
+      }
+      const formData: FormData = FormDataSchema.parse(this.getCurrentState().data);
+      if (formData.closed) {
+        return Response.json({ error: 'This form is closed to new responses' }, { status: 403 });
+      }
+      const parsed = FormSubmitResponseRequestSchema.parse(await request.json());
+      const id = crypto.randomUUID();
+      const createdAt = Date.now();
+      this.sql.exec(
+        'INSERT INTO form_responses (id, respondent, answers_json, created_at) VALUES (?, ?, ?, ?)',
+        id,
+        parsed.respondent.trim() || 'Anonymous',
+        JSON.stringify(parsed.answers),
+        createdAt,
+      );
+      const responses = this.getAllFormResponses();
+      const created = responses.find((r) => r.id === id)!;
+      this.broadcastJson({ type: 'form_responses_sync', responses });
+      return Response.json({ response: created, responses }, { status: 201 });
+    }
+
+    if (path === '/form/responses' && request.method === 'DELETE') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'form') {
+        return Response.json({ error: 'Not a form artifact' }, { status: 400 });
+      }
+      this.sql.exec('DELETE FROM form_responses');
+      this.broadcastJson({ type: 'form_responses_sync', responses: [] });
+      return Response.json({ ok: true, responses: [] });
+    }
+
     if (path === '/assets' && request.method === 'POST') {
       if (!(await this.canEditRequest(request))) {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });
@@ -853,6 +1169,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM comments');
       this.sql.exec('DELETE FROM assets');
       this.sql.exec('DELETE FROM yjs_updates');
+      this.sql.exec('DELETE FROM form_responses');
       this.sql.exec('DELETE FROM meta');
       this.setMeta('deleted', '1');
       return Response.json({ ok: true });
@@ -893,6 +1210,8 @@ export class ArtifactDO extends DurableObject<Env> {
       assets: this.getAllAssets(),
       role: attachment.role,
       peers: this.getPeers(server),
+      formResponses:
+        this.getMeta('type') === 'form' ? this.getAllFormResponses() : undefined,
     };
     server.send(JSON.stringify(initPayload));
 
@@ -1002,6 +1321,9 @@ export class ArtifactDO extends DurableObject<Env> {
       if ('slideState' in msg) {
         att.slideState = msg.slideState as PeerPresence['slideState'];
       }
+      if ('focus' in msg) {
+        att.focus = msg.focus as PeerPresence['focus'];
+      }
       ws.serializeAttachment(att);
       this.broadcastJson(
         {
@@ -1015,6 +1337,7 @@ export class ArtifactDO extends DurableObject<Env> {
             docSelection: att.docSelection,
             sheetSelection: att.sheetSelection,
             slideState: att.slideState,
+            focus: att.focus,
           },
         },
         ws,

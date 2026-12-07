@@ -1,10 +1,196 @@
 import { Hono } from 'hono';
-import { type CanvasData, type SlidesData, rewriteAssetUrls } from '@afa/shared';
+import {
+  type AppData,
+  type ArtifactType,
+  type CanvasData,
+  type SlidesData,
+  rewriteAssetUrls,
+} from '@afa/shared';
 import type { Env } from '../types.js';
 import { getArtifactStub } from './api.js';
 import { isLocalHost, resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
 
 export const sandboxRouter = new Hono<{ Bindings: Env }>();
+
+function safeInlineScript(code: string): string {
+  return code.replace(/<\/script>/gi, '<\\/script>');
+}
+
+function safeInlineStyle(css: string): string {
+  return css.replace(/<\/style>/gi, '<\\/style>');
+}
+
+function buildAppHtml(app: AppData, presetParam?: string | null): string {
+  const entry =
+    app.files.find((f) => f.path === app.entryFile) ||
+    app.files.find((f) => f.path.endsWith('.html')) ||
+    app.files[0];
+
+  const baseHtml =
+    entry?.content ||
+    '<!doctype html><html><body><p style="font-family:system-ui;padding:24px;color:#888">Empty prototype (no index.html)</p></body></html>';
+
+  const preset =
+    app.presets.find((p) => p.id === (presetParam || app.activePresetId)) ||
+    app.presets[0] ||
+    null;
+
+  const fileMap = new Map(app.files.map((f) => [f.path.replace(/^\.\//, ''), f]));
+  const inlinedPaths = new Set<string>();
+
+  // Replace matching <link rel="stylesheet" href="..."> with inline <style>
+  let assembled = baseHtml.replace(
+    /<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*\/?>/gi,
+    (full, href: string) => {
+      const clean = href.replace(/^\.\//, '');
+      const f = fileMap.get(clean);
+      if (!f) return full;
+      inlinedPaths.add(f.path);
+      return `<style data-afa-file="${clean}">\n${safeInlineStyle(f.content)}\n</style>`;
+    },
+  );
+
+  // Replace matching <script src="..."></script> with inline <script>
+  assembled = assembled.replace(
+    /<script\b[^>]*src=["']([^"']+)["'][^>]*><\/script>/gi,
+    (full, src: string) => {
+      const clean = src.replace(/^\.\//, '');
+      const f = fileMap.get(clean);
+      if (!f) return full;
+      inlinedPaths.add(f.path);
+      return `<script data-afa-file="${clean}">\n${safeInlineScript(f.content)}\n</script>`;
+    },
+  );
+
+  const extraCss = app.files
+    .filter((f) => f.language === 'css' && !inlinedPaths.has(f.path))
+    .map((f) => `<style data-afa-file="${f.path}">\n${safeInlineStyle(f.content)}\n</style>`)
+    .join('\n');
+
+  const extraJs = app.files
+    .filter((f) => f.language === 'js' && !inlinedPaths.has(f.path))
+    .map((f) => `<script data-afa-file="${f.path}">\n${safeInlineScript(f.content)}\n</script>`)
+    .join('\n');
+
+  const presetJson = JSON.stringify(preset?.id ?? null);
+  const stateJson = JSON.stringify(preset?.state ?? {}).replace(/</g, '\\u003c');
+
+  const bridgeScript = `<script>
+(function() {
+  window.__AFA_PRESET__ = ${presetJson};
+  window.__AFA_STATE__ = ${stateJson};
+  function send(payload) {
+    try { window.parent.postMessage(Object.assign({ source: 'afa-app-sandbox' }, payload), '*'); } catch {}
+  }
+  function fmtArgs(args) {
+    return Array.prototype.slice.call(args).map(function(a) {
+      if (typeof a === 'string') return a;
+      try { return JSON.stringify(a); } catch { return String(a); }
+    }).join(' ');
+  }
+  ['log', 'info', 'warn', 'error'].forEach(function(lvl) {
+    var orig = console[lvl];
+    console[lvl] = function() {
+      send({ kind: 'console', level: lvl, text: fmtArgs(arguments), ts: Date.now() });
+      if (orig) return orig.apply(console, arguments);
+    };
+  });
+  window.addEventListener('error', function(ev) {
+    send({ kind: 'console', level: 'error', text: (ev && ev.message) || 'Script error', ts: Date.now() });
+  });
+
+  var picking = false;
+  var hoverBox = null;
+  function ensureBox() {
+    if (hoverBox) return hoverBox;
+    hoverBox = document.createElement('div');
+    hoverBox.setAttribute('data-afa-picker', '1');
+    hoverBox.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #6366f1;background:rgba(99,102,241,0.14);border-radius:6px;display:none;transition:all 40ms ease;';
+    (document.body || document.documentElement).appendChild(hoverBox);
+    return hoverBox;
+  }
+  function computeSelector(el) {
+    if (!el || el.nodeType !== 1) return 'body';
+    if (el.getAttribute('data-testid')) return '[data-testid="' + el.getAttribute('data-testid') + '"]';
+    if (el.id) return '#' + el.id;
+    var parts = [];
+    var cur = el;
+    while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 4) {
+      var tag = cur.tagName.toLowerCase();
+      if (cur.id) { parts.unshift('#' + cur.id); break; }
+      var cls = typeof cur.className === 'string'
+        ? cur.className.trim().split(/\\s+/).filter(Boolean).slice(0, 2).join('.')
+        : '';
+      var seg = cls ? tag + '.' + cls : tag;
+      var parent = cur.parentElement;
+      if (parent) {
+        var same = Array.prototype.filter.call(parent.children, function(c) { return c.tagName === cur.tagName; });
+        if (same.length > 1) {
+          seg += ':nth-of-type(' + (same.indexOf(cur) + 1) + ')';
+        }
+      }
+      parts.unshift(seg);
+      cur = parent;
+    }
+    return parts.join(' > ') || el.tagName.toLowerCase();
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev && ev.data;
+    if (!d || d.source !== 'afa-app-host') return;
+    if (d.kind === 'set-picker') {
+      picking = Boolean(d.enabled);
+      if (!picking && hoverBox) hoverBox.style.display = 'none';
+      document.documentElement.style.cursor = picking ? 'crosshair' : '';
+    }
+  });
+  document.addEventListener('mousemove', function(ev) {
+    if (!picking) return;
+    var t = ev.target;
+    if (!t || (hoverBox && t === hoverBox)) return;
+    var rect = t.getBoundingClientRect();
+    var box = ensureBox();
+    box.style.display = 'block';
+    box.style.left = rect.left + 'px';
+    box.style.top = rect.top + 'px';
+    box.style.width = rect.width + 'px';
+    box.style.height = rect.height + 'px';
+  }, true);
+  document.addEventListener('click', function(ev) {
+    if (!picking) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    var t = ev.target;
+    var selector = computeSelector(t);
+    var labelText = (t && t.textContent ? t.textContent.trim().replace(/\\s+/g, ' ').slice(0, 32) : '') || selector;
+    picking = false;
+    if (hoverBox) hoverBox.style.display = 'none';
+    document.documentElement.style.cursor = '';
+    send({
+      kind: 'picked',
+      selector: selector,
+      tag: t && t.tagName ? t.tagName.toLowerCase() : 'el',
+      text: labelText,
+    });
+  }, true);
+})();
+</script>`;
+
+  if (/<\/head>/i.test(assembled)) {
+    assembled = assembled.replace(/<\/head>/i, `${extraCss}\n${bridgeScript}\n</head>`);
+  } else {
+    assembled = `${extraCss}\n${bridgeScript}\n${assembled}`;
+  }
+
+  if (extraJs) {
+    if (/<\/body>/i.test(assembled)) {
+      assembled = assembled.replace(/<\/body>/i, `${extraJs}\n</body>`);
+    } else {
+      assembled = `${assembled}\n${extraJs}`;
+    }
+  }
+
+  return assembled;
+}
 
 sandboxRouter.get('/render/:id/:nodeId', async (c) => {
   const reqUrl = new URL(c.req.url);
@@ -29,7 +215,7 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
   }
 
   const artifact = (await res.json()) as {
-    type: 'canvas' | 'doc' | 'sheet' | 'slides';
+    type: ArtifactType;
     data: unknown;
   };
 
@@ -46,6 +232,9 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
     if (slide?.html) {
       rawHtml = slide.html;
     }
+  } else if (artifact.type === 'app') {
+    const presetParam = c.req.query('preset');
+    rawHtml = buildAppHtml(artifact.data as AppData, presetParam);
   }
 
   if (rawHtml === null) {

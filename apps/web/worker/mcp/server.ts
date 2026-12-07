@@ -1,9 +1,16 @@
 import {
+  AppUpsertFileRequestSchema,
   ArtifactTypeSchema,
+  BoardMoveCardRequestSchema,
+  BoardUpsertCardRequestSchema,
   CanvasEdgeSchema,
   CanvasNodeSchema,
   CanvasPageSchema,
+  DashboardUpsertWidgetRequestSchema,
+  DiagramPatchRequestSchema,
   DocUpdateMarkdownRequestSchema,
+  MediaUpsertItemRequestSchema,
+  ReviewUpsertFileRequestSchema,
   SheetUpdateCellsRequestSchema,
   SlidesUpsertSlideRequestSchema,
   buildArtifactUrls,
@@ -31,11 +38,26 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'create_artifact',
     description:
-      'Create a new private UUID-protected artifact (canvas, doc, sheet, or slides). Returns url, editUrl, writeToken, and editSecret.',
+      'Create a new private UUID-protected artifact (canvas, doc, sheet, slides, app, dashboard, review, diagram, media, board, or form). Returns url, editUrl, writeToken, and editSecret.',
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['canvas', 'doc', 'sheet', 'slides'] },
+        type: {
+          type: 'string',
+          enum: [
+            'canvas',
+            'doc',
+            'sheet',
+            'slides',
+            'app',
+            'dashboard',
+            'review',
+            'diagram',
+            'media',
+            'board',
+            'form',
+          ],
+        },
         title: { type: 'string' },
         data: { type: 'object', description: 'Optional initial structured artifact data' },
         author: { type: 'string' },
@@ -283,6 +305,134 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         slideId: { type: 'string' },
       },
       required: ['id', 'slideId'],
+    },
+  },
+  {
+    name: 'app_upsert_file',
+    description: 'Create or update a file inside an Interactive Prototype (`app`) artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        file: {
+          type: 'object',
+          properties: {
+            path: { type: 'string' },
+            language: { type: 'string', enum: ['html', 'css', 'js', 'json', 'md'] },
+            content: { type: 'string' },
+          },
+          required: ['path', 'content'],
+        },
+        entryFile: { type: 'string' },
+        activePresetId: { type: 'string' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'file'],
+    },
+  },
+  {
+    name: 'dashboard_upsert_widget',
+    description: 'Create or update a KPI, chart, table, or markdown widget (and optional dataset) on a Dashboard artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        widget: { type: 'object' },
+        dataset: { type: 'object' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'widget'],
+    },
+  },
+  {
+    name: 'review_upsert_file',
+    description: 'Create or update a changed file (and optional walkthrough step) in a Code Review artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        file: { type: 'object' },
+        step: { type: 'object' },
+        status: { type: 'string', enum: ['draft', 'in_review', 'approved', 'changes_requested'] },
+        message: { type: 'string' },
+      },
+      required: ['id', 'file'],
+    },
+  },
+  {
+    name: 'diagram_upsert',
+    description: 'Upsert nodes, edges, flowSteps, or layout direction in a System Diagram artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        nodes: { type: 'array' },
+        edges: { type: 'array' },
+        flowSteps: { type: 'array' },
+        direction: { type: 'string', enum: ['LR', 'TB'] },
+        message: { type: 'string' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'media_upsert_item',
+    description: 'Add or update a video, image, audio, or before/after compare item in a Media Review artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        item: { type: 'object' },
+        setActive: { type: 'boolean' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'item'],
+    },
+  },
+  {
+    name: 'board_upsert_card',
+    description: 'Create or update a card on a Kanban / Roadmap Board artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        card: { type: 'object' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'card'],
+    },
+  },
+  {
+    name: 'board_move_card',
+    description: 'Move an existing card to a target column (and optional order) on a Board artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        cardId: { type: 'string' },
+        columnId: { type: 'string' },
+        order: { type: 'number' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'cardId', 'columnId'],
+    },
+  },
+  {
+    name: 'form_get_responses',
+    description: 'Fetch all submitted responses/votes from a Form / Decision Poll artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+      },
+      required: ['id'],
     },
   },
 ];
@@ -616,6 +766,123 @@ async function callMcpTool(
         'DELETE',
         headers,
       );
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'app_upsert_file': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = AppUpsertFileRequestSchema.parse({
+        file: args.file,
+        entryFile: args.entryFile,
+        activePresetId: args.activePresetId,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/app/file', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'dashboard_upsert_widget': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = DashboardUpsertWidgetRequestSchema.parse({
+        widget: args.widget,
+        dataset: args.dataset,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/dashboard/widget', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'review_upsert_file': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = ReviewUpsertFileRequestSchema.parse({
+        file: args.file,
+        step: args.step,
+        status: args.status,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/review/file', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'diagram_upsert': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = DiagramPatchRequestSchema.parse({
+        nodes: args.nodes,
+        edges: args.edges,
+        flowSteps: args.flowSteps,
+        direction: args.direction,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/diagram/patch', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'media_upsert_item': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = MediaUpsertItemRequestSchema.parse({
+        item: args.item,
+        setActive: args.setActive,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/media/item', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'board_upsert_card': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = BoardUpsertCardRequestSchema.parse({
+        card: args.card,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/board/card', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'board_move_card': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = BoardMoveCardRequestSchema.parse({
+        cardId: args.cardId,
+        columnId: args.columnId,
+        order: args.order,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/board/move', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'form_get_responses': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const res = await forwardToDo(stub, '/form/responses', 'GET', request.headers);
       return toolResult(await res.json(), !res.ok);
     }
 

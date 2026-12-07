@@ -4,6 +4,8 @@ import type {
   ArtifactView,
   AssetMeta,
   CommentAnchor,
+  FormAnswerValue,
+  FormResponse,
   VersionSummary,
 } from '@afa/shared';
 
@@ -167,4 +169,37 @@ export async function toggleCommentResolved(
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to update comment');
   return data.comment;
+}
+
+export async function listFormResponses(id: string): Promise<FormResponse[]> {
+  const res = await fetch(`/api/v1/artifacts/${id}/form/responses`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load responses');
+  return data.responses || [];
+}
+
+export async function submitFormResponse(
+  id: string,
+  payload: { respondent: string; answers: Record<string, FormAnswerValue> },
+): Promise<{ response: FormResponse; responses: FormResponse[] }> {
+  const res = await fetch(`/api/v1/artifacts/${id}/form/responses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to submit response');
+  return data;
+}
+
+export async function clearFormResponses(
+  id: string,
+  editSecret?: string | null,
+): Promise<void> {
+  const res = await fetch(`/api/v1/artifacts/${id}/form/responses`, {
+    method: 'DELETE',
+    headers: authHeaders({ editSecret }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to clear responses');
 }

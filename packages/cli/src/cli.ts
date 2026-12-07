@@ -94,6 +94,9 @@ function guessMimeType(filePath: string): string {
     '.wav': 'audio/wav',
     '.ogg': 'audio/ogg',
     '.pdf': 'application/pdf',
+    '.csv': 'text/csv',
+    '.json': 'application/json',
+    '.txt': 'text/plain',
   };
   return map[ext] || 'application/octet-stream';
 }
@@ -136,7 +139,7 @@ function printHelp() {
 Usage:
   afa config set [--url <url>] [--api-key <key>]
   afa config show
-  afa create <canvas|doc|sheet|slides> --title <title> [--file <jsonOrMdPath>] [--json]
+  afa create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
   afa get <id> [--json]
   afa push <id> --file <path> [--title <title>] [--message <msg>]
   afa canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
@@ -145,7 +148,11 @@ Usage:
   afa doc push <id> --file <mdPath> [--append]
   afa sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
   afa slides add <id> --file <slideJsonPath> [--index N]
-  afa upload <id> <filePath> [--add-node] [--title <title>] [--page <pageId>] [--x N] [--y N]
+  afa app push-file <id> --file <path> [--remote-path <name>] [--lang html|css|js|json|md]
+  afa board add-card <id> --title <title> [--column <columnId>] [--priority low|medium|high|urgent] [--assignee <name>]
+  afa board move <id> <cardId> <columnId>
+  afa form responses <id>
+  afa upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
   afa comments <id> [--unresolved] [--json]
   afa reply <id> <commentId> --body <text> [--resolve]
   afa delete <id>
@@ -447,6 +454,87 @@ async function main() {
     return;
   }
 
+  if (cmd === 'app') {
+    if (subcmd !== 'push-file') throw new Error(`Unknown app subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const filePath = strFlag(flags, 'file');
+    if (!id || !filePath) {
+      throw new Error('Usage: afa app push-file <id> --file <path> [--remote-path <name>]');
+    }
+    const writeToken = requireWriteToken(cfg, id, flags);
+    const content = await fs.readFile(filePath, 'utf8');
+    const remotePath = strFlag(flags, 'remote-path') || path.basename(filePath);
+    const ext = path.extname(remotePath).toLowerCase();
+    const language =
+      strFlag(flags, 'lang') ||
+      (ext === '.css' ? 'css' : ext === '.js' ? 'js' : ext === '.json' ? 'json' : ext === '.md' ? 'md' : 'html');
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/app/files`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+      body: JSON.stringify({
+        file: { path: remotePath, language, content },
+        author: 'afa-cli',
+      }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'board') {
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    if (!id) throw new Error('Missing artifact ID');
+    const writeToken = requireWriteToken(cfg, id, flags);
+    if (subcmd === 'add-card') {
+      const cardTitle = strFlag(flags, 'title');
+      if (!cardTitle) throw new Error('Missing --title <title>');
+      const card = {
+        id: strFlag(flags, 'id') || `card-${Date.now().toString(36)}`,
+        columnId: strFlag(flags, 'column') || 'backlog',
+        title: cardTitle,
+        description: strFlag(flags, 'description'),
+        priority: (strFlag(flags, 'priority') || 'medium') as 'low' | 'medium' | 'high' | 'urgent',
+        assignee: strFlag(flags, 'assignee'),
+        labels: [],
+        checklist: [],
+        order: 0,
+      };
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/board/cards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+        body: JSON.stringify({ card, author: 'afa-cli' }),
+      });
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+    if (subcmd === 'move') {
+      const cardId = positionals[1];
+      const columnId = positionals[2];
+      if (!cardId || !columnId) throw new Error('Usage: afa board move <id> <cardId> <columnId>');
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/board/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+        body: JSON.stringify({ cardId, columnId, author: 'afa-cli' }),
+      });
+      console.log(JSON.stringify(res.data, null, 2));
+      return;
+    }
+    throw new Error(`Unknown board subcommand: ${subcmd}`);
+  }
+
+  if (cmd === 'form') {
+    if (subcmd !== 'responses') throw new Error(`Unknown form subcommand: ${subcmd}`);
+    const { positionals } = parseFlags(rest);
+    const id = positionals[0];
+    if (!id) throw new Error('Usage: afa form responses <id>');
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/form/responses`, {
+      method: 'GET',
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
   if (cmd === 'upload') {
     const id = subcmd;
     const { positionals, flags } = parseFlags(rest);
@@ -485,6 +573,27 @@ async function main() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
         body: JSON.stringify({ node, author: 'afa-cli' }),
+      });
+    }
+
+    if (flags['add-media']) {
+      const asset = res.data.asset as { id: string; mimeType: string; filename: string };
+      const kind = asset.mimeType.startsWith('video/')
+        ? 'video'
+        : asset.mimeType.startsWith('audio/')
+          ? 'audio'
+          : 'image';
+      const item = {
+        id: `media-${Date.now().toString(36)}`,
+        title: strFlag(flags, 'title') || asset.filename,
+        kind,
+        assetId: asset.id,
+        version: 'v1',
+      };
+      await apiJson(`${cfg.url}/api/v1/artifacts/${id}/media/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+        body: JSON.stringify({ item, setActive: true, author: 'afa-cli' }),
       });
     }
 

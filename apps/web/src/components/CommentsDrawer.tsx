@@ -43,9 +43,25 @@ function hasAnchor(anchor?: CommentAnchor | null): boolean {
       anchor.sheetId ||
       typeof anchor.from === 'number' ||
       anchor.blockId ||
+      anchor.selector ||
+      anchor.presetId ||
+      anchor.widgetId ||
+      anchor.filePath ||
+      anchor.stepId ||
+      anchor.edgeId ||
+      anchor.mediaId ||
+      anchor.cardId ||
+      anchor.columnId ||
+      anchor.fieldId ||
       anchor.label ||
       anchor.quote,
   );
+}
+
+function formatTimecodeShort(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(1).padStart(4, '0');
+  return `${m}:${s}`;
 }
 
 function formatAnchorLabel(anchor?: CommentAnchor | null): string {
@@ -53,11 +69,31 @@ function formatAnchorLabel(anchor?: CommentAnchor | null): string {
   if (anchor.label) return anchor.label;
   if (anchor.sheetName && anchor.cell) return `${anchor.sheetName} · ${anchor.cell}`;
   if (anchor.cell) return anchor.cell;
+  if (anchor.filePath) {
+    if (typeof anchor.lineStart === 'number') {
+      const range =
+        anchor.lineEnd && anchor.lineEnd !== anchor.lineStart
+          ? `L${anchor.lineStart}-${anchor.lineEnd}`
+          : `L${anchor.lineStart}`;
+      return `${anchor.filePath}:${range}`;
+    }
+    return anchor.filePath;
+  }
+  if (anchor.selector) return anchor.selector;
+  if (anchor.mediaId) {
+    return typeof anchor.timecodeSec === 'number'
+      ? `Frame @ ${formatTimecodeShort(anchor.timecodeSec)}`
+      : anchor.mediaId;
+  }
   if (anchor.quote) {
     return anchor.quote.length > 36 ? `“${anchor.quote.slice(0, 33)}...”` : `“${anchor.quote}”`;
   }
   if (anchor.slideId && anchor.elementId) return `Element (${anchor.elementId})`;
   if (anchor.slideId) return anchor.slideId;
+  if (anchor.widgetId) return anchor.widgetId;
+  if (anchor.cardId) return anchor.cardId;
+  if (anchor.fieldId) return anchor.fieldId;
+  if (anchor.edgeId) return anchor.edgeId;
   if (anchor.nodeId) return anchor.nodeId;
   if (anchor.pageId) return anchor.pageId;
   if (typeof anchor.from === 'number') return `Chars ${anchor.from}–${anchor.to ?? anchor.from}`;
