@@ -30,6 +30,28 @@ import {
   Type,
   X,
 } from 'lucide-react';
+import { cn } from 'cn';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
+import { Toggle } from '@/components/ui/toggle';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -432,9 +454,10 @@ function SlideStage({
                 ? { outline: `2px dashed ${remoteSelector.color}`, outlineOffset: '2px' }
                 : {}),
             }}
-            className={`absolute rounded-lg p-2 transition-shadow ${
-              selected ? 'ring-2 ring-indigo-500' : editable ? 'hover:ring-1 hover:ring-indigo-500/40' : ''
-            }`}
+            className={cn(
+              'absolute rounded-lg p-2 transition-shadow',
+              selected ? 'ring-2 ring-primary' : editable && 'hover:ring-1 hover:ring-primary/40',
+            )}
           >
             {remoteSelector && (
               <span
@@ -498,7 +521,7 @@ function SlideStage({
                     fontSize: el.fontSize ? `${el.fontSize}px` : undefined,
                     color: el.color || theme.text,
                   }}
-                  className="list-disc space-y-1.5 pl-5 text-sm sm:text-base"
+                  className="flex list-disc flex-col gap-1.5 pl-5 text-sm sm:text-base"
                 >
                   {el.items.map((item, i) => (
                     <li key={i}>{item}</li>
@@ -591,7 +614,7 @@ function SlideStage({
             {editable && selected && (
               <div
                 onPointerDown={(e) => startDrag(e, el, 'resize')}
-                className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-full border border-white bg-indigo-500 shadow"
+                className="absolute -bottom-1.5 -right-1.5 size-3.5 cursor-nwse-resize rounded-full border border-background bg-primary shadow"
                 title="Drag to resize"
               />
             )}
@@ -614,34 +637,34 @@ function SlideStage({
         >
           <SelectionActionBar className="afa-slides-selection-actions">
             <SelectionActionButton
-              icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+              icon={<MessageSquare className="size-3 text-primary" />}
               label="Comment"
               onClick={onOpenComments}
             />
             {onCopyElement && (
               <SelectionActionButton
-                icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                icon={<Copy className="size-3 text-muted-foreground" />}
                 label="Copy"
                 onClick={() => onCopyElement(selectedEl)}
               />
             )}
             {editable && selectedEl.kind === 'text' && (
               <SelectionActionButton
-                icon={<Pencil className="h-3 w-3 text-emerald-500" />}
+                icon={<Pencil className="size-3 text-emerald-500" />}
                 label="Edit"
                 onClick={() => setEditingElId(selectedEl.id)}
               />
             )}
             {editable && onDuplicateElement && (
               <SelectionActionButton
-                icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                icon={<Copy className="size-3 text-muted-foreground" />}
                 label="Duplicate"
                 onClick={() => onDuplicateElement(selectedEl.id)}
               />
             )}
             {editable && onBringElementFront && (
               <SelectionActionButton
-                icon={<ArrowUp className="h-3 w-3 text-zinc-500" />}
+                icon={<ArrowUp className="size-3 text-muted-foreground" />}
                 label="Front"
                 onClick={() => onBringElementFront(selectedEl.id)}
               />
@@ -689,7 +712,6 @@ export function SlidesStudio({
   const [presenterOpen, setPresenterOpen] = useState(false);
   const [presenterGrid, setPresenterGrid] = useState(false);
   const [presenterNotes, setPresenterNotes] = useState(false);
-  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -789,7 +811,6 @@ export function SlidesStudio({
       { checkpoint: true, message: `Added ${kind} slide` },
     );
     setActiveIdx(safeIdx + 1);
-    setNewMenuOpen(false);
   };
 
   const duplicateSlide = (idx: number) => {
@@ -890,12 +911,12 @@ export function SlidesStudio({
       const items: ContextMenuEntry[] = [
         {
           label: `Comment on Slide ${safeIdx + 1} ${el.kind}`,
-          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          icon: <MessageSquare className="size-3.5 text-primary" />,
           onSelect: () => onOpenComments?.(),
         },
         {
           label: 'Copy content',
-          icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Copy className="size-3.5 text-muted-foreground" />,
           onSelect: () => copyElementText(el),
         },
       ];
@@ -904,17 +925,17 @@ export function SlidesStudio({
           { type: 'separator' },
           {
             label: 'Duplicate element',
-            icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <Copy className="size-3.5 text-muted-foreground" />,
             onSelect: () => duplicateElement(el.id),
           },
           {
             label: 'Bring to front',
-            icon: <ArrowUp className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <ArrowUp className="size-3.5 text-muted-foreground" />,
             onSelect: () => bringElementToFront(el.id),
           },
           {
             label: 'Send to back',
-            icon: <ArrowDown className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <ArrowDown className="size-3.5 text-muted-foreground" />,
             onSelect: () => sendElementToBack(el.id),
           },
           { type: 'separator' },
@@ -934,12 +955,12 @@ export function SlidesStudio({
       const items: ContextMenuEntry[] = [
         {
           label: `Comment on Slide ${idx + 1}`,
-          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          icon: <MessageSquare className="size-3.5 text-primary" />,
           onSelect: () => onOpenComments?.(),
         },
         {
           label: 'Present from here',
-          icon: <Play className="h-3.5 w-3.5 text-emerald-500" />,
+          icon: <Play className="size-3.5 text-emerald-500" />,
           onSelect: () => {
             setActiveIdx(idx);
             setPresenterGrid(false);
@@ -952,25 +973,25 @@ export function SlidesStudio({
           { type: 'separator' },
           {
             label: 'Duplicate slide',
-            icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <Copy className="size-3.5 text-muted-foreground" />,
             onSelect: () => duplicateSlide(idx),
           },
           {
             label: 'Move up',
-            icon: <ArrowUp className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <ArrowUp className="size-3.5 text-muted-foreground" />,
             disabled: idx === 0,
             onSelect: () => moveSlide(idx, -1),
           },
           {
             label: 'Move down',
-            icon: <ArrowDown className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <ArrowDown className="size-3.5 text-muted-foreground" />,
             disabled: idx === slides.length - 1,
             onSelect: () => moveSlide(idx, 1),
           },
           { type: 'separator' },
           {
             label: 'Delete slide',
-            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            icon: <Trash2 className="size-3.5 text-destructive" />,
             danger: true,
             disabled: slides.length <= 1,
             onSelect: () => deleteSlide(idx),
@@ -983,12 +1004,12 @@ export function SlidesStudio({
     const items: ContextMenuEntry[] = [
       {
         label: `Comment on Slide ${safeIdx + 1}`,
-        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        icon: <MessageSquare className="size-3.5 text-primary" />,
         onSelect: () => onOpenComments?.(),
       },
       {
         label: 'Present from here',
-        icon: <Play className="h-3.5 w-3.5 text-emerald-500" />,
+        icon: <Play className="size-3.5 text-emerald-500" />,
         onSelect: () => {
           setPresenterGrid(false);
           setPresenterOpen(true);
@@ -1000,7 +1021,7 @@ export function SlidesStudio({
         { type: 'separator' },
         {
           label: 'Add Text',
-          icon: <Type className="h-3.5 w-3.5 text-indigo-500" />,
+          icon: <Type className="size-3.5 text-primary" />,
           onSelect: () =>
             addElement({
               id: `el-${Date.now().toString(36)}`,
@@ -1081,29 +1102,28 @@ export function SlidesStudio({
     }
   };
 
+  const themeItems = useMemo(
+    () => Object.entries(THEMES).map(([value, v]) => ({ value, label: v.label })),
+    [],
+  );
+
   return (
     <div
-      className="flex h-full w-full overflow-hidden bg-zinc-100 dark:bg-zinc-950"
+      className="flex h-full w-full overflow-hidden bg-muted/30"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <aside className="print:hidden flex w-56 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
-          <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+      <aside className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background">
+        <div className="flex items-center justify-between px-3 py-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Slides ({slides.length})
           </span>
           {canEdit && (
-            <div className="relative">
-              <button
-                onClick={() => setNewMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
-              >
-                <Plus className="h-3 w-3" /> New
-              </button>
-              {newMenuOpen && (
-                <div
-                  onMouseLeave={() => setNewMenuOpen(false)}
-                  className="absolute right-0 z-30 mt-1 w-40 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
-                >
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="xs" />}>
+                <Plus data-icon="inline-start" /> New
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                <DropdownMenuGroup>
                   {(
                     [
                       ['title', 'Title Slide'],
@@ -1113,132 +1133,147 @@ export function SlidesStudio({
                       ['blank', 'Blank Slide'],
                     ] as const
                   ).map(([kind, label]) => (
-                    <button
-                      key={kind}
-                      onClick={() => addSlide(kind)}
-                      className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                    >
+                    <DropdownMenuItem key={kind} onClick={() => addSlide(kind)}>
                       {label}
-                    </button>
+                    </DropdownMenuItem>
                   ))}
-                </div>
-              )}
-            </div>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
-          {slides.map((s, idx) => {
-            const active = idx === safeIdx;
-            const t = THEMES[themeKey] || THEMES.dark;
-            return (
-              <div
-                key={s.id}
-                onClick={() => {
-                  setActiveIdx(idx);
-                  setSelectedElId(null);
-                  onSelectionAnchorRef.current?.({
-                    slideId: s.id,
-                    label: s.title ? `Slide ${idx + 1} · ${s.title}` : `Slide ${idx + 1}`,
-                  });
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setActiveIdx(idx);
-                  setSelectedElId(null);
-                  onSelectionAnchorRef.current?.({
-                    slideId: s.id,
-                    label: s.title ? `Slide ${idx + 1} · ${s.title}` : `Slide ${idx + 1}`,
-                  });
-                  setContextMenu({ x: e.clientX, y: e.clientY, target: 'thumb', slideIdx: idx });
-                }}
-                className={`group relative cursor-pointer rounded-xl border p-1.5 transition ${
-                  active
-                    ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-                    : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-800'
-                }`}
-              >
-                <div
-                  className="flex aspect-video w-full flex-col justify-between overflow-hidden rounded-lg p-2 text-[10px]"
-                  style={{ background: s.background || t.bg, color: t.text }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono opacity-50">{idx + 1}</span>
-                    <div className="flex items-center gap-1">
-                      {peers
-                        .filter((p) => p.slideState?.slideId === s.id)
-                        .map((p) => (
-                          <span
-                            key={p.clientId}
-                            className="afa-slide-thumb-dot inline-block h-2 w-2 rounded-full ring-1 ring-white/80"
-                            style={{ backgroundColor: p.color }}
-                            title={`${p.name} is viewing slide ${idx + 1}`}
-                          />
-                        ))}
-                    </div>
-                  </div>
-                  <span className="truncate font-semibold">{s.title || (s.html ? 'HTML Slide' : 'Untitled')}</span>
-                </div>
+        <Separator />
 
-                {canEdit && (
-                  <div className="mt-1 hidden items-center justify-end gap-1 group-hover:flex">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        moveSlide(idx, -1);
-                      }}
-                      className="rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                      title="Move up"
-                    >
-                      <ArrowUp className="h-3 w-3" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        moveSlide(idx, 1);
-                      }}
-                      className="rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                      title="Move down"
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        duplicateSlide(idx);
-                      }}
-                      className="rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                      title="Duplicate"
-                    >
-                      <Copy className="h-3 w-3" />
-                    </button>
-                    {slides.length > 1 && (
-                      <button
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-2.5 p-2.5">
+            {slides.map((s, idx) => {
+              const active = idx === safeIdx;
+              const t = THEMES[themeKey] || THEMES.dark;
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => {
+                    setActiveIdx(idx);
+                    setSelectedElId(null);
+                    onSelectionAnchorRef.current?.({
+                      slideId: s.id,
+                      label: s.title ? `Slide ${idx + 1} · ${s.title}` : `Slide ${idx + 1}`,
+                    });
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setActiveIdx(idx);
+                    setSelectedElId(null);
+                    onSelectionAnchorRef.current?.({
+                      slideId: s.id,
+                      label: s.title ? `Slide ${idx + 1} · ${s.title}` : `Slide ${idx + 1}`,
+                    });
+                    setContextMenu({ x: e.clientX, y: e.clientY, target: 'thumb', slideIdx: idx });
+                  }}
+                  className={cn(
+                    'group relative cursor-pointer rounded-2xl border p-1.5 transition',
+                    active
+                      ? 'border-primary ring-2 ring-primary/30'
+                      : 'border-border hover:border-foreground/30',
+                  )}
+                >
+                  <div
+                    className="flex aspect-video w-full flex-col justify-between overflow-hidden rounded-xl p-2 text-[10px]"
+                    style={{ background: s.background || t.bg, color: t.text }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono opacity-50">{idx + 1}</span>
+                      <div className="flex items-center gap-1">
+                        {peers
+                          .filter((p) => p.slideState?.slideId === s.id)
+                          .map((p) => (
+                            <span
+                              key={p.clientId}
+                              className="afa-slide-thumb-dot inline-block size-2 rounded-full ring-1 ring-white/80"
+                              style={{ backgroundColor: p.color }}
+                              title={`${p.name} is viewing slide ${idx + 1}`}
+                            />
+                          ))}
+                      </div>
+                    </div>
+                    <span className="truncate font-semibold">
+                      {s.title || (s.html ? 'HTML Slide' : 'Untitled')}
+                    </span>
+                  </div>
+
+                  {canEdit && (
+                    <div className="mt-1 hidden items-center justify-end gap-0.5 group-hover:flex">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={(e) => {
                           e.stopPropagation();
-                          deleteSlide(idx);
+                          moveSlide(idx, -1);
                         }}
-                        className="rounded p-0.5 text-zinc-400 hover:text-red-500"
-                        title="Delete"
+                        title="Move up"
                       >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                        <ArrowUp />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveSlide(idx, 1);
+                        }}
+                        title="Move down"
+                      >
+                        <ArrowDown />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          duplicateSlide(idx);
+                        }}
+                        title="Duplicate"
+                      >
+                        <Copy />
+                      </Button>
+                      {slides.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteSlide(idx);
+                          }}
+                          className="hover:text-destructive"
+                          title="Delete"
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </ScrollArea>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-white px-4 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             {canEdit && (
               <>
-                <button
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() =>
                     addElement({
                       id: `el-${Date.now().toString(36)}`,
@@ -1250,11 +1285,13 @@ export function SlidesStudio({
                       text: 'Double-click to edit text',
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900"
                 >
-                  <Type className="h-3.5 w-3.5 text-indigo-500" /> Text
-                </button>
-                <button
+                  <Type data-icon="inline-start" className="text-primary" /> Text
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() =>
                     addElement({
                       id: `el-${Date.now().toString(36)}`,
@@ -1266,11 +1303,13 @@ export function SlidesStudio({
                       items: ['Key point 1', 'Key point 2'],
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900"
                 >
-                  <List className="h-3.5 w-3.5 text-emerald-500" /> Bullets
-                </button>
-                <button
+                  <List data-icon="inline-start" className="text-emerald-500" /> Bullets
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() =>
                     addElement({
                       id: `el-${Date.now().toString(36)}`,
@@ -1283,11 +1322,13 @@ export function SlidesStudio({
                       code: 'console.log("Artifacts for All");',
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900"
                 >
-                  <Code className="h-3.5 w-3.5 text-cyan-500" /> Code
-                </button>
-                <button
+                  <Code data-icon="inline-start" className="text-cyan-500" /> Code
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() =>
                     addElement({
                       id: `el-${Date.now().toString(36)}`,
@@ -1303,43 +1344,53 @@ export function SlidesStudio({
                       ],
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900"
                 >
-                  <TableIcon className="h-3.5 w-3.5 text-amber-500" /> Table
-                </button>
-                <button
+                  <TableIcon data-icon="inline-start" className="text-amber-500" /> Table
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
                 >
-                  <ImagePlus className="h-3.5 w-3.5 text-pink-500" />
+                  <ImagePlus data-icon="inline-start" className="text-pink-500" />
                   {uploading ? 'Uploading...' : 'Media'}
-                </button>
+                </Button>
 
-                <div className="mx-1 h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
+                <Separator orientation="vertical" className="mx-0.5 h-4" />
 
-                <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 dark:border-zinc-800">
-                  <Palette className="h-3.5 w-3.5 text-indigo-500" />
-                  <select
-                    value={themeKey}
-                    onChange={(e) =>
-                      onChange(
-                        { ...data, theme: e.target.value as SlidesTheme },
-                        { checkpoint: true, message: `Theme -> ${e.target.value}` },
-                      )
-                    }
-                    className="bg-transparent text-xs outline-none"
-                  >
-                    {Object.entries(THEMES).map(([k, v]) => (
-                      <option key={k} value={k} className="bg-zinc-900 text-zinc-100">
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  items={themeItems}
+                  value={themeKey}
+                  onValueChange={(val) => {
+                    if (!val) return;
+                    onChange(
+                      { ...data, theme: val as SlidesTheme },
+                      { checkpoint: true, message: `Theme -> ${val}` },
+                    );
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-36 text-xs">
+                    <Palette className="size-3.5 text-primary" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {themeItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
 
                 {selectedElId && (
-                  <button
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
                     onClick={() => {
                       updateSlide(
                         {
@@ -1350,10 +1401,9 @@ export function SlidesStudio({
                       );
                       setSelectedElId(null);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-red-500 hover:bg-red-500/20"
                   >
-                    <Trash2 className="h-3.5 w-3.5" /> Delete Element
-                  </button>
+                    <Trash2 data-icon="inline-start" /> Delete Element
+                  </Button>
                 )}
 
                 <input
@@ -1372,37 +1422,38 @@ export function SlidesStudio({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setNotesOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 ${
-                notesOpen
-                  ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-500'
-                  : 'border-zinc-200 dark:border-zinc-800'
-              }`}
+            <Toggle
+              variant="outline"
+              size="sm"
+              pressed={notesOpen}
+              onPressedChange={() => setNotesOpen((v) => !v)}
             >
-              <StickyNote className="h-3.5 w-3.5" /> Notes
-            </button>
-            <button
+              <StickyNote data-icon="inline-start" /> Notes
+            </Toggle>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setPresenterGrid(false);
                 setPresenterOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500"
             >
-              <Play className="h-3.5 w-3.5" /> Present
-            </button>
+              <Play data-icon="inline-start" className="text-emerald-500" /> Present
+            </Button>
             {canEdit && (
-              <button
+              <Button
+                type="button"
+                size="sm"
                 onClick={() =>
                   onChange(
                     { ...data, slides },
                     { checkpoint: true, message: 'Saved slides checkpoint' },
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 font-semibold text-white hover:bg-indigo-500"
               >
-                <Save className="h-3.5 w-3.5" /> Save Version
-              </button>
+                <Save data-icon="inline-start" /> Save Version
+              </Button>
             )}
           </div>
         </div>
@@ -1449,19 +1500,19 @@ export function SlidesStudio({
         </div>
 
         {notesOpen && (
-          <div className="print:hidden h-24 shrink-0 border-t border-zinc-200 bg-white px-4 py-2 dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <div className="print:hidden h-24 shrink-0 border-t border-border bg-background px-4 py-2">
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Speaker Notes (Slide {safeIdx + 1})
             </div>
             {canEdit ? (
-              <textarea
+              <Textarea
                 value={activeSlide.notes || ''}
                 onChange={(e) => updateSlide({ ...activeSlide, notes: e.target.value })}
                 placeholder="Add speaker notes..."
-                className="h-12 w-full resize-none bg-transparent text-xs outline-none"
+                className="h-12 min-h-12 w-full rounded-none border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
               />
             ) : (
-              <div className="text-xs text-zinc-500">
+              <div className="text-xs text-muted-foreground">
                 {activeSlide.notes || 'No speaker notes for this slide.'}
               </div>
             )}
@@ -1488,28 +1539,34 @@ export function SlidesStudio({
       {presenterOpen && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black p-4 text-white">
           <div className="mb-3 flex items-center justify-between text-xs">
-            <span className="font-mono text-zinc-400">
+            <Badge variant="secondary" className="font-mono">
               Slide {safeIdx + 1} / {slides.length}
-            </span>
+            </Badge>
             <div className="flex items-center gap-2">
-              <button
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setPresenterGrid((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 hover:bg-zinc-700"
               >
-                <Grid className="h-3.5 w-3.5" /> Overview (G)
-              </button>
-              <button
+                <Grid data-icon="inline-start" /> Overview (G)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setPresenterNotes((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 hover:bg-zinc-700"
               >
-                <StickyNote className="h-3.5 w-3.5" /> Notes (N)
-              </button>
-              <button
+                <StickyNote data-icon="inline-start" /> Notes (N)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setPresenterOpen(false)}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 hover:bg-zinc-700"
               >
-                <X className="h-3.5 w-3.5" /> Exit (Esc)
-              </button>
+                <X data-icon="inline-start" /> Exit (Esc)
+              </Button>
             </div>
           </div>
 
@@ -1523,9 +1580,10 @@ export function SlidesStudio({
                       setActiveIdx(i);
                       setPresenterGrid(false);
                     }}
-                    className={`rounded-xl border p-1 text-left ${
-                      i === safeIdx ? 'border-indigo-500' : 'border-zinc-800'
-                    }`}
+                    className={cn(
+                      'rounded-xl border p-1 text-left transition',
+                      i === safeIdx ? 'border-primary ring-2 ring-primary/40' : 'border-zinc-800',
+                    )}
                   >
                     <SlideStage
                       artifactId={artifactId}
@@ -1559,26 +1617,30 @@ export function SlidesStudio({
           )}
 
           <div className="mt-3 flex items-center justify-between">
-            <button
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
               disabled={safeIdx === 0}
               onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
-              className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs disabled:opacity-30"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Prev
-            </button>
+              <ArrowLeft data-icon="inline-start" /> Prev
+            </Button>
             <div className="mx-6 h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="h-full bg-indigo-500 transition-all"
+                className="h-full bg-primary transition-all"
                 style={{ width: `${((safeIdx + 1) / slides.length) * 100}%` }}
               />
             </div>
-            <button
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
               disabled={safeIdx === slides.length - 1}
               onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))}
-              className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs disabled:opacity-30"
             >
-              Next <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+              Next <ArrowRight data-icon="inline-end" />
+            </Button>
           </div>
         </div>
       )}

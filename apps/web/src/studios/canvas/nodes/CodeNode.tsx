@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
-import { Check, Code, Copy, Pencil, Trash2 } from 'lucide-react';
+import { CheckIcon, CodeIcon, CopyIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { cn } from 'cn';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 
 export interface CodeNodeData extends Record<string, unknown> {
   nodeId: string;
@@ -27,74 +31,84 @@ export function CodeNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-zinc-950 text-zinc-100 shadow-lg ${
-        selected ? 'border-indigo-500 ring-2 ring-indigo-500/30' : 'border-zinc-800'
-      }`}
+      className={cn(
+        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-zinc-950 text-zinc-100 shadow-lg',
+        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+      )}
     >
       <NodeResizer
         isVisible={Boolean(selected && d.canEdit)}
         minWidth={220}
         minHeight={140}
-        lineClassName="border-indigo-500"
-        handleClassName="h-2.5 w-2.5 rounded-full bg-indigo-500 border border-white"
+        lineClassName="border-primary"
+        handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-900 px-2.5 text-xs">
         <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <Code className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+          <CodeIcon className="size-3.5 shrink-0 text-cyan-400" />
           <span className="truncate">{d.title || 'Code'}</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+          <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
             {d.language}
-          </span>
+          </Badge>
         </span>
-        <div className="flex items-center gap-1">
-          <button
+        <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={async (e) => {
               e.stopPropagation();
               await navigator.clipboard.writeText(d.code);
               setCopied(true);
               setTimeout(() => setCopied(false), 1200);
             }}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
             title="Copy code"
+            className="text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-          </button>
+            {copied ? <CheckIcon className="text-emerald-400" /> : <CopyIcon />}
+          </Button>
           {d.canEdit && (
             <>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={(e) => {
                   e.stopPropagation();
                   setDraft(d.code);
                   setEditing((v) => !v);
                 }}
-                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                 title="Edit code"
+                className="text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
               >
-                <Pencil className="h-3 w-3" />
-              </button>
-              <button
+                <PencilIcon />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={(e) => {
                   e.stopPropagation();
                   d.onDeleteNode(d.nodeId);
                 }}
-                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-red-500"
                 title="Delete code node"
+                className="text-zinc-300 hover:bg-zinc-800 hover:text-destructive"
               >
-                <Trash2 className="h-3 w-3" />
-              </button>
+                <Trash2Icon />
+              </Button>
             </>
           )}
         </div>
       </div>
 
-      <div className={`flex-1 overflow-auto p-3 ${editing ? 'nodrag nowheel' : ''}`}>
+      <div className={cn('flex-1 overflow-auto p-3', editing && 'nodrag nowheel')}>
         {editing ? (
-          <textarea
+          <Textarea
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            className="h-full w-full resize-none bg-transparent font-mono text-xs outline-none"
+            className="h-full min-h-full w-full resize-none rounded-none border-0 bg-transparent p-0 font-mono text-xs text-zinc-100 shadow-none focus-visible:ring-0"
           />
         ) : (
           <pre className="font-mono text-xs leading-relaxed text-zinc-200">

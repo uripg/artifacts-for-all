@@ -37,6 +37,17 @@ import {
   SelectionActionBar,
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Separator } from '@/components/ui/separator';
+import { Toggle } from '@/components/ui/toggle';
 import { uploadAsset } from '../../lib/api.js';
 import { RemotePresenceExtension, remotePresenceKey } from './RemotePresenceExtension.js';
 
@@ -75,7 +86,6 @@ export function DocStudio({
   const onSelectionAnchorRef = useRef(onSelectionAnchorChange);
   onSelectionAnchorRef.current = onSelectionAnchorChange;
   const [uploading, setUploading] = useState(false);
-  const [insertOpen, setInsertOpen] = useState(false);
   const [selectionBubble, setSelectionBubble] = useState<{
     left: number;
     top: number;
@@ -147,7 +157,7 @@ export function DocStudio({
     editorProps: {
       attributes: {
         class:
-          'focus:outline-none min-h-[65vh] text-sm leading-7 text-zinc-800 dark:text-zinc-200 ' +
+          'focus:outline-none min-h-[65vh] text-sm leading-7 text-card-foreground ' +
           '[&_h1]:text-3xl [&_h1]:font-bold [&_h1]:tracking-tight [&_h1]:mt-6 [&_h1]:mb-3 ' +
           '[&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:mt-5 [&_h2]:mb-2.5 ' +
           '[&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-2 ' +
@@ -157,15 +167,15 @@ export function DocStudio({
           '[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-1 ' +
           '[&_ul[data-type=taskList]_li]:flex [&_ul[data-type=taskList]_li]:items-start [&_ul[data-type=taskList]_li]:gap-2 ' +
           '[&_ul[data-type=taskList]_li>label]:mt-1 ' +
-          '[&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-zinc-500 [&_blockquote]:my-3 ' +
+          '[&_blockquote]:border-l-4 [&_blockquote]:border-primary [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-muted-foreground [&_blockquote]:my-3 ' +
           '[&_pre]:rounded-xl [&_pre]:bg-zinc-900 [&_pre]:text-zinc-100 [&_pre]:p-4 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:font-mono [&_pre]:text-xs ' +
-          '[&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-zinc-800 ' +
+          '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs ' +
           '[&_pre_code]:bg-transparent [&_pre_code]:p-0 ' +
           '[&_table]:w-full [&_table]:border-collapse [&_table]:my-4 ' +
-          '[&_th]:border [&_th]:border-zinc-300 [&_th]:bg-zinc-100 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold dark:[&_th]:border-zinc-700 dark:[&_th]:bg-zinc-800 ' +
-          '[&_td]:border [&_td]:border-zinc-300 [&_td]:px-3 [&_td]:py-2 dark:[&_td]:border-zinc-700 ' +
-          '[&_img]:max-w-full [&_img]:rounded-xl [&_img]:my-4 [&_img]:border [&_img]:border-zinc-200 dark:[&_img]:border-zinc-800 ' +
-          '[&_hr]:my-6 [&_hr]:border-zinc-200 dark:[&_hr]:border-zinc-800',
+          '[&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold ' +
+          '[&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 ' +
+          '[&_img]:max-w-full [&_img]:rounded-xl [&_img]:my-4 [&_img]:border [&_img]:border-border ' +
+          '[&_hr]:my-6 [&_hr]:border-border',
       },
     },
     onUpdate({ editor: ed }) {
@@ -284,7 +294,7 @@ export function DocStudio({
 
   if (!editor) {
     return (
-      <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
         Loading Document Studio...
       </div>
     );
@@ -295,12 +305,12 @@ export function DocStudio({
     const items: ContextMenuEntry[] = [
       {
         label: selectedText ? 'Comment on selection' : 'Comment on document',
-        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        icon: <MessageSquare className="size-3.5 text-primary" />,
         onSelect: () => onOpenComments?.(),
       },
       {
         label: selectedText ? 'Copy selection' : 'Copy Markdown',
-        icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+        icon: <Copy className="size-3.5 text-muted-foreground" />,
         onSelect: () =>
           void navigator.clipboard?.writeText(selectedText || editor.getMarkdown()),
       },
@@ -310,22 +320,22 @@ export function DocStudio({
         { type: 'separator' },
         {
           label: 'Bold',
-          icon: <Bold className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          icon: <Bold className="size-3.5 text-foreground" />,
           onSelect: () => editor.chain().focus().toggleBold().run(),
         },
         {
           label: 'Italic',
-          icon: <Italic className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          icon: <Italic className="size-3.5 text-foreground" />,
           onSelect: () => editor.chain().focus().toggleItalic().run(),
         },
         {
           label: 'Strikethrough',
-          icon: <Strikethrough className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          icon: <Strikethrough className="size-3.5 text-foreground" />,
           onSelect: () => editor.chain().focus().toggleStrike().run(),
         },
         {
           label: 'Inline Code',
-          icon: <Code className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          icon: <Code className="size-3.5 text-foreground" />,
           onSelect: () => editor.chain().focus().toggleCode().run(),
         },
       );
@@ -335,32 +345,32 @@ export function DocStudio({
         { type: 'separator' },
         {
           label: 'Heading 2',
-          icon: <Heading2 className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Heading2 className="size-3.5 text-muted-foreground" />,
           onSelect: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
         },
         {
           label: 'Bullet List',
-          icon: <List className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <List className="size-3.5 text-muted-foreground" />,
           onSelect: () => editor.chain().focus().toggleBulletList().run(),
         },
         {
           label: 'Checklist',
-          icon: <CheckSquare className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <CheckSquare className="size-3.5 text-muted-foreground" />,
           onSelect: () => editor.chain().focus().toggleTaskList().run(),
         },
         {
           label: 'Quote',
-          icon: <Quote className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Quote className="size-3.5 text-muted-foreground" />,
           onSelect: () => editor.chain().focus().toggleBlockquote().run(),
         },
         {
           label: 'Code Block',
-          icon: <Code className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Code className="size-3.5 text-muted-foreground" />,
           onSelect: () => editor.chain().focus().toggleCodeBlock().run(),
         },
         {
           label: 'Insert Table',
-          icon: <TableIcon className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <TableIcon className="size-3.5 text-muted-foreground" />,
           onSelect: () =>
             editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
         },
@@ -372,89 +382,48 @@ export function DocStudio({
   const inTable = editor.isActive('table');
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-950">
+    <div className="flex h-full flex-col overflow-hidden bg-muted/30">
       {canEdit && (
-        <div className="print:hidden flex flex-wrap items-center gap-1 border-b border-zinc-200 bg-white px-4 py-2 dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="relative">
-            <button
-              onClick={() => setInsertOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900"
-            >
-              <Plus className="h-3.5 w-3.5 text-indigo-500" /> Insert
-            </button>
-            {insertOpen && (
-              <div
-                onMouseLeave={() => setInsertOpen(false)}
-                className="absolute left-0 z-30 mt-1 w-48 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
-              >
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    editor.chain().focus().toggleHeading({ level: 1 }).run();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        <div className="print:hidden flex flex-wrap items-center gap-1 border-b border-border bg-background px-4 py-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+              <Plus data-icon="inline-start" className="text-primary" /> Insert
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
+                  <Heading1 /> Heading 1
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
+                  <Heading2 /> Heading 2
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleTaskList().run()}>
+                  <CheckSquare /> Checklist
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+                  }
                 >
-                  <Heading1 className="h-3.5 w-3.5" /> Heading 1
-                </button>
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    editor.chain().focus().toggleHeading({ level: 2 }).run();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <Heading2 className="h-3.5 w-3.5" /> Heading 2
-                </button>
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    editor.chain().focus().toggleTaskList().run();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <CheckSquare className="h-3.5 w-3.5" /> Checklist
-                </button>
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <TableIcon className="h-3.5 w-3.5" /> Table (3×3)
-                </button>
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    editor.chain().focus().toggleCodeBlock().run();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <Code className="h-3.5 w-3.5" /> Code Block
-                </button>
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    editor.chain().focus().setHorizontalRule().run();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <Minus className="h-3.5 w-3.5" /> Divider
-                </button>
-                <button
-                  onClick={() => {
-                    setInsertOpen(false);
-                    fileInputRef.current?.click();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <ImagePlus className="h-3.5 w-3.5" /> Image (R2)
-                </button>
-              </div>
-            )}
-          </div>
+                  <TableIcon /> Table (3×3)
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleCodeBlock().run()}>
+                  <Code /> Code Block
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().setHorizontalRule().run()}>
+                  <Minus /> Divider
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                  <ImagePlus /> Image (R2)
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-          <div className="mx-1 h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
+          <Separator orientation="vertical" className="mx-1 h-4" />
 
           {[
             {
@@ -526,85 +495,98 @@ export function DocStudio({
           ].map((btn) => {
             const Icon = btn.icon;
             return (
-              <button
+              <Toggle
                 key={btn.label}
-                onClick={btn.run}
+                size="sm"
+                pressed={btn.active}
+                onPressedChange={btn.run}
                 title={btn.label}
-                className={`rounded-lg p-1.5 transition ${
-                  btn.active
-                    ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
-                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900'
-                }`}
+                aria-label={btn.label}
               >
-                <Icon className="h-3.5 w-3.5" />
-              </button>
+                <Icon />
+              </Toggle>
             );
           })}
 
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
             title="Insert Table"
-            className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            aria-label="Insert Table"
           >
-            <TableIcon className="h-3.5 w-3.5" />
-          </button>
+            <TableIcon />
+          </Button>
 
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
             title="Upload Image to R2"
-            className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            aria-label="Upload Image"
           >
-            <ImagePlus className="h-3.5 w-3.5" />
-          </button>
+            <ImagePlus />
+          </Button>
 
           {inTable && (
             <>
-              <div className="mx-1 h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
-              <button
+              <Separator orientation="vertical" className="mx-1 h-4" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => editor.chain().focus().addRowAfter().run()}
-                className="rounded px-2 py-1 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-900"
               >
                 +Row
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => editor.chain().focus().addColumnAfter().run()}
-                className="rounded px-2 py-1 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-900"
               >
                 +Col
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="xs"
                 onClick={() => editor.chain().focus().deleteTable().run()}
-                className="rounded px-2 py-1 text-[11px] text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-900"
               >
                 Del Table
-              </button>
+              </Button>
             </>
           )}
 
           <div className="ml-auto flex items-center gap-1">
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => editor.chain().focus().undo().run()}
               disabled={!editor.can().undo()}
               title="Undo"
-              className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900"
+              aria-label="Undo"
             >
-              <Undo className="h-3.5 w-3.5" />
-            </button>
-            <button
+              <Undo />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => editor.chain().focus().redo().run()}
               disabled={!editor.can().redo()}
               title="Redo"
-              className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900"
+              aria-label="Redo"
             >
-              <Redo className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={handleSaveCheckpoint}
-              className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-            >
-              <Save className="h-3.5 w-3.5" /> Save Version
-            </button>
+              <Redo />
+            </Button>
+            <Button type="button" size="sm" onClick={handleSaveCheckpoint} className="ml-1">
+              <Save data-icon="inline-start" /> Save Version
+            </Button>
           </div>
 
           <input
@@ -674,7 +656,7 @@ export function DocStudio({
             const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
             onPresenceRef.current({ cursor: { x, y } });
           }}
-          className="relative mx-auto max-w-3xl rounded-2xl border border-zinc-200 bg-white px-8 py-10 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 print:border-0 print:shadow-none"
+          className="relative mx-auto max-w-3xl rounded-3xl border border-border bg-card px-8 py-10 text-card-foreground shadow-sm print:border-0 print:shadow-none"
         >
           <EditorContent editor={editor} />
 
@@ -714,16 +696,16 @@ export function DocStudio({
                       active={editor.isActive('code')}
                       onClick={() => editor.chain().focus().toggleCode().run()}
                     />
-                    <div className="mx-0.5 h-3.5 w-px bg-zinc-200 dark:bg-zinc-700" />
+                    <Separator orientation="vertical" className="mx-0.5 h-3.5" />
                   </>
                 )}
                 <SelectionActionButton
-                  icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+                  icon={<MessageSquare className="size-3 text-primary" />}
                   label="Comment"
                   onClick={() => onOpenComments?.()}
                 />
                 <SelectionActionButton
-                  icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                  icon={<Copy className="size-3 text-muted-foreground" />}
                   label="Copy"
                   onClick={() => void navigator.clipboard?.writeText(selectionBubble.text)}
                 />

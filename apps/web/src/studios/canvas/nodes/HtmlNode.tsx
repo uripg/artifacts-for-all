@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import type { HtmlViewport } from '@afa/shared';
 import {
-  Code2,
-  Globe,
-  Maximize2,
-  Monitor,
-  MousePointerClick,
-  Move,
-  Smartphone,
-  Tablet,
-  Trash2,
+  Code2Icon,
+  GlobeIcon,
+  Maximize2Icon,
+  MonitorIcon,
+  MousePointerClickIcon,
+  MoveIcon,
+  SmartphoneIcon,
+  TabletIcon,
+  Trash2Icon,
 } from 'lucide-react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
 
 export interface HtmlNodeData extends Record<string, unknown> {
   artifactId: string;
@@ -43,126 +45,131 @@ export function HtmlNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white shadow-lg dark:bg-zinc-900 ${
-        selected
-          ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-          : 'border-zinc-200 dark:border-zinc-800'
-      }`}
+      className={cn(
+        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-lg',
+        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+      )}
     >
       <NodeResizer
         isVisible={Boolean(selected && d.canEdit)}
         minWidth={280}
         minHeight={220}
-        lineClassName="border-indigo-500"
-        handleClassName="h-2.5 w-2.5 rounded-full bg-indigo-500 border border-white"
+        lineClassName="border-primary"
+        handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
 
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-200">
-          <Globe className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 text-xs">
+        <div className="flex min-w-0 items-center gap-1.5 font-medium text-card-foreground">
+          <GlobeIcon className="size-3.5 shrink-0 text-primary" />
           <span className="truncate">{d.title}</span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           {d.canEdit && (
             <>
-              <button
+              <Button
+                type="button"
+                variant={d.viewport === 'desktop' ? 'secondary' : 'ghost'}
+                size="icon-xs"
                 onClick={(e) => {
                   e.stopPropagation();
                   d.onChangeViewport(d.nodeId, 'desktop', 1280, 800);
                 }}
-                className={`rounded p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${
-                  d.viewport === 'desktop' ? 'text-indigo-500' : 'text-zinc-400'
-                }`}
                 title="Desktop 1280x800"
               >
-                <Monitor className="h-3.5 w-3.5" />
-              </button>
-              <button
+                <MonitorIcon />
+              </Button>
+              <Button
+                type="button"
+                variant={d.viewport === 'tablet' ? 'secondary' : 'ghost'}
+                size="icon-xs"
                 onClick={(e) => {
                   e.stopPropagation();
                   d.onChangeViewport(d.nodeId, 'tablet', 768, 1024);
                 }}
-                className={`rounded p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${
-                  d.viewport === 'tablet' ? 'text-indigo-500' : 'text-zinc-400'
-                }`}
                 title="Tablet 768x1024"
               >
-                <Tablet className="h-3.5 w-3.5" />
-              </button>
-              <button
+                <TabletIcon />
+              </Button>
+              <Button
+                type="button"
+                variant={d.viewport === 'mobile' ? 'secondary' : 'ghost'}
+                size="icon-xs"
                 onClick={(e) => {
                   e.stopPropagation();
                   d.onChangeViewport(d.nodeId, 'mobile', 390, 844);
                 }}
-                className={`rounded p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${
-                  d.viewport === 'mobile' ? 'text-indigo-500' : 'text-zinc-400'
-                }`}
                 title="Mobile 390x844"
               >
-                <Smartphone className="h-3.5 w-3.5" />
-              </button>
+                <SmartphoneIcon />
+              </Button>
             </>
           )}
 
-          <button
+          <Button
+            type="button"
+            variant={interact ? 'secondary' : 'outline'}
+            size="xs"
             onClick={(e) => {
               e.stopPropagation();
               setInteract((v) => !v);
             }}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
-              interact
-                ? 'bg-emerald-500/15 text-emerald-500'
-                : 'bg-zinc-200/80 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
-            }`}
+            className={cn('h-6 rounded-lg px-1.5 text-[11px]', interact && 'text-emerald-500')}
             title={interact ? 'Switch to Move mode' : 'Switch to Interact mode'}
           >
             {interact ? (
               <>
-                <MousePointerClick className="h-3 w-3" /> Interact
+                <MousePointerClickIcon data-icon="inline-start" /> Interact
               </>
             ) : (
               <>
-                <Move className="h-3 w-3" /> Move
+                <MoveIcon data-icon="inline-start" /> Move
               </>
             )}
-          </button>
+          </Button>
 
           {d.canEdit && (
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={(e) => {
                 e.stopPropagation();
                 d.onEditHtml(d.nodeId);
               }}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               title="Edit HTML source"
             >
-              <Code2 className="h-3.5 w-3.5" />
-            </button>
+              <Code2Icon />
+            </Button>
           )}
 
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={(e) => {
               e.stopPropagation();
               d.onFullscreen(d.nodeId);
             }}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             title="Fullscreen preview"
           >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </button>
+            <Maximize2Icon />
+          </Button>
 
           {d.canEdit && (
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={(e) => {
                 e.stopPropagation();
                 d.onDeleteNode(d.nodeId);
               }}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-red-500 dark:hover:bg-zinc-800"
+              className="hover:text-destructive"
               title="Delete node"
             >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+              <Trash2Icon />
+            </Button>
           )}
         </div>
       </div>

@@ -1,5 +1,7 @@
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
-import { Image as ImageIcon, Maximize2, Trash2 } from 'lucide-react';
+import { ImageIcon, Maximize2Icon, Trash2Icon } from 'lucide-react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
 
 export interface ImageNodeData extends Record<string, unknown> {
   artifactId: string;
@@ -20,61 +22,65 @@ export function ImageNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white shadow-lg dark:bg-zinc-900 ${
-        selected
-          ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-          : 'border-zinc-200 dark:border-zinc-800'
-      }`}
+      className={cn(
+        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-lg',
+        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+      )}
     >
       <NodeResizer
         isVisible={Boolean(selected && d.canEdit)}
         minWidth={160}
         minHeight={120}
-        lineClassName="border-indigo-500"
-        handleClassName="h-2.5 w-2.5 rounded-full bg-indigo-500 border border-white"
+        lineClassName="border-primary"
+        handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-2.5 text-xs">
         <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+          <ImageIcon className="size-3.5 shrink-0 text-emerald-500" />
           <span className="truncate">{label}</span>
         </span>
-        <div className="flex items-center gap-1">
-          <button
+        <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={(e) => {
               e.stopPropagation();
               d.onPreviewImage(src, label);
             }}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             title="Preview"
           >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </button>
+            <Maximize2Icon />
+          </Button>
           {d.canEdit && (
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={(e) => {
                 e.stopPropagation();
                 d.onDeleteNode(d.nodeId);
               }}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-red-500 dark:hover:bg-zinc-800"
+              className="hover:text-destructive"
               title="Delete image"
             >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+              <Trash2Icon />
+            </Button>
           )}
         </div>
       </div>
 
-      <div className="relative flex-1 overflow-hidden bg-zinc-950/20">
+      <div className="relative flex-1 overflow-hidden bg-muted/30">
         <img
           src={src}
           alt={d.alt || label}
-          className="h-full w-full object-contain select-none"
+          className="h-full w-full select-none object-contain"
           draggable={false}
         />
       </div>
 
       {d.caption && (
-        <div className="border-t border-zinc-200 px-2.5 py-1.5 text-[11px] text-zinc-500 dark:border-zinc-800">
+        <div className="border-t border-border px-2.5 py-1.5 text-[11px] text-muted-foreground">
           {d.caption}
         </div>
       )}

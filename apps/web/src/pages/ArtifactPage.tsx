@@ -11,6 +11,9 @@ import {
   type SlidesData,
   rewriteAssetUrls,
 } from '@afa/shared';
+import { AlertCircleIcon } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { type ExportOption, TopBar } from '../components/TopBar.js';
 import { ShareModal } from '../components/ShareModal.js';
 import { CommentsDrawer } from '../components/CommentsDrawer.js';
@@ -343,23 +346,19 @@ export function ArtifactPage({
 
   if (error) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-zinc-950 p-6 text-zinc-100">
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          {error}
-        </div>
-        <button
-          onClick={onNavigateHome}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
-        >
-          Back to Home
-        </button>
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-foreground">
+        <Alert variant="destructive" className="max-w-md">
+          <AlertCircleIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+        <Button onClick={onNavigateHome}>Back to Home</Button>
       </div>
     );
   }
 
   if (!artifact) {
     return (
-      <div className="flex h-screen items-center justify-center bg-zinc-50 text-sm text-zinc-500 dark:bg-zinc-950">
+      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground">
         Connecting to Durable Object...
       </div>
     );
@@ -464,7 +463,7 @@ export function ArtifactPage({
   })();
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 print:h-auto print:overflow-visible">
+    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible">
       <TopBar
         title={artifact.title}
         type={artifact.type}
@@ -487,7 +486,7 @@ export function ArtifactPage({
         <main className="min-w-0 flex-1 print:overflow-visible">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                 Loading {artifact.type} studio...
               </div>
             }

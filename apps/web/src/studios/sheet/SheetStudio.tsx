@@ -22,6 +22,8 @@ import {
   SelectionActionBar,
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { importSpreadsheetFile } from './exportExcel.js';
 import {
   type UniverWorkbookSnapshot,
@@ -712,18 +714,18 @@ export function SheetStudio({
     const items: ContextMenuEntry[] = [
       {
         label: sel ? `Comment on ${label}` : 'Comment on sheet',
-        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        icon: <MessageSquare className="size-3.5 text-primary" />,
         onSelect: () => onOpenComments?.(),
       },
       {
         label: 'Copy cell(s)',
-        icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+        icon: <Copy className="size-3.5 text-muted-foreground" />,
         disabled: !sel,
         onSelect: copySelectedCells,
       },
       {
         label: sel ? `Copy reference (${sel.a1})` : 'Copy reference',
-        icon: <Copy className="h-3.5 w-3.5 text-zinc-400" />,
+        icon: <Copy className="size-3.5 text-muted-foreground" />,
         disabled: !sel,
         onSelect: () => {
           if (sel) void navigator.clipboard?.writeText(`${sel.sheetName}!${sel.a1}`);
@@ -735,29 +737,29 @@ export function SheetStudio({
         { type: 'separator' },
         {
           label: 'Bold',
-          icon: <Bold className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          icon: <Bold className="size-3.5 text-foreground" />,
           onSelect: () => applySelectionFormat('bold'),
         },
         {
           label: 'Italic',
-          icon: <Italic className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />,
+          icon: <Italic className="size-3.5 text-foreground" />,
           onSelect: () => applySelectionFormat('italic'),
         },
         {
           label: 'Clear cell(s)',
-          icon: <Eraser className="h-3.5 w-3.5 text-red-500" />,
+          icon: <Eraser className="size-3.5 text-destructive" />,
           danger: true,
           onSelect: () => applySelectionFormat('clear'),
         },
         { type: 'separator' },
         {
           label: 'Insert row above',
-          icon: <Rows3 className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Rows3 className="size-3.5 text-muted-foreground" />,
           onSelect: () => insertAroundSelection('row'),
         },
         {
           label: 'Insert column left',
-          icon: <Columns3 className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Columns3 className="size-3.5 text-muted-foreground" />,
           onSelect: () => insertAroundSelection('col'),
         },
       );
@@ -773,39 +775,38 @@ export function SheetStudio({
     );
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-white dark:bg-zinc-950">
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 text-xs">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="truncate text-zinc-500 dark:text-zinc-400">
+          <span className="truncate text-muted-foreground">
             Univer Sheets OSS · 500+ Excel formulas · Multi-tab
           </span>
           {otherTabPeers.map(({ peer: p, loc }) => (
-            <span
+            <Badge
               key={p.clientId}
-              className="afa-sheet-other-tab-badge inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
+              className="afa-sheet-other-tab-badge shrink-0 text-[11px] text-white"
               style={{ backgroundColor: p.color }}
             >
               {p.name} on {loc.sheetName || 'other tab'}
               {loc.a1 ? ` · ${loc.a1}` : ''}
-            </span>
+            </Badge>
           ))}
         </div>
         {canEdit && (
           <div className="flex shrink-0 items-center gap-2">
-            <button
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               disabled={importing}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload data-icon="inline-start" />
               {importing ? 'Importing...' : 'Import .xlsx / .csv'}
-            </button>
-            <button
-              onClick={handleSaveCheckpoint}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 font-semibold text-white hover:bg-indigo-500"
-            >
-              <Save className="h-3.5 w-3.5" /> Save Version
-            </button>
+            </Button>
+            <Button type="button" size="sm" onClick={handleSaveCheckpoint}>
+              <Save data-icon="inline-start" /> Save Version
+            </Button>
             <input
               ref={fileInputRef}
               type="file"
@@ -897,28 +898,28 @@ export function SheetStudio({
               }}
             >
               <SelectionActionBar className="afa-sheet-selection-actions">
-                <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                <Badge variant="secondary" className="font-mono text-[10px]">
                   {localSelection.a1}
-                </span>
+                </Badge>
                 <SelectionActionButton
-                  icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+                  icon={<MessageSquare className="size-3 text-primary" />}
                   label="Comment"
                   onClick={() => onOpenComments?.()}
                 />
                 <SelectionActionButton
-                  icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                  icon={<Copy className="size-3 text-muted-foreground" />}
                   label="Copy"
                   onClick={copySelectedCells}
                 />
                 {canEdit && (
                   <>
                     <SelectionActionButton
-                      icon={<Bold className="h-3 w-3" />}
+                      icon={<Bold className="size-3" />}
                       title="Bold"
                       onClick={() => applySelectionFormat('bold')}
                     />
                     <SelectionActionButton
-                      icon={<Eraser className="h-3 w-3" />}
+                      icon={<Eraser className="size-3" />}
                       title="Clear cell(s)"
                       danger
                       onClick={() => applySelectionFormat('clear')}

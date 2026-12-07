@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 
 export type ContextMenuEntry =
   | { type: 'separator' }
@@ -60,43 +63,44 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     <div
       ref={menuRef}
       role="menu"
+      data-slot="context-menu-content"
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-      className="afa-context-menu fixed z-50 min-w-48 rounded-xl border border-zinc-200 bg-white/95 p-1.5 text-xs text-zinc-800 shadow-2xl backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100"
+      className="afa-context-menu fixed z-50 flex min-w-48 flex-col gap-0.5 rounded-2xl bg-popover/95 p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md outline-none"
     >
       {items.map((entry, idx) => {
         if (entry.type === 'separator') {
-          return <div key={`sep-${idx}`} className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />;
+          return <Separator key={`sep-${idx}`} className="my-1" />;
         }
         return (
-          <button
+          <Button
             key={`${entry.label}-${idx}`}
             type="button"
             role="menuitem"
+            variant="ghost"
+            size="sm"
             disabled={entry.disabled}
             onClick={() => {
               if (entry.disabled) return;
               onClose();
               entry.onSelect();
             }}
-            className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left transition ${
-              entry.disabled
-                ? 'cursor-not-allowed opacity-40'
-                : entry.danger
-                  ? 'text-red-600 hover:bg-red-500/10 dark:text-red-400'
-                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-            }`}
+            className={cn(
+              'h-7 w-full justify-between rounded-xl px-2 font-normal',
+              entry.danger &&
+                'text-destructive hover:bg-destructive/10 hover:text-destructive',
+            )}
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 items-center gap-2 truncate">
               {entry.icon && <span className="shrink-0">{entry.icon}</span>}
               <span className="truncate font-medium">{entry.label}</span>
             </span>
             {entry.shortcut && (
-              <span className="shrink-0 font-mono text-[10px] text-zinc-400">
+              <span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
                 {entry.shortcut}
               </span>
             )}
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -109,14 +113,18 @@ interface SelectionActionBarProps {
   children: React.ReactNode;
 }
 
-export function SelectionActionBar({ className = '', style, children }: SelectionActionBarProps) {
+export function SelectionActionBar({ className, style, children }: SelectionActionBarProps) {
   return (
     <div
+      data-slot="selection-action-bar"
       style={style}
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
-      className={`pointer-events-auto flex items-center gap-1 rounded-xl border border-zinc-200 bg-white/95 p-1 text-xs text-zinc-800 shadow-xl backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100 ${className}`}
+      className={cn(
+        'pointer-events-auto flex items-center gap-1 rounded-2xl border border-border bg-popover/95 p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/5 backdrop-blur-md dark:ring-foreground/10',
+        className,
+      )}
     >
       {children}
     </div>
@@ -141,23 +149,19 @@ export function SelectionActionButton({
   onClick,
 }: SelectionActionButtonProps) {
   return (
-    <button
+    <Button
       type="button"
       title={title || label}
+      variant={danger ? 'destructive' : active ? 'default' : 'ghost'}
+      size={label ? 'xs' : 'icon-xs'}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
       }}
-      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-        danger
-          ? 'text-red-600 hover:bg-red-500/10 dark:text-red-400'
-          : active
-            ? 'bg-indigo-600 text-white'
-            : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-      }`}
+      className="rounded-xl"
     >
       {icon}
       {label && <span>{label}</span>}
-    </button>
+    </Button>
   );
 }

@@ -41,6 +41,19 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -876,12 +889,12 @@ function CanvasInner({
       const items: ContextMenuEntry[] = [
         {
           label: `Comment on ${page.title || 'Page'}`,
-          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          icon: <MessageSquare className="size-3.5 text-primary" />,
           onSelect: () => onOpenComments?.(),
         },
         {
           label: 'Fit page to view',
-          icon: <Maximize2 className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Maximize2 className="size-3.5 text-muted-foreground" />,
           onSelect: () =>
             rf.fitBounds(
               { x: page.x, y: page.y, width: page.width, height: page.height },
@@ -917,12 +930,12 @@ function CanvasInner({
       const items: ContextMenuEntry[] = [
         {
           label: `Comment on ${node.title || node.kind}`,
-          icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+          icon: <MessageSquare className="size-3.5 text-primary" />,
           onSelect: () => onOpenComments?.(),
         },
         {
           label: 'Fit to view',
-          icon: <Maximize2 className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Maximize2 className="size-3.5 text-muted-foreground" />,
           onSelect: () =>
             rf.fitBounds(
               { x: node.x, y: node.y, width: node.width, height: node.height },
@@ -931,7 +944,7 @@ function CanvasInner({
         },
         {
           label: 'Copy content',
-          icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+          icon: <Copy className="size-3.5 text-muted-foreground" />,
           onSelect: () => void navigator.clipboard?.writeText(copyPayload),
         },
       ];
@@ -940,19 +953,19 @@ function CanvasInner({
         if (node.kind === 'html') {
           items.push({
             label: 'Edit HTML',
-            icon: <Pencil className="h-3.5 w-3.5 text-emerald-500" />,
+            icon: <Pencil className="size-3.5 text-emerald-500" />,
             onSelect: () => handleEditHtml(node.id),
           });
         }
         items.push(
           {
             label: 'Duplicate',
-            icon: <Copy className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <Copy className="size-3.5 text-muted-foreground" />,
             onSelect: () => duplicateNode(node.id),
           },
           {
             label: 'Bring to front',
-            icon: <ArrowUp className="h-3.5 w-3.5 text-zinc-500" />,
+            icon: <ArrowUp className="size-3.5 text-muted-foreground" />,
             onSelect: () => bringNodeToFront(node.id),
           },
           { type: 'separator' },
@@ -971,12 +984,12 @@ function CanvasInner({
     const items: ContextMenuEntry[] = [
       {
         label: 'Comment on canvas',
-        icon: <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />,
+        icon: <MessageSquare className="size-3.5 text-primary" />,
         onSelect: () => onOpenComments?.(),
       },
       {
         label: 'Fit all in view',
-        icon: <Maximize2 className="h-3.5 w-3.5 text-zinc-500" />,
+        icon: <Maximize2 className="size-3.5 text-muted-foreground" />,
         onSelect: () => rf.fitView({ padding: 0.12, duration: 350 }),
       },
     ];
@@ -985,7 +998,7 @@ function CanvasInner({
         { type: 'separator' },
         {
           label: 'Add Page frame here',
-          icon: <Frame className="h-3.5 w-3.5 text-indigo-500" />,
+          icon: <Frame className="size-3.5 text-primary" />,
           onSelect: () => addPage(pos),
         },
         {
@@ -1010,7 +1023,7 @@ function CanvasInner({
 
   return (
     <div
-      className="relative flex h-full w-full overflow-hidden bg-zinc-100 dark:bg-zinc-950"
+      className="relative flex h-full w-full overflow-hidden bg-muted/30"
       onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (canEdit && e.dataTransfer.types.includes('Files')) {
@@ -1030,93 +1043,105 @@ function CanvasInner({
       }}
     >
       {sidebarOpen && (
-        <aside className="z-20 flex h-full w-60 shrink-0 flex-col border-r border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-          <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800">
+        <aside className="z-20 flex h-full w-60 shrink-0 flex-col border-r border-border bg-background/95 backdrop-blur">
+          <div className="flex items-center justify-between px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <span className="flex items-center gap-1.5">
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Pages & Nodes
+              <LayoutGrid className="size-3.5" />
+              Pages &amp; Nodes
             </span>
-            <button
+            <Button
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setSidebarOpen(false)}
-              className="rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+              aria-label="Close sidebar"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <X />
+            </Button>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto p-2.5 text-xs">
-            <div>
-              <div className="mb-1.5 px-1.5 text-[11px] font-semibold text-zinc-400">
-                Pages ({data.pages.length})
+          <Separator />
+
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="flex flex-col gap-4 p-2.5 text-xs">
+              <div className="flex flex-col gap-1">
+                <div className="px-1.5 text-[11px] font-semibold text-muted-foreground">
+                  Pages ({data.pages.length})
+                </div>
+                {data.pages.length === 0 ? (
+                  <div className="px-1.5 text-[11px] text-muted-foreground">No pages yet</div>
+                ) : (
+                  <div className="flex flex-col gap-0.5">
+                    {data.pages.map((p) => (
+                      <Button
+                        key={p.id}
+                        type="button"
+                        variant={selectedFlowId === `page:${p.id}` ? 'secondary' : 'ghost'}
+                        size="sm"
+                        onClick={() => {
+                          setSelectedFlowId(`page:${p.id}`);
+                          setRfNodes((prev) =>
+                            prev.map((item) => ({ ...item, selected: item.id === `page:${p.id}` })),
+                          );
+                          rf.fitBounds(
+                            { x: p.x, y: p.y, width: p.width, height: p.height },
+                            { padding: 0.12, duration: 350 },
+                          );
+                          onSelectionAnchorRef.current?.({
+                            pageId: p.id,
+                            x: p.x,
+                            y: p.y,
+                            label: p.title || 'Page',
+                          });
+                        }}
+                        className="w-full justify-start rounded-xl px-2 text-xs"
+                      >
+                        <Frame data-icon="inline-start" className="text-primary" />
+                        <span className="truncate font-medium">{p.title}</span>
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </div>
-              {data.pages.length === 0 ? (
-                <div className="px-1.5 text-[11px] text-zinc-500">No pages yet</div>
-              ) : (
-                <div className="space-y-1">
-                  {data.pages.map((p) => (
-                    <button
-                      key={p.id}
+
+              <div className="flex flex-col gap-1">
+                <div className="px-1.5 text-[11px] font-semibold text-muted-foreground">
+                  Nodes ({data.nodes.length})
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  {data.nodes.map((n) => (
+                    <Button
+                      key={n.id}
+                      type="button"
+                      variant={selectedFlowId === n.id ? 'secondary' : 'ghost'}
+                      size="sm"
                       onClick={() => {
-                        setSelectedFlowId(`page:${p.id}`);
+                        setSelectedFlowId(n.id);
                         setRfNodes((prev) =>
-                          prev.map((item) => ({ ...item, selected: item.id === `page:${p.id}` })),
+                          prev.map((item) => ({ ...item, selected: item.id === n.id })),
                         );
                         rf.fitBounds(
-                          { x: p.x, y: p.y, width: p.width, height: p.height },
-                          { padding: 0.12, duration: 350 },
+                          { x: n.x, y: n.y, width: n.width, height: n.height },
+                          { padding: 0.25, duration: 350 },
                         );
                         onSelectionAnchorRef.current?.({
-                          pageId: p.id,
-                          x: p.x,
-                          y: p.y,
-                          label: p.title || 'Page',
+                          nodeId: n.id,
+                          x: n.x,
+                          y: n.y,
+                          label: n.title || n.kind,
                         });
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                      className="w-full justify-between rounded-xl px-2 text-xs font-normal"
                     >
-                      <Frame className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                      <span className="truncate font-medium">{p.title}</span>
-                    </button>
+                      <span className="truncate">{n.title || n.id}</span>
+                      <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px] uppercase">
+                        {n.kind}
+                      </Badge>
+                    </Button>
                   ))}
                 </div>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-1.5 px-1.5 text-[11px] font-semibold text-zinc-400">
-                Nodes ({data.nodes.length})
-              </div>
-              <div className="space-y-1">
-                {data.nodes.map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => {
-                      setSelectedFlowId(n.id);
-                      setRfNodes((prev) =>
-                        prev.map((item) => ({ ...item, selected: item.id === n.id })),
-                      );
-                      rf.fitBounds(
-                        { x: n.x, y: n.y, width: n.width, height: n.height },
-                        { padding: 0.25, duration: 350 },
-                      );
-                      onSelectionAnchorRef.current?.({
-                        nodeId: n.id,
-                        x: n.x,
-                        y: n.y,
-                        label: n.title || n.kind,
-                      });
-                    }}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                  >
-                    <span className="truncate">{n.title || n.id}</span>
-                    <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-500 dark:bg-zinc-900">
-                      {n.kind}
-                    </span>
-                  </button>
-                ))}
               </div>
             </div>
-          </div>
+          </ScrollArea>
         </aside>
       )}
 
@@ -1177,31 +1202,35 @@ function CanvasInner({
 
           {!sidebarOpen && (
             <Panel position="top-left">
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => setSidebarOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white/95 px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/95"
+                className="bg-popover/95 shadow-md backdrop-blur"
               >
-                <PanelLeft className="h-3.5 w-3.5" />
+                <PanelLeft data-icon="inline-start" />
                 Pages
-              </button>
+              </Button>
             </Panel>
           )}
 
           {(selectedNode || selectedPage) && (
             <Panel position="top-center">
               <SelectionActionBar className="afa-canvas-selection-actions">
-                <span className="max-w-44 truncate rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                  {selectedNode
-                    ? selectedNode.title || selectedNode.kind
-                    : selectedPage?.title || 'Page'}
-                </span>
+                <Badge variant="secondary" className="max-w-44 justify-start">
+                  <span className="truncate">
+                    {selectedNode
+                      ? selectedNode.title || selectedNode.kind
+                      : selectedPage?.title || 'Page'}
+                  </span>
+                </Badge>
                 <SelectionActionButton
-                  icon={<MessageSquare className="h-3 w-3 text-indigo-500" />}
+                  icon={<MessageSquare className="size-3 text-primary" />}
                   label="Comment"
                   onClick={() => onOpenComments?.()}
                 />
                 <SelectionActionButton
-                  icon={<Maximize2 className="h-3 w-3 text-zinc-500" />}
+                  icon={<Maximize2 className="size-3 text-muted-foreground" />}
                   label="Zoom"
                   onClick={() => {
                     const target = selectedNode || selectedPage;
@@ -1214,21 +1243,21 @@ function CanvasInner({
                 />
                 {canEdit && selectedNode?.kind === 'html' && (
                   <SelectionActionButton
-                    icon={<Pencil className="h-3 w-3 text-emerald-500" />}
+                    icon={<Pencil className="size-3 text-emerald-500" />}
                     label="Edit HTML"
                     onClick={() => handleEditHtml(selectedNode.id)}
                   />
                 )}
                 {canEdit && selectedNode && (
                   <SelectionActionButton
-                    icon={<Copy className="h-3 w-3 text-zinc-500" />}
+                    icon={<Copy className="size-3 text-muted-foreground" />}
                     label="Duplicate"
                     onClick={() => duplicateNode(selectedNode.id)}
                   />
                 )}
                 {canEdit && (
                   <SelectionActionButton
-                    icon={<Trash2 className="h-3 w-3" />}
+                    icon={<Trash2 className="size-3" />}
                     label="Delete"
                     danger
                     onClick={() => {
@@ -1243,49 +1272,38 @@ function CanvasInner({
 
           {canEdit && (
             <Panel position="bottom-center">
-              <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white/95 p-1.5 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
-                <button
-                  onClick={() => addPage()}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <Frame className="h-3.5 w-3.5 text-indigo-500" /> Page
-                </button>
-                <button
-                  onClick={() => addHtmlFrame()}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <Globe className="h-3.5 w-3.5 text-emerald-500" /> HTML
-                </button>
-                <button
-                  onClick={() => addMarkdownNote()}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <FileText className="h-3.5 w-3.5 text-amber-500" /> Note
-                </button>
-                <button
-                  onClick={() => addCodeCard()}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <Code className="h-3.5 w-3.5 text-cyan-500" /> Code
-                </button>
-                <button
+              <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-border bg-popover/95 p-1.5 shadow-lg ring-1 ring-foreground/5 backdrop-blur-md dark:ring-foreground/10">
+                <Button variant="ghost" size="sm" onClick={() => addPage()}>
+                  <Frame data-icon="inline-start" className="text-primary" /> Page
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => addHtmlFrame()}>
+                  <Globe data-icon="inline-start" className="text-emerald-500" /> HTML
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => addMarkdownNote()}>
+                  <FileText data-icon="inline-start" className="text-amber-500" /> Note
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => addCodeCard()}>
+                  <Code data-icon="inline-start" className="text-cyan-500" /> Code
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
                 >
-                  <ImagePlus className="h-3.5 w-3.5 text-pink-500" />
+                  <ImagePlus data-icon="inline-start" className="text-pink-500" />
                   {uploading ? 'Uploading...' : 'Media'}
-                </button>
-                <div className="mx-1 h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
-                <button
+                </Button>
+                <Separator orientation="vertical" className="mx-1 h-4" />
+                <Button
+                  size="sm"
                   onClick={() =>
                     onChange(dataRef.current, { checkpoint: true, message: 'Manual checkpoint' })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
                   title="Save version snapshot"
                 >
-                  <Save className="h-3.5 w-3.5" /> Save Version
-                </button>
+                  <Save data-icon="inline-start" /> Save Version
+                </Button>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1305,94 +1323,105 @@ function CanvasInner({
         </ReactFlow>
       </div>
 
-      {editingHtmlNode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-          <div className="flex h-[80vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-              <input
+      <Dialog
+        open={Boolean(editingHtmlNode)}
+        onOpenChange={(open) => {
+          if (!open) setEditingHtmlNode(null);
+        }}
+      >
+        {editingHtmlNode && (
+          <DialogContent className="flex h-[80vh] max-w-4xl flex-col gap-3 sm:max-w-4xl">
+            <DialogHeader>
+              <DialogTitle className="sr-only">Edit HTML Node Source</DialogTitle>
+              <Input
                 value={editingHtmlNode.title}
                 onChange={(e) =>
                   setEditingHtmlNode({ ...editingHtmlNode, title: e.target.value })
                 }
-                className="rounded-lg border border-zinc-200 bg-transparent px-2.5 py-1 text-sm font-semibold outline-none focus:border-indigo-500 dark:border-zinc-800"
+                className="max-w-sm font-semibold"
               />
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    const cur = dataRef.current;
-                    onChange(
-                      {
-                        ...cur,
-                        nodes: cur.nodes.map((n) =>
-                          n.id === editingHtmlNode.id && n.kind === 'html'
-                            ? {
-                                ...n,
-                                title: editingHtmlNode.title,
-                                html: editingHtmlNode.html,
-                              }
-                            : n,
-                        ),
-                      },
-                      { checkpoint: true, message: `Updated HTML "${editingHtmlNode.title}"` },
-                    );
-                    setEditingHtmlNode(null);
-                  }}
-                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-                >
-                  Apply & Save
-                </button>
-                <button
-                  onClick={() => setEditingHtmlNode(null)}
-                  className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            <textarea
+            </DialogHeader>
+            <Textarea
               value={editingHtmlNode.html}
               onChange={(e) =>
                 setEditingHtmlNode({ ...editingHtmlNode, html: e.target.value })
               }
-              className="flex-1 resize-none bg-zinc-950 p-4 font-mono text-xs text-zinc-100 outline-none"
+              className="min-h-0 flex-1 font-mono text-xs"
             />
-          </div>
-        </div>
-      )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingHtmlNode(null)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  const cur = dataRef.current;
+                  onChange(
+                    {
+                      ...cur,
+                      nodes: cur.nodes.map((n) =>
+                        n.id === editingHtmlNode.id && n.kind === 'html'
+                          ? {
+                              ...n,
+                              title: editingHtmlNode.title,
+                              html: editingHtmlNode.html,
+                            }
+                          : n,
+                      ),
+                    },
+                    { checkpoint: true, message: `Updated HTML "${editingHtmlNode.title}"` },
+                  );
+                  setEditingHtmlNode(null);
+                }}
+              >
+                Apply &amp; Save
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
-      {fullscreenNode && fullscreenNode.kind === 'html' && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 backdrop-blur-xs">
-          <div className="mb-2 flex items-center justify-between text-white">
-            <span className="text-sm font-semibold">{fullscreenNode.title}</span>
-            <button
-              onClick={() => setFullscreenNodeId(null)}
-              className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-medium hover:bg-zinc-700"
-            >
-              Close Fullscreen
-            </button>
-          </div>
-          <iframe
-            src={`${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(fullscreenNode.id)}`}
-            title={fullscreenNode.title}
-            sandbox="allow-scripts allow-forms allow-popups allow-modals"
-            className="flex-1 rounded-xl border border-zinc-700 bg-white"
-          />
-        </div>
-      )}
+      <Dialog
+        open={Boolean(fullscreenNode && fullscreenNode.kind === 'html')}
+        onOpenChange={(open) => {
+          if (!open) setFullscreenNodeId(null);
+        }}
+      >
+        {fullscreenNode && fullscreenNode.kind === 'html' && (
+          <DialogContent className="flex h-[90vh] max-w-6xl flex-col gap-3 sm:max-w-6xl">
+            <DialogHeader>
+              <DialogTitle>{fullscreenNode.title}</DialogTitle>
+            </DialogHeader>
+            <iframe
+              src={`${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(fullscreenNode.id)}`}
+              title={fullscreenNode.title}
+              sandbox="allow-scripts allow-forms allow-popups allow-modals"
+              className="min-h-0 flex-1 rounded-xl border border-border bg-white"
+            />
+          </DialogContent>
+        )}
+      </Dialog>
 
-      {lightbox && (
-        <div
-          onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 p-6 backdrop-blur-xs"
-        >
-          <div className="mb-3 text-sm font-medium text-white">{lightbox.title}</div>
-          <img
-            src={lightbox.url}
-            alt={lightbox.title}
-            className="max-h-[85vh] max-w-[90vw] rounded-xl shadow-2xl"
-          />
-        </div>
-      )}
+      <Dialog
+        open={Boolean(lightbox)}
+        onOpenChange={(open) => {
+          if (!open) setLightbox(null);
+        }}
+      >
+        {lightbox && (
+          <DialogContent className="max-w-5xl sm:max-w-5xl">
+            <DialogHeader>
+              <DialogTitle>{lightbox.title}</DialogTitle>
+            </DialogHeader>
+            <div className="flex items-center justify-center overflow-hidden rounded-xl bg-black/40 p-2">
+              <img
+                src={lightbox.url}
+                alt={lightbox.title}
+                className="max-h-[75vh] max-w-full rounded-lg object-contain"
+              />
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
 
       {contextMenu && (
         <ContextMenu

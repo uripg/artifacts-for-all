@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { FileText, Pencil, Trash2 } from 'lucide-react';
+import { FileTextIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 
 export interface MarkdownNodeData extends Record<string, unknown> {
   nodeId: string;
@@ -28,48 +31,52 @@ export function MarkdownNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white shadow-md dark:bg-zinc-900 ${
-        selected
-          ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-          : 'border-zinc-200 dark:border-zinc-800'
-      }`}
+      className={cn(
+        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-md',
+        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+      )}
       style={d.color ? { backgroundColor: d.color } : undefined}
     >
       <NodeResizer
         isVisible={Boolean(selected && d.canEdit)}
         minWidth={200}
         minHeight={140}
-        lineClassName="border-indigo-500"
-        handleClassName="h-2.5 w-2.5 rounded-full bg-indigo-500 border border-white"
+        lineClassName="border-primary"
+        handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-2.5 text-xs">
         <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <FileText className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+          <FileTextIcon className="size-3.5 shrink-0 text-amber-500" />
           <span className="truncate">{d.title || 'Note'}</span>
         </span>
         {d.canEdit && (
-          <div className="flex items-center gap-1">
-            <button
+          <div className="flex items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={(e) => {
                 e.stopPropagation();
                 setDraft(d.content);
                 setEditing((v) => !v);
               }}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               title="Edit Markdown"
             >
-              <Pencil className="h-3 w-3" />
-            </button>
-            <button
+              <PencilIcon />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={(e) => {
                 e.stopPropagation();
                 d.onDeleteNode(d.nodeId);
               }}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-red-500 dark:hover:bg-zinc-800"
+              className="hover:text-destructive"
               title="Delete note"
             >
-              <Trash2 className="h-3 w-3" />
-            </button>
+              <Trash2Icon />
+            </Button>
           </div>
         )}
       </div>
@@ -80,18 +87,18 @@ export function MarkdownNode({ data, selected }: NodeProps) {
           setDraft(d.content);
           setEditing(true);
         }}
-        className={`flex-1 overflow-y-auto p-3 text-xs ${editing ? 'nodrag nowheel' : ''}`}
+        className={cn('flex-1 overflow-y-auto p-3 text-xs', editing && 'nodrag nowheel')}
       >
         {editing ? (
-          <textarea
+          <Textarea
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            className="h-full w-full resize-none bg-transparent font-mono text-xs outline-none"
+            className="h-full min-h-full w-full resize-none rounded-none border-0 bg-transparent p-0 font-mono text-xs shadow-none focus-visible:ring-0"
           />
         ) : (
-          <div className="space-y-2 leading-relaxed text-zinc-700 dark:text-zinc-200 [&_h1]:text-base [&_h1]:font-bold [&_h2]:text-sm [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 dark:[&_code]:bg-zinc-800">
+          <div className="flex flex-col gap-2 leading-relaxed text-card-foreground [&_h1]:text-base [&_h1]:font-bold [&_h2]:text-sm [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
               {d.content || '_Empty note_'}
             </ReactMarkdown>

@@ -1,5 +1,7 @@
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
-import { Film, Trash2 } from 'lucide-react';
+import { FilmIcon, Trash2Icon } from 'lucide-react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
 
 export interface VideoNodeData extends Record<string, unknown> {
   artifactId: string;
@@ -21,35 +23,37 @@ export function VideoNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-zinc-950 shadow-lg ${
-        selected
-          ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-          : 'border-zinc-200 dark:border-zinc-800'
-      }`}
+      className={cn(
+        'flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-lg',
+        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+      )}
     >
       <NodeResizer
         isVisible={Boolean(selected && d.canEdit)}
         minWidth={240}
         minHeight={160}
-        lineClassName="border-indigo-500"
-        handleClassName="h-2.5 w-2.5 rounded-full bg-indigo-500 border border-white"
+        lineClassName="border-primary"
+        handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-200">
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-2.5 text-xs">
         <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <Film className="h-3.5 w-3.5 shrink-0 text-pink-500" />
+          <FilmIcon className="size-3.5 shrink-0 text-pink-500" />
           <span className="truncate">{d.title || 'Video'}</span>
         </span>
         {d.canEdit && (
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={(e) => {
               e.stopPropagation();
               d.onDeleteNode(d.nodeId);
             }}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-red-500"
+            className="hover:text-destructive"
             title="Delete video"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+            <Trash2Icon />
+          </Button>
         )}
       </div>
 
