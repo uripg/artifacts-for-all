@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "artifacts-for-all",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ARTIFACT_DO",
+        "class_name": "ArtifactDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ArtifactDO"]
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "artifacts-for-all-media"
+    }
+  ],
+  "routes": [
+    { "pattern": "artifacts.kedalen.dev", "custom_domain": true },
+    { "pattern": "artifacts-sandbox.kedalen.dev/*", "zone_name": "kedalen.dev" }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://artifacts.kedalen.dev",
+    "SANDBOX_ORIGIN": "https://artifacts-sandbox.kedalen.dev"
+  }
+}

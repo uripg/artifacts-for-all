@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.react-flow__node {
+  border-radius: 12px;
+}
+
+.dark .react-flow__controls {
+  background: #18181b;
+  border: 1px solid #27272a;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dark .react-flow__controls-button {
+  background: #18181b;
+  color: #e4e4e7;
+  border-bottom: 1px solid #27272a;
+}
+
+.dark .react-flow__controls-button:hover {
+  background: #27272a;
+}
+
+.dark .react-flow__minimap {
+  background: #18181b;
+  border: 1px solid #27272a;
+}

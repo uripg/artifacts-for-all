@@ -1,0 +1,923 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  type ArtifactComment,
+  type ArtifactData,
+  type ArtifactType,
+  type AssetMeta,
+  type CanvasData,
+  type PeerPresence,
+  type VersionSummary,
+  CanvasDataSchema,
+  CanvasEdgeSchema,
+  CanvasNodeSchema,
+  CanvasPageSchema,
+  CreateCommentRequestSchema,
+  UpdateCommentRequestSchema,
+  defaultArtifactData,
+  parseArtifactData,
+} from '@afa/shared';
+import type { Env } from '../types.js';
+import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
+
+interface WsAttachment {
+  clientId: string;
+  role: 'viewer' | 'editor';
+  name: string;
+  color: string;
+}
+
+const PEER_COLORS = [
+  '#6366f1',
+  '#ec4899',
+  '#10b981',
+  '#f59e0b',
+  '#06b6d4',
+  '#8b5cf6',
+  '#ef4444',
+  '#14b8a6',
+];
+
+function pickColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return PEER_COLORS[Math.abs(hash) % PEER_COLORS.length];
+}
+
+export class ArtifactDO extends DurableObject<Env> {
+  private sql: SqlStorage;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+
+    ctx.blockConcurrencyWhile(async () => {
+      this.sql.exec(`
+        CREATE TABLE IF NOT EXISTS meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS state_json (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          data TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS yjs_updates (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          update_blob BLOB NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS versions (
+          version INTEGER PRIMARY KEY,
+          message TEXT NOT NULL,
+          author TEXT NOT NULL,
+          state_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS comments (
+          id TEXT PRIMARY KEY,
+          author TEXT NOT NULL,
+          role TEXT NOT NULL,
+          body TEXT NOT NULL,
+          anchor_json TEXT,
+          parent_id TEXT,
+          resolved INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS assets (
+          id TEXT PRIMARY KEY,
+          r2_key TEXT NOT NULL,
+          filename TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+      `);
+    });
+  }
+
+  private getMeta(key: string): string | null {
+    const rows = this.sql
+      .exec<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)
+      .toArray();
+    return rows.length > 0 ? rows[0].value : null;
+  }
+
+  private setMeta(key: string, value: string): void {
+    this.sql.exec(
+      'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      key,
+      value,
+    );
+  }
+
+  private isInitializedAndActive(): boolean {
+    const initialized = this.getMeta('initialized');
+    const deleted = this.getMeta('deleted');
+    return initialized === '1' && deleted !== '1';
+  }
+
+  private async checkWriteToken(request: Request): Promise<boolean> {
+    const storedHash = this.getMeta('write_token_hash');
+    if (!storedHash) return false;
+    const candidate =
+      request.headers.get('X-Write-Token') ||
+      (request.headers.get('Authorization')?.toLowerCase().startsWith('bearer ')
+        ? request.headers.get('Authorization')!.slice(7).trim()
+        : null);
+    if (!candidate) return false;
+    const candidateHash = await sha256Hex(candidate);
+    return timingSafeEqualHex(candidateHash, storedHash);
+  }
+
+  private async checkEditSecret(secret: string | null): Promise<boolean> {
+    if (!secret) return false;
+    const storedHash = this.getMeta('edit_secret_hash');
+    if (!storedHash) return false;
+    const candidateHash = await sha256Hex(secret);
+    return timingSafeEqualHex(candidateHash, storedHash);
+  }
+
+  private async canEditRequest(request: Request): Promise<boolean> {
+    if (await this.checkWriteToken(request)) return true;
+    const editSecret = request.headers.get('X-Edit-Secret');
+    return this.checkEditSecret(editSecret);
+  }
+
+  private getCurrentState(): { data: ArtifactData; updatedAt: number } {
+    const rows = this.sql
+      .exec<{ data: string; updated_at: number }>(
+        'SELECT data, updated_at FROM state_json WHERE id = 1',
+      )
+      .toArray();
+    if (rows.length === 0) {
+      const type = (this.getMeta('type') || 'canvas') as ArtifactType;
+      return { data: defaultArtifactData(type), updatedAt: Date.now() };
+    }
+    return {
+      data: JSON.parse(rows[0].data) as ArtifactData,
+      updatedAt: rows[0].updated_at,
+    };
+  }
+
+  private getAllAssets(): AssetMeta[] {
+    return this.sql
+      .exec<{
+        id: string;
+        filename: string;
+        mime_type: string;
+        size_bytes: number;
+        sha256: string;
+        created_at: number;
+      }>(
+        'SELECT id, filename, mime_type, size_bytes, sha256, created_at FROM assets ORDER BY created_at DESC',
+      )
+      .toArray()
+      .map((row) => ({
+        id: row.id,
+        filename: row.filename,
+        mimeType: row.mime_type,
+        sizeBytes: row.size_bytes,
+        sha256: row.sha256,
+        createdAt: row.created_at,
+      }));
+  }
+
+  private getAllComments(): ArtifactComment[] {
+    return this.sql
+      .exec<{
+        id: string;
+        author: string;
+        role: string;
+        body: string;
+        anchor_json: string | null;
+        parent_id: string | null;
+        resolved: number;
+        created_at: number;
+      }>('SELECT * FROM comments ORDER BY created_at ASC')
+      .toArray()
+      .map((row) => ({
+        id: row.id,
+        author: row.author,
+        role: (row.role === 'agent' ? 'agent' : 'human') as 'human' | 'agent',
+        body: row.body,
+        anchor: row.anchor_json ? JSON.parse(row.anchor_json) : undefined,
+        parentId: row.parent_id ?? undefined,
+        resolved: row.resolved === 1,
+        createdAt: row.created_at,
+      }));
+  }
+
+  private persistNextVersion(
+    data: ArtifactData,
+    author: string,
+    message: string,
+    now = Date.now(),
+  ): { version: number; updatedAt: number } {
+    const currentVersion = Number(this.getMeta('current_version') || '1');
+    const nextVersion = currentVersion + 1;
+    const serialized = JSON.stringify(data);
+
+    this.sql.exec(
+      'INSERT INTO state_json (id, data, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      serialized,
+      now,
+    );
+    this.sql.exec(
+      'INSERT INTO versions (version, message, author, state_json, created_at) VALUES (?, ?, ?, ?, ?)',
+      nextVersion,
+      message,
+      author,
+      serialized,
+      now,
+    );
+    this.setMeta('current_version', String(nextVersion));
+    return { version: nextVersion, updatedAt: now };
+  }
+
+  private broadcastJson(payload: unknown, excludeWs?: WebSocket): void {
+    const msg = JSON.stringify(payload);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      try {
+        ws.send(msg);
+      } catch {
+        // Ignore broken sockets; they will close shortly.
+      }
+    }
+  }
+
+  private getPeers(excludeWs?: WebSocket): PeerPresence[] {
+    const peers: PeerPresence[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      const att = ws.deserializeAttachment() as WsAttachment | null;
+      if (att) {
+        peers.push({
+          clientId: att.clientId,
+          name: att.name,
+          color: att.color,
+          role: att.role,
+        });
+      }
+    }
+    return peers;
+  }
+
+  private buildSummary(canEdit: boolean) {
+    const id = this.getMeta('id')!;
+    const type = this.getMeta('type') as ArtifactType;
+    const title = this.getMeta('title') || 'Untitled';
+    const createdAt = Number(this.getMeta('created_at') || '0');
+    const version = Number(this.getMeta('current_version') || '1');
+    const { data, updatedAt } = this.getCurrentState();
+    const assets = this.getAllAssets();
+    const comments = this.getAllComments();
+    const unresolvedCommentCount = comments.filter((c) => !c.resolved).length;
+
+    return {
+      id,
+      type,
+      title,
+      version,
+      createdAt,
+      updatedAt,
+      data,
+      assets,
+      commentCount: comments.length,
+      unresolvedCommentCount,
+      canEdit,
+    };
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket' || path === '/ws') {
+      return this.handleWebSocketUpgrade(request);
+    }
+
+    if (path === '/init' && request.method === 'POST') {
+      if (this.getMeta('initialized') === '1' && this.getMeta('deleted') !== '1') {
+        return Response.json({ error: 'Artifact already initialized' }, { status: 409 });
+      }
+      const body = (await request.json()) as {
+        id: string;
+        type: ArtifactType;
+        title: string;
+        data?: unknown;
+        writeTokenHash: string;
+        editSecretHash: string;
+        author?: string;
+        message?: string;
+      };
+
+      const now = Date.now();
+      const parsedData =
+        body.data !== undefined
+          ? parseArtifactData(body.type, body.data)
+          : defaultArtifactData(body.type);
+      const serialized = JSON.stringify(parsedData);
+
+      this.sql.exec('DELETE FROM meta');
+      this.sql.exec('DELETE FROM state_json');
+      this.sql.exec('DELETE FROM versions');
+      this.sql.exec('DELETE FROM comments');
+      this.sql.exec('DELETE FROM assets');
+      this.sql.exec('DELETE FROM yjs_updates');
+
+      this.setMeta('initialized', '1');
+      this.setMeta('deleted', '0');
+      this.setMeta('id', body.id);
+      this.setMeta('type', body.type);
+      this.setMeta('title', body.title);
+      this.setMeta('created_at', String(now));
+      this.setMeta('current_version', '1');
+      this.setMeta('write_token_hash', body.writeTokenHash);
+      this.setMeta('edit_secret_hash', body.editSecretHash);
+
+      this.sql.exec(
+        'INSERT INTO state_json (id, data, updated_at) VALUES (1, ?, ?)',
+        serialized,
+        now,
+      );
+      this.sql.exec(
+        'INSERT INTO versions (version, message, author, state_json, created_at) VALUES (1, ?, ?, ?, ?)',
+        body.message || 'Initial version',
+        body.author || 'creator',
+        serialized,
+        now,
+      );
+
+      return Response.json(this.buildSummary(true), { status: 201 });
+    }
+
+    if (!this.isInitializedAndActive()) {
+      return Response.json({ error: 'Artifact not found' }, { status: 404 });
+    }
+
+    if (path === '/get' && request.method === 'GET') {
+      const canEdit = await this.canEditRequest(request);
+      return Response.json(this.buildSummary(canEdit));
+    }
+
+    if (path === '/update' && request.method === 'PATCH') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized: write token or edit secret required' }, { status: 403 });
+      }
+      const body = (await request.json()) as {
+        title?: string;
+        data?: unknown;
+        author?: string;
+        message?: string;
+      };
+      const type = this.getMeta('type') as ArtifactType;
+      const current = this.getCurrentState();
+      const nextTitle = body.title?.trim() || this.getMeta('title') || 'Untitled';
+      const nextData =
+        body.data !== undefined ? parseArtifactData(type, body.data) : current.data;
+
+      this.setMeta('title', nextTitle);
+      const { version, updatedAt } = this.persistNextVersion(
+        nextData,
+        body.author || 'agent',
+        body.message || 'Updated artifact',
+      );
+
+      this.broadcastJson({
+        type: 'state_sync',
+        title: nextTitle,
+        data: nextData,
+        version,
+        updatedAt,
+      });
+
+      return Response.json(this.buildSummary(true));
+    }
+
+    if (path === '/canvas/page' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'canvas') {
+        return Response.json({ error: 'Not a canvas artifact' }, { status: 400 });
+      }
+      const body = (await request.json()) as { page: unknown; author?: string; message?: string };
+      const page = CanvasPageSchema.parse(body.page);
+      const canvas = CanvasDataSchema.parse(this.getCurrentState().data);
+      const idx = canvas.pages.findIndex((p) => p.id === page.id);
+      if (idx >= 0) {
+        canvas.pages[idx] = page;
+      } else {
+        canvas.pages.push(page);
+      }
+
+      const { version, updatedAt } = this.persistNextVersion(
+        canvas,
+        body.author || 'agent',
+        body.message || `Upsert page "${page.title}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: canvas,
+        version,
+        updatedAt,
+      });
+      return Response.json({ page, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/canvas/node' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'canvas') {
+        return Response.json({ error: 'Not a canvas artifact' }, { status: 400 });
+      }
+      const body = (await request.json()) as { node: unknown; author?: string; message?: string };
+      const node = CanvasNodeSchema.parse(body.node);
+      const canvas = CanvasDataSchema.parse(this.getCurrentState().data);
+      const idx = canvas.nodes.findIndex((n) => n.id === node.id);
+      if (idx >= 0) {
+        canvas.nodes[idx] = node;
+      } else {
+        canvas.nodes.push(node);
+      }
+
+      const { version, updatedAt } = this.persistNextVersion(
+        canvas,
+        body.author || 'agent',
+        body.message || `Upsert ${node.kind} node "${node.title || node.id}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: canvas,
+        version,
+        updatedAt,
+      });
+      return Response.json({ node, artifact: this.buildSummary(true) });
+    }
+
+    if (path.startsWith('/canvas/node/') && request.method === 'DELETE') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'canvas') {
+        return Response.json({ error: 'Not a canvas artifact' }, { status: 400 });
+      }
+      const nodeId = decodeURIComponent(path.slice('/canvas/node/'.length));
+      const canvas = CanvasDataSchema.parse(this.getCurrentState().data);
+      const before = canvas.nodes.length;
+      canvas.nodes = canvas.nodes.filter((n) => n.id !== nodeId);
+      canvas.edges = canvas.edges.filter((e) => e.source !== nodeId && e.target !== nodeId);
+      if (canvas.nodes.length === before) {
+        return Response.json({ error: 'Node not found' }, { status: 404 });
+      }
+      const { version, updatedAt } = this.persistNextVersion(
+        canvas,
+        'agent',
+        `Remove node ${nodeId}`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: canvas,
+        version,
+        updatedAt,
+      });
+      return Response.json({ ok: true, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/canvas/edge' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'canvas') {
+        return Response.json({ error: 'Not a canvas artifact' }, { status: 400 });
+      }
+      const body = (await request.json()) as { edge: unknown; author?: string; message?: string };
+      const edge = CanvasEdgeSchema.parse(body.edge);
+      const canvas = CanvasDataSchema.parse(this.getCurrentState().data);
+      const idx = canvas.edges.findIndex((e) => e.id === edge.id);
+      if (idx >= 0) {
+        canvas.edges[idx] = edge;
+      } else {
+        canvas.edges.push(edge);
+      }
+
+      const { version, updatedAt } = this.persistNextVersion(
+        canvas,
+        body.author || 'agent',
+        body.message || `Connect ${edge.source} -> ${edge.target}`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: canvas,
+        version,
+        updatedAt,
+      });
+      return Response.json({ edge, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/assets' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      const asset = (await request.json()) as AssetMeta & { r2Key: string };
+      this.sql.exec(
+        'INSERT INTO assets (id, r2_key, filename, mime_type, size_bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        asset.id,
+        asset.r2Key,
+        asset.filename,
+        asset.mimeType,
+        asset.sizeBytes,
+        asset.sha256,
+        asset.createdAt,
+      );
+      return Response.json({ asset }, { status: 201 });
+    }
+
+    if (path.startsWith('/assets/') && request.method === 'GET') {
+      const assetId = decodeURIComponent(path.slice('/assets/'.length));
+      const rows = this.sql
+        .exec<{
+          id: string;
+          r2_key: string;
+          filename: string;
+          mime_type: string;
+          size_bytes: number;
+          sha256: string;
+          created_at: number;
+        }>('SELECT * FROM assets WHERE id = ?', assetId)
+        .toArray();
+      if (rows.length === 0) {
+        return Response.json({ error: 'Asset not found' }, { status: 404 });
+      }
+      const row = rows[0];
+      return Response.json({
+        id: row.id,
+        r2Key: row.r2_key,
+        filename: row.filename,
+        mimeType: row.mime_type,
+        sizeBytes: row.size_bytes,
+        sha256: row.sha256,
+        createdAt: row.created_at,
+      });
+    }
+
+    if (path === '/versions' && request.method === 'GET') {
+      const versions = this.sql
+        .exec<VersionSummary>(
+          'SELECT version, message, author, created_at as createdAt FROM versions ORDER BY version DESC',
+        )
+        .toArray();
+      return Response.json({ versions });
+    }
+
+    if (path.startsWith('/versions/') && path.endsWith('/restore') && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      const verStr = path.slice('/versions/'.length, -'/restore'.length);
+      const targetVersion = Number(verStr);
+      if (!Number.isInteger(targetVersion) || targetVersion < 1) {
+        return Response.json({ error: 'Invalid version' }, { status: 400 });
+      }
+      const rows = this.sql
+        .exec<{ state_json: string }>(
+          'SELECT state_json FROM versions WHERE version = ?',
+          targetVersion,
+        )
+        .toArray();
+      if (rows.length === 0) {
+        return Response.json({ error: 'Version not found' }, { status: 404 });
+      }
+      const body = (await request.json().catch(() => ({}))) as { author?: string };
+      const restoredData = JSON.parse(rows[0].state_json) as ArtifactData;
+      const { version, updatedAt } = this.persistNextVersion(
+        restoredData,
+        body.author || 'user',
+        `Restored from v${targetVersion}`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: restoredData,
+        version,
+        updatedAt,
+      });
+      return Response.json(this.buildSummary(true));
+    }
+
+    if (path === '/comments' && request.method === 'GET') {
+      const unresolvedOnly = url.searchParams.get('unresolved') === '1';
+      let comments = this.getAllComments();
+      if (unresolvedOnly) {
+        comments = comments.filter((c) => !c.resolved);
+      }
+      return Response.json({ comments });
+    }
+
+    if (path === '/comments' && request.method === 'POST') {
+      const parsed = CreateCommentRequestSchema.parse(await request.json());
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      this.sql.exec(
+        'INSERT INTO comments (id, author, role, body, anchor_json, parent_id, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+        id,
+        parsed.author,
+        parsed.role,
+        parsed.body,
+        parsed.anchor ? JSON.stringify(parsed.anchor) : null,
+        parsed.parentId ?? null,
+        now,
+      );
+      const comments = this.getAllComments();
+      const created = comments.find((c) => c.id === id)!;
+      this.broadcastJson({ type: 'comments_sync', comments });
+      return Response.json({ comment: created }, { status: 201 });
+    }
+
+    if (path.startsWith('/comments/') && request.method === 'PATCH') {
+      const commentId = decodeURIComponent(path.slice('/comments/'.length));
+      const parsed = UpdateCommentRequestSchema.parse(await request.json());
+      const existing = this.sql
+        .exec<{ id: string }>('SELECT id FROM comments WHERE id = ?', commentId)
+        .toArray();
+      if (existing.length === 0) {
+        return Response.json({ error: 'Comment not found' }, { status: 404 });
+      }
+      if (parsed.resolved !== undefined) {
+        this.sql.exec(
+          'UPDATE comments SET resolved = ? WHERE id = ?',
+          parsed.resolved ? 1 : 0,
+          commentId,
+        );
+      }
+      if (parsed.body !== undefined) {
+        if (!(await this.canEditRequest(request))) {
+          return Response.json({ error: 'Unauthorized to edit comment body' }, { status: 403 });
+        }
+        this.sql.exec('UPDATE comments SET body = ? WHERE id = ?', parsed.body, commentId);
+      }
+      const comments = this.getAllComments();
+      const updated = comments.find((c) => c.id === commentId)!;
+      this.broadcastJson({ type: 'comments_sync', comments });
+      return Response.json({ comment: updated });
+    }
+
+    if (path === '/delete' && request.method === 'POST') {
+      if (!(await this.checkWriteToken(request))) {
+        return Response.json({ error: 'Unauthorized: writeToken required to delete' }, { status: 403 });
+      }
+      const assetRows = this.sql.exec<{ r2_key: string }>('SELECT r2_key FROM assets').toArray();
+      if (assetRows.length > 0) {
+        const keys = assetRows.map((r) => r.r2_key);
+        await this.env.MEDIA_BUCKET.delete(keys);
+      }
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          ws.close(1000, 'Artifact deleted');
+        } catch {
+          // ignore
+        }
+      }
+      this.sql.exec('DELETE FROM state_json');
+      this.sql.exec('DELETE FROM versions');
+      this.sql.exec('DELETE FROM comments');
+      this.sql.exec('DELETE FROM assets');
+      this.sql.exec('DELETE FROM yjs_updates');
+      this.sql.exec('DELETE FROM meta');
+      this.setMeta('deleted', '1');
+      return Response.json({ ok: true });
+    }
+
+    return Response.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  private async handleWebSocketUpgrade(request: Request): Promise<Response> {
+    if (!this.isInitializedAndActive()) {
+      return Response.json({ error: 'Artifact not found' }, { status: 404 });
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+
+    const canEdit = await this.canEditRequest(request);
+    const clientId = crypto.randomUUID().slice(0, 8);
+    const attachment: WsAttachment = {
+      clientId,
+      role: canEdit ? 'editor' : 'viewer',
+      name: canEdit ? 'Editor' : 'Viewer',
+      color: pickColor(clientId),
+    };
+
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment(attachment);
+
+    const { data, updatedAt } = this.getCurrentState();
+    const initPayload = {
+      type: 'init',
+      clientId,
+      title: this.getMeta('title') || 'Untitled',
+      artifactType: this.getMeta('type'),
+      data,
+      version: Number(this.getMeta('current_version') || '1'),
+      updatedAt,
+      comments: this.getAllComments(),
+      assets: this.getAllAssets(),
+      role: attachment.role,
+      peers: this.getPeers(server),
+    };
+    server.send(JSON.stringify(initPayload));
+
+    this.broadcastJson(
+      {
+        type: 'peer_joined',
+        peer: {
+          clientId: attachment.clientId,
+          name: attachment.name,
+          color: attachment.color,
+          role: attachment.role,
+        },
+      },
+      server,
+    );
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (!this.isInitializedAndActive()) {
+      ws.close(1000, 'Artifact deleted');
+      return;
+    }
+
+    if (message instanceof ArrayBuffer) {
+      this.sql.exec(
+        'INSERT INTO yjs_updates (update_blob, created_at) VALUES (?, ?)',
+        new Uint8Array(message),
+        Date.now(),
+      );
+      for (const peer of this.ctx.getWebSockets()) {
+        if (peer !== ws) {
+          try {
+            peer.send(message);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      return;
+    }
+
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(message) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    const att = (ws.deserializeAttachment() as WsAttachment | null) ?? {
+      clientId: crypto.randomUUID().slice(0, 8),
+      role: 'viewer' as const,
+      name: 'Viewer',
+      color: '#6366f1',
+    };
+
+    if (msg.type === 'auth') {
+      const secret = typeof msg.editSecret === 'string' ? msg.editSecret : null;
+      const writeToken = typeof msg.writeToken === 'string' ? msg.writeToken : null;
+      let valid = await this.checkEditSecret(secret);
+      if (!valid && writeToken) {
+        const storedHash = this.getMeta('write_token_hash');
+        if (storedHash) {
+          valid = timingSafeEqualHex(await sha256Hex(writeToken), storedHash);
+        }
+      }
+      if (valid) {
+        att.role = 'editor';
+        if (att.name === 'Viewer') att.name = 'Editor';
+        ws.serializeAttachment(att);
+        ws.send(JSON.stringify({ type: 'auth_ok', role: 'editor' }));
+        this.broadcastJson(
+          {
+            type: 'peer_updated',
+            peer: {
+              clientId: att.clientId,
+              name: att.name,
+              color: att.color,
+              role: att.role,
+            },
+          },
+          ws,
+        );
+      } else {
+        ws.send(JSON.stringify({ type: 'auth_error', error: 'Invalid edit secret' }));
+      }
+      return;
+    }
+
+    if (msg.type === 'presence') {
+      if (typeof msg.name === 'string' && msg.name.trim()) {
+        att.name = msg.name.trim().slice(0, 40);
+        ws.serializeAttachment(att);
+      }
+      this.broadcastJson(
+        {
+          type: 'presence',
+          peer: {
+            clientId: att.clientId,
+            name: att.name,
+            color: att.color,
+            role: att.role,
+            cursor: msg.cursor,
+          },
+        },
+        ws,
+      );
+      return;
+    }
+
+    if (msg.type === 'state_patch') {
+      if (att.role !== 'editor') {
+        ws.send(JSON.stringify({ type: 'error', error: 'Read-only viewer cannot mutate state' }));
+        return;
+      }
+
+      const artifactType = this.getMeta('type') as ArtifactType;
+      let nextTitle = this.getMeta('title') || 'Untitled';
+      if (typeof msg.title === 'string' && msg.title.trim()) {
+        nextTitle = msg.title.trim().slice(0, 200);
+        this.setMeta('title', nextTitle);
+      }
+
+      let nextData = this.getCurrentState().data;
+      if (msg.data !== undefined) {
+        try {
+          nextData = parseArtifactData(artifactType, msg.data);
+        } catch (err) {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              error: err instanceof Error ? err.message : 'Invalid state payload',
+            }),
+          );
+          return;
+        }
+      }
+
+      const now = Date.now();
+      const checkpoint = msg.checkpoint === true;
+      let version = Number(this.getMeta('current_version') || '1');
+
+      if (checkpoint) {
+        const res = this.persistNextVersion(
+          nextData,
+          att.name,
+          typeof msg.message === 'string' && msg.message.trim()
+            ? msg.message.trim().slice(0, 200)
+            : 'Saved checkpoint',
+          now,
+        );
+        version = res.version;
+      } else {
+        this.sql.exec(
+          'INSERT INTO state_json (id, data, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+          JSON.stringify(nextData),
+          now,
+        );
+      }
+
+      this.broadcastJson(
+        {
+          type: 'state_sync',
+          title: nextTitle,
+          data: nextData,
+          version,
+          updatedAt: now,
+          byClientId: att.clientId,
+        },
+        ws,
+      );
+    }
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    const att = ws.deserializeAttachment() as WsAttachment | null;
+    if (att) {
+      this.broadcastJson({ type: 'peer_left', clientId: att.clientId }, ws);
+    }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    const att = ws.deserializeAttachment() as WsAttachment | null;
+    if (att) {
+      this.broadcastJson({ type: 'peer_left', clientId: att.clientId }, ws);
+    }
+  }
+}

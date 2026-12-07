@@ -1,0 +1,17 @@
+{
+  "name": "artifacts-for-all",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "pnpm --filter @afa/web dev",
+    "build": "pnpm --filter @afa/shared build && pnpm --filter @afa/cli build && pnpm --filter @afa/web build",
+    "typecheck": "pnpm --filter @afa/shared typecheck && pnpm --filter @afa/cli typecheck && pnpm --filter @afa/web typecheck",
+    "test": "pnpm --filter @afa/shared test && pnpm --filter @afa/web test",
+    "cli": "pnpm --filter @afa/cli exec node dist/cli.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

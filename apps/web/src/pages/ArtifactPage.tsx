@@ -1,0 +1,425 @@
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ArtifactComment,
+  type ArtifactData,
+  type ArtifactView,
+  type CanvasData,
+  type DocData,
+  type PeerPresence,
+  type SheetData,
+  type SlidesData,
+  rewriteAssetUrls,
+} from '@afa/shared';
+import { TopBar } from '../components/TopBar.js';
+import { ShareModal } from '../components/ShareModal.js';
+import { CommentsDrawer } from '../components/CommentsDrawer.js';
+import { VersionDrawer } from '../components/VersionDrawer.js';
+import { StubStudio } from '../studios/StubStudio.js';
+import { getArtifact, updateArtifact } from '../lib/api.js';
+import {
+  setEditSecretForArtifact,
+  upsertRecentArtifact,
+} from '../lib/storage.js';
+
+function parseEditSecretFromHash(): string | null {
+  const match = /edit=([^&]+)/.exec(window.location.hash);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+const CanvasStudio = lazy(() =>
+  import('../studios/canvas/CanvasStudio.js').then((m) => ({ default: m.CanvasStudio })),
+);
+
+interface ArtifactPageProps {
+  artifactId: string;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  onNavigateHome: () => void;
+}
+
+function downloadBlob(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function buildStandaloneCanvasHtml(title: string, artifactId: string, data: CanvasData): string {
+  const origin = window.location.origin;
+  const htmlNodes = data.nodes.filter((n) => n.kind === 'html');
+  const sections = htmlNodes
+    .map((n, idx) => {
+      if (n.kind !== 'html') return '';
+      const safeHtml = rewriteAssetUrls(n.html, origin, artifactId);
+      const srcDoc = safeHtml.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      return `<section class="panel" data-idx="${idx}" style="display:${idx === 0 ? 'block' : 'none'}">
+        <iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc="${srcDoc}"></iframe>
+      </section>`;
+    })
+    .join('\n');
+
+  const tabs = htmlNodes
+    .map(
+      (n, idx) =>
+        `<button onclick="showTab(${idx})" class="tab ${idx === 0 ? 'active' : ''}">${n.title || `Frame ${idx + 1}`}</button>`,
+    )
+    .join('');
+
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${title.replace(/</g, '&lt;')}</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #09090b; color: #f4f4f5; display: flex; flex-direction: column; height: 100vh; }
+    header { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #27272a; }
+    .tab { background: #18181b; color: #a1a1aa; border: 1px solid #27272a; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+    .tab.active { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+    main { flex: 1; position: relative; }
+    .panel, iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  </style>
+</head>
+<body>
+  <header><strong>${title.replace(/</g, '&lt;')}</strong>${tabs}</header>
+  <main>${sections || '<div style="padding:2rem;color:#a1a1aa">No HTML frames in this canvas.</div>'}</main>
+  <script>
+    function showTab(i) {
+      document.querySelectorAll('.panel').forEach((el, idx) => el.style.display = idx === i ? 'block' : 'none');
+      document.querySelectorAll('.tab').forEach((el, idx) => el.classList.toggle('active', idx === i));
+    }
+  </script>
+</body>
+</html>`;
+}
+
+export function ArtifactPage({
+  artifactId,
+  theme,
+  onToggleTheme,
+  onNavigateHome,
+}: ArtifactPageProps) {
+  const [editSecret, setEditSecret] = useState<string | null>(() => {
+    const secret = parseEditSecretFromHash();
+    if (secret) setEditSecretForArtifact(artifactId, secret);
+    return secret;
+  });
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const secret = parseEditSecretFromHash();
+      if (secret) setEditSecretForArtifact(artifactId, secret);
+      setEditSecret(secret);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [artifactId]);
+
+  const [artifact, setArtifact] = useState<ArtifactView | null>(null);
+  const [comments, setComments] = useState<ArtifactComment[]>([]);
+  const [peers, setPeers] = useState<PeerPresence[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState<'none' | 'comments' | 'history'>('none');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const lastCursorSentRef = useRef(0);
+  const pendingPatchTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getArtifact(artifactId, editSecret)
+      .then((res) => {
+        if (!active) return;
+        setArtifact(res);
+        upsertRecentArtifact({
+          id: res.id,
+          type: res.type,
+          title: res.title,
+          url: `${window.location.origin}/a/${res.id}`,
+          editUrl:
+            res.canEdit && editSecret
+              ? `${window.location.origin}/a/${res.id}#edit=${editSecret}`
+              : undefined,
+          updatedAt: res.updatedAt,
+        });
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load artifact');
+      });
+    return () => {
+      active = false;
+    };
+  }, [artifactId, editSecret]);
+
+  useEffect(() => {
+    let closed = false;
+    let reconnectTimer: number | undefined;
+
+    const connect = () => {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws/a/${artifactId}`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setConnected(true);
+        if (editSecret) {
+          ws.send(JSON.stringify({ type: 'auth', editSecret }));
+        }
+      };
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string') return;
+        const msg = JSON.parse(event.data) as Record<string, unknown>;
+        if (msg.type === 'init') {
+          setComments((msg.comments as ArtifactComment[]) || []);
+          setPeers((msg.peers as PeerPresence[]) || []);
+          setArtifact((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  title: String(msg.title || prev.title),
+                  data: msg.data as ArtifactData,
+                  version: Number(msg.version || prev.version),
+                  canEdit: msg.role === 'editor' || prev.canEdit,
+                }
+              : prev,
+          );
+        } else if (msg.type === 'auth_ok') {
+          setArtifact((prev) => (prev ? { ...prev, canEdit: true } : prev));
+        } else if (msg.type === 'auth_error') {
+          setEditSecret(null);
+        } else if (msg.type === 'state_sync') {
+          setArtifact((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  title: String(msg.title || prev.title),
+                  data: msg.data as ArtifactData,
+                  version: Number(msg.version || prev.version),
+                  updatedAt: Number(msg.updatedAt || Date.now()),
+                }
+              : prev,
+          );
+        } else if (msg.type === 'comments_sync') {
+          setComments((msg.comments as ArtifactComment[]) || []);
+        } else if (msg.type === 'peer_joined') {
+          const peer = msg.peer as PeerPresence;
+          setPeers((prev) => [...prev.filter((p) => p.clientId !== peer.clientId), peer]);
+        } else if (msg.type === 'peer_left') {
+          const cid = String(msg.clientId);
+          setPeers((prev) => prev.filter((p) => p.clientId !== cid));
+        } else if (msg.type === 'presence' || msg.type === 'peer_updated') {
+          const peer = msg.peer as PeerPresence;
+          setPeers((prev) => {
+            const exists = prev.some((p) => p.clientId === peer.clientId);
+            return exists
+              ? prev.map((p) => (p.clientId === peer.clientId ? { ...p, ...peer } : p))
+              : [...prev, peer];
+          });
+        }
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        if (!closed) {
+          reconnectTimer = window.setTimeout(connect, 1500);
+        }
+      };
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      wsRef.current?.close();
+    };
+  }, [artifactId, editSecret]);
+
+  const handleDataChange = useCallback(
+    (nextData: ArtifactData, opts?: { checkpoint?: boolean; message?: string }) => {
+      setArtifact((prev) => (prev ? { ...prev, data: nextData } : prev));
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        if (opts?.checkpoint) {
+          ws.send(
+            JSON.stringify({
+              type: 'state_patch',
+              data: nextData,
+              checkpoint: true,
+              message: opts.message || 'Updated canvas',
+            }),
+          );
+          return;
+        }
+        if (pendingPatchTimerRef.current) {
+          clearTimeout(pendingPatchTimerRef.current);
+        }
+        pendingPatchTimerRef.current = window.setTimeout(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'state_patch', data: nextData }));
+          }
+        }, 80);
+      } else {
+        void updateArtifact(
+          artifactId,
+          { data: nextData, message: opts?.message },
+          editSecret,
+        ).then(setArtifact);
+      }
+    },
+    [artifactId, editSecret],
+  );
+
+  const handleRenameTitle = async (nextTitle: string) => {
+    if (!artifact?.canEdit) return;
+    const updated = await updateArtifact(
+      artifactId,
+      { title: nextTitle, message: `Renamed to "${nextTitle}"` },
+      editSecret,
+    );
+    setArtifact(updated);
+  };
+
+  const handleCursorMove = useCallback((cursor: { x: number; y: number }) => {
+    const now = performance.now();
+    if (now - lastCursorSentRef.current < 50) return;
+    lastCursorSentRef.current = now;
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'presence', cursor }));
+    }
+  }, []);
+
+  if (error) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-zinc-950 p-6 text-zinc-100">
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {error}
+        </div>
+        <button
+          onClick={onNavigateHome}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+        >
+          Back to Home
+        </button>
+      </div>
+    );
+  }
+
+  if (!artifact) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-zinc-50 text-sm text-zinc-500 dark:bg-zinc-950">
+        Connecting to Durable Object...
+      </div>
+    );
+  }
+
+  const unresolvedCount = comments.filter((c) => !c.resolved).length;
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <TopBar
+        title={artifact.title}
+        type={artifact.type}
+        version={artifact.version}
+        canEdit={artifact.canEdit}
+        connected={connected}
+        peers={peers}
+        unresolvedComments={unresolvedCount}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onNavigateHome={onNavigateHome}
+        onRenameTitle={handleRenameTitle}
+        onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
+        onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
+        onOpenShare={() => setShareOpen(true)}
+        onExportJson={() =>
+          downloadBlob(
+            `${artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`,
+            JSON.stringify(artifact.data, null, 2),
+            'application/json',
+          )
+        }
+        onExportHtml={
+          artifact.type === 'canvas'
+            ? () =>
+                downloadBlob(
+                  `${artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`,
+                  buildStandaloneCanvasHtml(
+                    artifact.title,
+                    artifact.id,
+                    artifact.data as CanvasData,
+                  ),
+                  'text/html',
+                )
+            : undefined
+        }
+      />
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <main className="min-w-0 flex-1">
+          {artifact.type === 'canvas' ? (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+                  Loading Infinite Canvas...
+                </div>
+              }
+            >
+              <CanvasStudio
+                artifactId={artifact.id}
+                data={artifact.data as CanvasData}
+                canEdit={artifact.canEdit}
+                editSecret={editSecret}
+                peers={peers}
+                focusNodeId={focusNodeId}
+                onChange={handleDataChange}
+                onCursorMove={handleCursorMove}
+              />
+            </Suspense>
+          ) : (
+            <StubStudio
+              type={artifact.type}
+              data={artifact.data as DocData | SheetData | SlidesData}
+            />
+          )}
+        </main>
+
+        {drawer === 'comments' && (
+          <CommentsDrawer
+            artifactId={artifact.id}
+            comments={comments}
+            onClose={() => setDrawer('none')}
+            onFocusNode={(nodeId) => setFocusNodeId(nodeId)}
+            onCommentsUpdated={setComments}
+          />
+        )}
+
+        {drawer === 'history' && (
+          <VersionDrawer
+            artifactId={artifact.id}
+            currentVersion={artifact.version}
+            canEdit={artifact.canEdit}
+            editSecret={editSecret}
+            onClose={() => setDrawer('none')}
+            onRestored={(updated) => setArtifact(updated)}
+          />
+        )}
+      </div>
+
+      {shareOpen && (
+        <ShareModal
+          artifactId={artifact.id}
+          editSecret={artifact.canEdit ? editSecret : null}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
