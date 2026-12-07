@@ -28,6 +28,10 @@ import {
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
+import { VERIFIED_USER_HEADER, encodeVerifiedUser } from '../lib/commentIdentity.js';
+
+// Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
+const trustedHeaders = new WeakSet<Headers>();
 import { randomToken, sha256Hex } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
 
@@ -59,6 +63,8 @@ function forwardAuthHeaders(headers: Headers): Headers {
   if (auth) out.set('Authorization', auth);
   const editSecret = headers.get('X-Edit-Secret');
   if (editSecret) out.set('X-Edit-Secret', editSecret);
+  const verified = trustedHeaders.has(headers) ? headers.get(VERIFIED_USER_HEADER) : null;
+  if (verified) out.set(VERIFIED_USER_HEADER, verified);
   return out;
 }
 
@@ -93,11 +99,17 @@ async function getPokkiRow(
 
 async function withOwnerHeaders(env: Env, request: Request, id: string): Promise<Headers> {
   const out = new Headers(request.headers);
-  if (out.get('X-Edit-Secret') || out.get('X-Write-Token')) {
-    return out;
-  }
+  // Only the worker may assert who the caller is; never trust a client-sent copy.
+  out.delete(VERIFIED_USER_HEADER);
+  trustedHeaders.add(out);
   const auth = await resolveAuthUser(request, env);
-  if (!auth) return out;
+  if (auth) {
+    out.set(
+      VERIFIED_USER_HEADER,
+      encodeVerifiedUser({ name: auth.user.name, method: auth.authMethod }),
+    );
+  }
+  if (!auth || out.get('X-Edit-Secret') || out.get('X-Write-Token')) return out;
   const row = await getPokkiRow(env, id);
   if (row && row.owner_id === auth.user.id) {
     out.set('X-Edit-Secret', row.edit_secret);

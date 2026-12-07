@@ -802,6 +802,8 @@ export function ArtifactPage({
               setJumpTarget((prev) => ({ anchor, seq: (prev?.seq ?? 0) + 1 }))
             }
             onCommentsUpdated={setComments}
+            editSecret={editSecret}
+            canResolve={artifact.canEdit}
           />
         )}
 

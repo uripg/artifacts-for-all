@@ -1061,12 +1061,12 @@ async function main() {
     if (!id || !commentId || !body) {
       throw new Error('Usage: pokki reply <id> <commentId> --body <text> [--resolve]');
     }
+    const headers = authWriteHeaders(cfg, id, flags);
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         author: strFlag(flags, 'author') || cfg.user?.name || 'Agent',
-        role: 'agent',
         body,
         parentId: commentId,
       }),
@@ -1074,7 +1074,7 @@ async function main() {
     if (flags.resolve) {
       await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments/${commentId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ resolved: true }),
       });
     }

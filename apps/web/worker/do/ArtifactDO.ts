@@ -1,5 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  VERIFIED_USER_HEADER,
+  decodeVerifiedUser,
+  resolveCommentIdentity,
+} from '../lib/commentIdentity.js';
+import {
   type AppData,
   type ArtifactComment,
   type ArtifactData,
@@ -1248,13 +1253,19 @@ export class ArtifactDO extends DurableObject<Env> {
 
     if (path === '/comments' && request.method === 'POST') {
       const parsed = CreateCommentRequestSchema.parse(await request.json());
+      const identity = resolveCommentIdentity({
+        verified: decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER)),
+        hasWriteToken: await this.checkWriteToken(request),
+        hasEditSecret: await this.checkEditSecret(request.headers.get('X-Edit-Secret')),
+        requestedAuthor: parsed.author,
+      });
       const id = crypto.randomUUID();
       const now = Date.now();
       this.sql.exec(
         'INSERT INTO comments (id, author, role, body, anchor_json, parent_id, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
         id,
-        parsed.author,
-        parsed.role,
+        identity.author,
+        identity.role,
         parsed.body,
         parsed.anchor ? JSON.stringify(parsed.anchor) : null,
         parsed.parentId ?? null,
@@ -1274,6 +1285,9 @@ export class ArtifactDO extends DurableObject<Env> {
         .toArray();
       if (existing.length === 0) {
         return Response.json({ error: 'Comment not found' }, { status: 404 });
+      }
+      if (parsed.resolved !== undefined && !(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Only editors can resolve comments' }, { status: 403 });
       }
       if (parsed.resolved !== undefined) {
         this.sql.exec(

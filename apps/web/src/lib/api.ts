@@ -262,11 +262,12 @@ export async function postComment(
     anchor?: CommentAnchor;
     parentId?: string;
   },
+  editSecret?: string | null,
 ): Promise<ArtifactComment> {
   const res = await fetch(`/api/v1/artifacts/${id}/comments`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...payload, role: 'human' }),
+    headers: { 'Content-Type': 'application/json', ...authHeaders({ editSecret }) },
+    body: JSON.stringify(payload),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to post comment');
@@ -277,10 +278,11 @@ export async function toggleCommentResolved(
   id: string,
   commentId: string,
   resolved: boolean,
+  editSecret?: string | null,
 ): Promise<ArtifactComment> {
   const res = await fetch(`/api/v1/artifacts/${id}/comments/${commentId}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders({ editSecret }) },
     body: JSON.stringify({ resolved }),
   });
   const data = await res.json();

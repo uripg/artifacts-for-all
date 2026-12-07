@@ -30,6 +30,8 @@ interface CommentsDrawerProps {
   onClose: () => void;
   onJumpToAnchor?: (anchor: CommentAnchor) => void;
   onCommentsUpdated: (comments: ArtifactComment[]) => void;
+  editSecret?: string | null;
+  canResolve?: boolean;
 }
 
 function hasAnchor(anchor?: CommentAnchor | null): boolean {
@@ -108,6 +110,8 @@ export function CommentsDrawer({
   onClose,
   onJumpToAnchor,
   onCommentsUpdated,
+  editSecret,
+  canResolve = false,
 }: CommentsDrawerProps) {
   const [author, setAuthor] = useState('Reviewer');
   const [body, setBody] = useState('');
@@ -148,7 +152,7 @@ export function CommentsDrawer({
         author: author.trim() || 'Viewer',
         body: trimmed,
         anchor: activeAnchor,
-      });
+      }, editSecret);
       onCommentsUpdated([...comments, created]);
     } catch (err) {
       setBody((prev) => prev || trimmed);
@@ -159,7 +163,12 @@ export function CommentsDrawer({
   };
 
   const handleToggleResolve = async (comment: ArtifactComment) => {
-    const updated = await toggleCommentResolved(artifactId, comment.id, !comment.resolved);
+    const updated = await toggleCommentResolved(
+      artifactId,
+      comment.id,
+      !comment.resolved,
+      editSecret,
+    );
     onCommentsUpdated(comments.map((c) => (c.id === comment.id ? updated : c)));
   };
 
@@ -240,6 +249,7 @@ export function CommentsDrawer({
                         type="button"
                         variant="ghost"
                         size="icon-xs"
+                        disabled={!canResolve}
                         onClick={() => handleToggleResolve(c)}
                         title={c.resolved ? 'Reopen' : 'Resolve'}
                         aria-label={c.resolved ? 'Reopen comment' : 'Resolve comment'}

@@ -9,6 +9,11 @@ import {
   verifyStandardWebhookSignature,
 } from '../lib/crypto.js';
 import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
+import {
+  decodeVerifiedUser,
+  encodeVerifiedUser,
+  resolveCommentIdentity,
+} from '../lib/commentIdentity.js';
 import type { Env } from '../types.js';
 
 function createMockEnv(): Env {
@@ -96,6 +101,27 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     expect(resolveAppOrigin(new Request('http://localhost:5173/'), env)).toBe(
       'http://localhost:5173',
     );
+  });
+
+  it('derives comment identity server-side and never trusts the client role', () => {
+    const base = { hasWriteToken: false, hasEditSecret: false, requestedAuthor: 'Agent' };
+    expect(resolveCommentIdentity({ ...base, verified: null })).toEqual({
+      author: 'Agent (guest)',
+      role: 'human',
+    });
+    expect(resolveCommentIdentity({ ...base, verified: null, hasEditSecret: true }).role).toBe(
+      'human',
+    );
+    expect(resolveCommentIdentity({ ...base, verified: null, hasWriteToken: true }).role).toBe(
+      'agent',
+    );
+    const cli = decodeVerifiedUser(encodeVerifiedUser({ name: 'Uri Ü', method: 'cli_token' }));
+    expect(resolveCommentIdentity({ ...base, verified: cli })).toEqual({
+      author: 'Uri Ü',
+      role: 'agent',
+    });
+    expect(decodeVerifiedUser('%7B%22name%22%3A%22x%22%2C%22method%22%3A%22root%22%7D')).toBeNull();
+    expect(decodeVerifiedUser('not json')).toBeNull();
   });
 
   it('infers Maker and Pro tiers from Polar product IDs', () => {
