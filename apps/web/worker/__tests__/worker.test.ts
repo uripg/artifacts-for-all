@@ -50,8 +50,17 @@ describe('worker crypto & MCP dispatch', () => {
       }),
       env,
     );
-    const listJson = (await listRes.json()) as { result: { tools: unknown[] } };
+    const listJson = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
+    expect(listJson.result.tools).toHaveLength(16);
     expect(listJson.result.tools).toHaveLength(MCP_TOOLS.length);
+    expect(listJson.result.tools.map((t) => t.name)).toEqual(
+      expect.arrayContaining([
+        'doc_update_markdown',
+        'sheet_update_cells',
+        'slides_upsert_slide',
+        'slides_remove_slide',
+      ]),
+    );
 
     const errRes = await handleMcpRequest(
       new Request('http://localhost:5173/mcp', {

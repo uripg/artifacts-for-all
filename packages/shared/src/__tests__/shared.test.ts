@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   CanvasDataSchema,
+  SheetDataSchema,
+  SlidesDataSchema,
+  a1ToRowCol,
   buildArtifactUrls,
   defaultArtifactData,
   parseArtifactData,
   rewriteAssetUrls,
+  rowColToA1,
 } from '../index.js';
 
 describe('@afa/shared', () => {
@@ -55,5 +59,49 @@ describe('@afa/shared', () => {
       url: `https://artifacts.kedalen.dev/a/${sampleUuid}`,
       editUrl: `https://artifacts.kedalen.dev/a/${sampleUuid}#edit=sec123`,
     });
+  });
+
+  it('converts A1 coordinates and multi-letter columns cleanly', () => {
+    expect(a1ToRowCol('A1')).toEqual({ row: 0, col: 0 });
+    expect(a1ToRowCol('Z1')).toEqual({ row: 0, col: 25 });
+    expect(a1ToRowCol('AA10')).toEqual({ row: 9, col: 26 });
+    expect(a1ToRowCol('invalid')).toBeNull();
+
+    expect(rowColToA1(0, 0)).toBe('A1');
+    expect(rowColToA1(0, 25)).toBe('Z1');
+    expect(rowColToA1(9, 26)).toBe('AA10');
+  });
+
+  it('validates SheetData and SlidesData schemas', () => {
+    const sheet = SheetDataSchema.parse({
+      sheets: [
+        {
+          id: 'rev',
+          name: 'Revenue',
+          cells: {
+            A1: { v: 'Item', s: { bold: true, bg: '#1e1b4b' } },
+            B1: { f: 'SUM(B2:B5)', s: { numFmt: '$#,##0' } },
+          },
+          columnWidths: { A: 180 },
+        },
+      ],
+    });
+    expect(sheet.sheets[0].cells.B1.f).toBe('SUM(B2:B5)');
+
+    const deck = SlidesDataSchema.parse({
+      theme: 'indigo',
+      slides: [
+        {
+          id: 's1',
+          title: 'Intro',
+          notes: 'Welcome everyone',
+          elements: [
+            { id: 'e1', kind: 'text', x: 10, y: 20, w: 80, h: 15, text: 'Hello' },
+            { id: 'e2', kind: 'bullets', x: 10, y: 40, w: 80, h: 40, items: ['One', 'Two'] },
+          ],
+        },
+      ],
+    });
+    expect(deck.slides[0].elements).toHaveLength(2);
   });
 });

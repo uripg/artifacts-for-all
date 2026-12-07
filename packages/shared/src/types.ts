@@ -110,34 +110,117 @@ export const DocDataSchema = z.object({
 });
 export type DocData = z.infer<typeof DocDataSchema>;
 
+export const SheetCellStyleSchema = z
+  .object({
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    bg: z.string().optional(),
+    color: z.string().optional(),
+    numFmt: z.string().optional(),
+    align: z.enum(['left', 'center', 'right']).optional(),
+  })
+  .passthrough();
+export type SheetCellStyle = z.infer<typeof SheetCellStyleSchema>;
+
 export const SheetCellSchema = z.object({
   v: z.union([z.string(), z.number(), z.boolean()]).optional(),
   f: z.string().optional(),
-  s: z.record(z.unknown()).optional(),
+  s: SheetCellStyleSchema.optional(),
 });
+export type SheetCell = z.infer<typeof SheetCellSchema>;
 
 export const SheetTabSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   cells: z.record(SheetCellSchema).default({}),
+  columnWidths: z.record(z.number().positive()).optional(),
 });
+export type SheetTab = z.infer<typeof SheetTabSchema>;
 
 export const SheetDataSchema = z.object({
   sheets: z.array(SheetTabSchema).default([]),
 });
 export type SheetData = z.infer<typeof SheetDataSchema>;
 
+export const SlidesThemeSchema = z.enum(['dark', 'light', 'indigo', 'emerald', 'warm']);
+export type SlidesTheme = z.infer<typeof SlidesThemeSchema>;
+
+const BaseSlideElementFields = {
+  id: z.string().min(1),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  w: z.number().positive().max(100),
+  h: z.number().positive().max(100),
+};
+
+export const SlideElementSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('text'),
+    text: z.string(),
+    fontSize: z.number().positive().optional(),
+    bold: z.boolean().optional(),
+    color: z.string().optional(),
+    align: z.enum(['left', 'center', 'right']).optional(),
+  }),
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('bullets'),
+    items: z.array(z.string()),
+    fontSize: z.number().positive().optional(),
+    color: z.string().optional(),
+  }),
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('image'),
+    assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+    alt: z.string().optional(),
+  }),
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('video'),
+    assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+    autoplay: z.boolean().optional(),
+    loop: z.boolean().optional(),
+    muted: z.boolean().optional(),
+  }),
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('code'),
+    language: z.string().default('typescript'),
+    code: z.string(),
+  }),
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('table'),
+    headers: z.array(z.string()),
+    rows: z.array(z.array(z.string())),
+  }),
+  z.object({
+    ...BaseSlideElementFields,
+    kind: z.literal('shape'),
+    shape: z.enum(['rect', 'rounded', 'pill']).default('rounded'),
+    fill: z.string().optional(),
+    stroke: z.string().optional(),
+    text: z.string().optional(),
+  }),
+]);
+export type SlideElement = z.infer<typeof SlideElementSchema>;
+
 export const SlideItemSchema = z.object({
   id: z.string().min(1),
   title: z.string().optional(),
+  subtitle: z.string().optional(),
   layout: z.string().optional(),
+  background: z.string().optional(),
   notes: z.string().optional(),
-  elements: z.array(z.record(z.unknown())).default([]),
+  elements: z.array(SlideElementSchema).default([]),
   html: z.string().optional(),
 });
+export type SlideItem = z.infer<typeof SlideItemSchema>;
 
 export const SlidesDataSchema = z.object({
-  theme: z.string().optional(),
+  theme: z.union([SlidesThemeSchema, z.string()]).optional(),
   slides: z.array(SlideItemSchema).default([]),
 });
 export type SlidesData = z.infer<typeof SlidesDataSchema>;
@@ -175,8 +258,16 @@ export function defaultArtifactData(type: ArtifactType): ArtifactData {
       } satisfies SheetData;
     case 'slides':
       return {
-        theme: 'default',
-        slides: [{ id: 'slide-1', title: 'Title Slide', layout: 'title', elements: [] }],
+        theme: 'dark',
+        slides: [
+          {
+            id: 'slide-1',
+            title: 'Title Slide',
+            subtitle: 'Built with Artifacts for All',
+            layout: 'title',
+            elements: [],
+          },
+        ],
       } satisfies SlidesData;
   }
 }
@@ -283,6 +374,30 @@ export const CanvasUpsertNodeRequestSchema = z.object({
 
 export const CanvasUpsertEdgeRequestSchema = z.object({
   edge: CanvasEdgeSchema,
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const DocUpdateMarkdownRequestSchema = z.object({
+  markdown: z.string(),
+  mode: z.enum(['replace', 'append']).default('replace'),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const SheetUpdateCellsRequestSchema = z.object({
+  sheetId: z.string().min(1).optional(),
+  sheetName: z.string().min(1).default('Sheet 1'),
+  cells: z.record(SheetCellSchema),
+  columnWidths: z.record(z.number().positive()).optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+
+export const SlidesUpsertSlideRequestSchema = z.object({
+  slide: SlideItemSchema,
+  index: z.number().int().nonnegative().optional(),
+  theme: z.union([SlidesThemeSchema, z.string()]).optional(),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
 });

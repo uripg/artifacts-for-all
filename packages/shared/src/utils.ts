@@ -51,3 +51,30 @@ export function buildArtifactUrls(
   const url = `${cleanOrigin}/a/${id}`;
   return editSecret ? { url, editUrl: `${url}#edit=${editSecret}` } : { url };
 }
+
+export function a1ToRowCol(a1: string): { row: number; col: number } | null {
+  const match = /^\s*\$?([A-Za-z]+)\$?(\d+)\s*$/.exec(a1);
+  if (!match) return null;
+  const colLetters = match[1].toUpperCase();
+  const rowNum = Number(match[2]);
+  if (!Number.isInteger(rowNum) || rowNum < 1) return null;
+  let col = 0;
+  for (let i = 0; i < colLetters.length; i++) {
+    col = col * 26 + (colLetters.charCodeAt(i) - 64);
+  }
+  return { row: rowNum - 1, col: col - 1 };
+}
+
+export function rowColToA1(row: number, col: number): string {
+  if (row < 0 || col < 0) {
+    throw new Error(`Invalid row/col: ${row}, ${col}`);
+  }
+  let c = col + 1;
+  let letters = '';
+  while (c > 0) {
+    const rem = (c - 1) % 26;
+    letters = String.fromCharCode(65 + rem) + letters;
+    c = Math.floor((c - 1) / 26);
+  }
+  return `${letters}${row + 1}`;
+}

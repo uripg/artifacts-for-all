@@ -3,6 +3,9 @@ import {
   CanvasEdgeSchema,
   CanvasNodeSchema,
   CanvasPageSchema,
+  DocUpdateMarkdownRequestSchema,
+  SheetUpdateCellsRequestSchema,
+  SlidesUpsertSlideRequestSchema,
   buildArtifactUrls,
 } from '@afa/shared';
 import { z } from 'zod';
@@ -214,6 +217,72 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         version: { type: 'number' },
       },
       required: ['id', 'version'],
+    },
+  },
+  {
+    name: 'doc_update_markdown',
+    description: 'Replace or append Markdown content on a Document (doc) artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        markdown: { type: 'string' },
+        mode: { type: 'string', enum: ['replace', 'append'] },
+        message: { type: 'string' },
+      },
+      required: ['id', 'markdown'],
+    },
+  },
+  {
+    name: 'sheet_update_cells',
+    description:
+      'Create or update cells, formulas, styles, or column widths in a Sheet artifact tab.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        sheetId: { type: 'string' },
+        sheetName: { type: 'string' },
+        cells: {
+          type: 'object',
+          description: 'Map of A1 cell keys (e.g. A1, B2) to { v?, f?, s? } objects',
+        },
+        columnWidths: { type: 'object' },
+        message: { type: 'string' },
+      },
+      required: ['id', 'cells'],
+    },
+  },
+  {
+    name: 'slides_upsert_slide',
+    description:
+      'Insert or update a 16:9 slide in a Slides artifact (supports structured elements, speaker notes, and optional sandboxed HTML).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        slide: { type: 'object' },
+        index: { type: 'number' },
+        theme: { type: 'string', enum: ['dark', 'light', 'indigo', 'emerald', 'warm'] },
+        message: { type: 'string' },
+      },
+      required: ['id', 'slide'],
+    },
+  },
+  {
+    name: 'slides_remove_slide',
+    description: 'Remove a slide by ID from a Slides artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        writeToken: { type: 'string' },
+        slideId: { type: 'string' },
+      },
+      required: ['id', 'slideId'],
     },
   },
 ];
@@ -483,6 +552,69 @@ async function callMcpTool(
         'POST',
         headers,
         { author: 'mcp-agent' },
+      );
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'doc_update_markdown': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = DocUpdateMarkdownRequestSchema.parse({
+        markdown: args.markdown,
+        mode: args.mode,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/doc/markdown', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'sheet_update_cells': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = SheetUpdateCellsRequestSchema.parse({
+        sheetId: args.sheetId,
+        sheetName: args.sheetName,
+        cells: args.cells,
+        columnWidths: args.columnWidths,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/sheet/cells', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'slides_upsert_slide': {
+      const id = String(args.id || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const parsed = SlidesUpsertSlideRequestSchema.parse({
+        slide: args.slide,
+        index: args.index,
+        theme: args.theme,
+        author: 'mcp-agent',
+        message: typeof args.message === 'string' ? args.message : undefined,
+      });
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(stub, '/slides', 'POST', headers, parsed);
+      return toolResult(await res.json(), !res.ok);
+    }
+
+    case 'slides_remove_slide': {
+      const id = String(args.id || '');
+      const slideId = String(args.slideId || '');
+      const stub = getArtifactStub(env, id);
+      if (!stub) return toolResult({ error: 'Invalid artifact ID' }, true);
+      const headers = withWriteTokenHeaders(request.headers, args.writeToken);
+      const res = await forwardToDo(
+        stub,
+        `/slides/${encodeURIComponent(slideId)}`,
+        'DELETE',
+        headers,
       );
       return toolResult(await res.json(), !res.ok);
     }

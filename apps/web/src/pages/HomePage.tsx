@@ -47,21 +47,18 @@ const ARTIFACT_TYPES: Array<{
     type: 'doc',
     label: 'Document',
     desc: 'Collaborative Markdown & rich text with .docx export.',
-    badge: 'Phase 3',
     icon: FileText,
   },
   {
     type: 'sheet',
     label: 'Sheet',
     desc: 'Multi-tab spreadsheet with 500+ formulas & .xlsx export.',
-    badge: 'Phase 4',
     icon: FileSpreadsheet,
   },
   {
     type: 'slides',
     label: 'Slides',
     desc: '16:9 interactive presentation studio & .pptx export.',
-    badge: 'Phase 5',
     icon: Presentation,
   },
 ];

@@ -6,12 +6,20 @@ import {
   type AssetMeta,
   type CanvasData,
   type PeerPresence,
+  type SheetData,
+  type SlidesData,
   type VersionSummary,
   CanvasDataSchema,
   CanvasEdgeSchema,
   CanvasNodeSchema,
   CanvasPageSchema,
   CreateCommentRequestSchema,
+  DocDataSchema,
+  DocUpdateMarkdownRequestSchema,
+  SheetDataSchema,
+  SheetUpdateCellsRequestSchema,
+  SlidesDataSchema,
+  SlidesUpsertSlideRequestSchema,
   UpdateCommentRequestSchema,
   defaultArtifactData,
   parseArtifactData,
@@ -522,6 +530,149 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ edge, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/doc/markdown' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'doc') {
+        return Response.json({ error: 'Not a doc artifact' }, { status: 400 });
+      }
+      const parsed = DocUpdateMarkdownRequestSchema.parse(await request.json());
+      const doc = DocDataSchema.parse(this.getCurrentState().data);
+      const nextMarkdown =
+        parsed.mode === 'append' && doc.markdown
+          ? `${doc.markdown.replace(/\s+$/, '')}\n\n${parsed.markdown}`
+          : parsed.markdown;
+      const nextDoc: typeof doc = { markdown: nextMarkdown };
+      const { version, updatedAt } = this.persistNextVersion(
+        nextDoc,
+        parsed.author || 'agent',
+        parsed.message || (parsed.mode === 'append' ? 'Appended markdown' : 'Updated document'),
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: nextDoc,
+        version,
+        updatedAt,
+      });
+      return Response.json({ artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/sheet/cells' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'sheet') {
+        return Response.json({ error: 'Not a sheet artifact' }, { status: 400 });
+      }
+      const parsed = SheetUpdateCellsRequestSchema.parse(await request.json());
+      const sheetData: SheetData = SheetDataSchema.parse(this.getCurrentState().data);
+      let tab = sheetData.sheets.find(
+        (s) =>
+          (parsed.sheetId && s.id === parsed.sheetId) ||
+          s.name.toLowerCase() === parsed.sheetName.toLowerCase(),
+      );
+      if (!tab) {
+        tab = {
+          id: parsed.sheetId || `sheet-${Date.now().toString(36)}`,
+          name: parsed.sheetName,
+          cells: {},
+        };
+        sheetData.sheets.push(tab);
+      }
+      for (const [cellKey, cellVal] of Object.entries(parsed.cells)) {
+        const cleanKey = cellKey.trim().toUpperCase();
+        if (cellVal.v === undefined && cellVal.f === undefined && !cellVal.s) {
+          delete tab.cells[cleanKey];
+        } else {
+          tab.cells[cleanKey] = cellVal;
+        }
+      }
+      if (parsed.columnWidths) {
+        tab.columnWidths = { ...(tab.columnWidths || {}), ...parsed.columnWidths };
+      }
+
+      const { version, updatedAt } = this.persistNextVersion(
+        sheetData,
+        parsed.author || 'agent',
+        parsed.message || `Updated ${Object.keys(parsed.cells).length} cell(s) in "${tab.name}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: sheetData,
+        version,
+        updatedAt,
+      });
+      return Response.json({ sheet: tab, artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/slides' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'slides') {
+        return Response.json({ error: 'Not a slides artifact' }, { status: 400 });
+      }
+      const parsed = SlidesUpsertSlideRequestSchema.parse(await request.json());
+      const slidesData: SlidesData = SlidesDataSchema.parse(this.getCurrentState().data);
+      if (parsed.theme) {
+        slidesData.theme = parsed.theme;
+      }
+      const idx = slidesData.slides.findIndex((s) => s.id === parsed.slide.id);
+      if (idx >= 0) {
+        slidesData.slides[idx] = parsed.slide;
+      } else if (parsed.index !== undefined && parsed.index <= slidesData.slides.length) {
+        slidesData.slides.splice(parsed.index, 0, parsed.slide);
+      } else {
+        slidesData.slides.push(parsed.slide);
+      }
+
+      const { version, updatedAt } = this.persistNextVersion(
+        slidesData,
+        parsed.author || 'agent',
+        parsed.message || `Upsert slide "${parsed.slide.title || parsed.slide.id}"`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: slidesData,
+        version,
+        updatedAt,
+      });
+      return Response.json({ slide: parsed.slide, artifact: this.buildSummary(true) });
+    }
+
+    if (path.startsWith('/slides/') && request.method === 'DELETE') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'slides') {
+        return Response.json({ error: 'Not a slides artifact' }, { status: 400 });
+      }
+      const slideId = decodeURIComponent(path.slice('/slides/'.length));
+      const slidesData: SlidesData = SlidesDataSchema.parse(this.getCurrentState().data);
+      const before = slidesData.slides.length;
+      slidesData.slides = slidesData.slides.filter((s) => s.id !== slideId);
+      if (slidesData.slides.length === before) {
+        return Response.json({ error: 'Slide not found' }, { status: 404 });
+      }
+      const { version, updatedAt } = this.persistNextVersion(
+        slidesData,
+        'agent',
+        `Remove slide ${slideId}`,
+      );
+      this.broadcastJson({
+        type: 'state_sync',
+        title: this.getMeta('title'),
+        data: slidesData,
+        version,
+        updatedAt,
+      });
+      return Response.json({ ok: true, artifact: this.buildSummary(true) });
     }
 
     if (path === '/assets' && request.method === 'POST') {

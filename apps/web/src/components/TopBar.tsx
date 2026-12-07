@@ -16,6 +16,11 @@ import {
   WifiOff,
 } from 'lucide-react';
 
+export interface ExportOption {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
 interface TopBarProps {
   title: string;
   type: ArtifactType;
@@ -31,8 +36,7 @@ interface TopBarProps {
   onToggleHistory: () => void;
   onToggleComments: () => void;
   onOpenShare: () => void;
-  onExportJson: () => void;
-  onExportHtml?: () => void;
+  exportOptions: ExportOption[];
 }
 
 export function TopBar({
@@ -50,8 +54,7 @@ export function TopBar({
   onToggleHistory,
   onToggleComments,
   onOpenShare,
-  onExportJson,
-  onExportHtml,
+  exportOptions,
 }: TopBarProps) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
@@ -66,7 +69,7 @@ export function TopBar({
   };
 
   return (
-    <header className="relative z-30 flex h-13 shrink-0 items-center justify-between border-b border-zinc-200 bg-white/95 px-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+    <header className="print:hidden relative z-30 flex h-13 shrink-0 items-center justify-between border-b border-zinc-200 bg-white/95 px-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           onClick={onNavigateHome}
@@ -178,28 +181,20 @@ export function TopBar({
           {exportOpen && (
             <div
               onMouseLeave={() => setExportOpen(false)}
-              className="absolute right-0 mt-1 w-48 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+              className="absolute right-0 mt-1 w-52 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
             >
-              <button
-                onClick={() => {
-                  setExportOpen(false);
-                  onExportJson();
-                }}
-                className="block w-full rounded-lg px-3 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                Export JSON Snapshot
-              </button>
-              {onExportHtml && (
+              {exportOptions.map((opt) => (
                 <button
+                  key={opt.label}
                   onClick={() => {
                     setExportOpen(false);
-                    onExportHtml();
+                    void opt.onClick();
                   }}
                   className="block w-full rounded-lg px-3 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
-                  Export Standalone HTML
+                  {opt.label}
                 </button>
-              )}
+              ))}
             </div>
           )}
         </div>

@@ -10,11 +10,10 @@ import {
   type SlidesData,
   rewriteAssetUrls,
 } from '@afa/shared';
-import { TopBar } from '../components/TopBar.js';
+import { type ExportOption, TopBar } from '../components/TopBar.js';
 import { ShareModal } from '../components/ShareModal.js';
 import { CommentsDrawer } from '../components/CommentsDrawer.js';
 import { VersionDrawer } from '../components/VersionDrawer.js';
-import { StubStudio } from '../studios/StubStudio.js';
 import { getArtifact, updateArtifact } from '../lib/api.js';
 import {
   setEditSecretForArtifact,
@@ -29,6 +28,15 @@ function parseEditSecretFromHash(): string | null {
 const CanvasStudio = lazy(() =>
   import('../studios/canvas/CanvasStudio.js').then((m) => ({ default: m.CanvasStudio })),
 );
+const DocStudio = lazy(() =>
+  import('../studios/doc/DocStudio.js').then((m) => ({ default: m.DocStudio })),
+);
+const SheetStudio = lazy(() =>
+  import('../studios/sheet/SheetStudio.js').then((m) => ({ default: m.SheetStudio })),
+);
+const SlidesStudio = lazy(() =>
+  import('../studios/slides/SlidesStudio.js').then((m) => ({ default: m.SlidesStudio })),
+);
 
 interface ArtifactPageProps {
   artifactId: string;
@@ -37,8 +45,8 @@ interface ArtifactPageProps {
   onNavigateHome: () => void;
 }
 
-function downloadBlob(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
+function downloadBlob(filename: string, content: Blob | string, mime = 'application/octet-stream') {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -321,9 +329,105 @@ export function ArtifactPage({
   }
 
   const unresolvedCount = comments.filter((c) => !c.resolved).length;
+  const slug = artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'artifact';
+
+  const exportOptions: ExportOption[] = (() => {
+    const jsonOption: ExportOption = {
+      label: 'Export JSON Snapshot',
+      onClick: () =>
+        downloadBlob(`${slug}.json`, JSON.stringify(artifact.data, null, 2), 'application/json'),
+    };
+    switch (artifact.type) {
+      case 'canvas':
+        return [
+          {
+            label: 'Export Standalone HTML',
+            onClick: () =>
+              downloadBlob(
+                `${slug}.html`,
+                buildStandaloneCanvasHtml(
+                  artifact.title,
+                  artifact.id,
+                  artifact.data as CanvasData,
+                ),
+                'text/html',
+              ),
+          },
+          jsonOption,
+        ];
+      case 'doc':
+        return [
+          {
+            label: 'Export Word (.docx)',
+            onClick: async () => {
+              const doc = artifact.data as DocData;
+              const { exportDocToDocxBlob } = await import('../studios/doc/exportDocx.js');
+              const blob = await exportDocToDocxBlob(
+                artifact.title,
+                doc.json as Record<string, unknown> | undefined,
+                doc.markdown || '',
+              );
+              downloadBlob(`${slug}.docx`, blob);
+            },
+          },
+          {
+            label: 'Export Markdown (.md)',
+            onClick: () => {
+              const doc = artifact.data as DocData;
+              downloadBlob(`${slug}.md`, doc.markdown || '', 'text/markdown');
+            },
+          },
+          {
+            label: 'Print / Save as PDF',
+            onClick: () => window.print(),
+          },
+          jsonOption,
+        ];
+      case 'sheet':
+        return [
+          {
+            label: 'Export Excel (.xlsx)',
+            onClick: async () => {
+              const { exportSheetToXlsxBlob } = await import('../studios/sheet/exportExcel.js');
+              const blob = await exportSheetToXlsxBlob(artifact.data as SheetData);
+              downloadBlob(`${slug}.xlsx`, blob);
+            },
+          },
+          {
+            label: 'Export CSV (.csv)',
+            onClick: async () => {
+              const { exportSheetToCsvString } = await import('../studios/sheet/exportExcel.js');
+              const csv = exportSheetToCsvString(artifact.data as SheetData);
+              downloadBlob(`${slug}.csv`, csv, 'text/csv');
+            },
+          },
+          jsonOption,
+        ];
+      case 'slides':
+        return [
+          {
+            label: 'Export PowerPoint (.pptx)',
+            onClick: async () => {
+              const { exportSlidesToPptxBlob } = await import('../studios/slides/exportPptx.js');
+              const blob = await exportSlidesToPptxBlob(
+                artifact.id,
+                artifact.title,
+                artifact.data as SlidesData,
+              );
+              downloadBlob(`${slug}.pptx`, blob);
+            },
+          },
+          {
+            label: 'Print / Save as PDF',
+            onClick: () => window.print(),
+          },
+          jsonOption,
+        ];
+    }
+  })();
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 print:h-auto print:overflow-visible">
       <TopBar
         title={artifact.title}
         type={artifact.type}
@@ -339,39 +443,19 @@ export function ArtifactPage({
         onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
         onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
         onOpenShare={() => setShareOpen(true)}
-        onExportJson={() =>
-          downloadBlob(
-            `${artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`,
-            JSON.stringify(artifact.data, null, 2),
-            'application/json',
-          )
-        }
-        onExportHtml={
-          artifact.type === 'canvas'
-            ? () =>
-                downloadBlob(
-                  `${artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`,
-                  buildStandaloneCanvasHtml(
-                    artifact.title,
-                    artifact.id,
-                    artifact.data as CanvasData,
-                  ),
-                  'text/html',
-                )
-            : undefined
-        }
+        exportOptions={exportOptions}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <main className="min-w-0 flex-1">
-          {artifact.type === 'canvas' ? (
-            <Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-                  Loading Infinite Canvas...
-                </div>
-              }
-            >
+      <div className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible">
+        <main className="min-w-0 flex-1 print:overflow-visible">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+                Loading {artifact.type} studio...
+              </div>
+            }
+          >
+            {artifact.type === 'canvas' && (
               <CanvasStudio
                 artifactId={artifact.id}
                 data={artifact.data as CanvasData}
@@ -382,13 +466,35 @@ export function ArtifactPage({
                 onChange={handleDataChange}
                 onCursorMove={handleCursorMove}
               />
-            </Suspense>
-          ) : (
-            <StubStudio
-              type={artifact.type}
-              data={artifact.data as DocData | SheetData | SlidesData}
-            />
-          )}
+            )}
+            {artifact.type === 'doc' && (
+              <DocStudio
+                artifactId={artifact.id}
+                data={artifact.data as DocData}
+                canEdit={artifact.canEdit}
+                editSecret={editSecret}
+                onChange={handleDataChange}
+              />
+            )}
+            {artifact.type === 'sheet' && (
+              <SheetStudio
+                artifactId={artifact.id}
+                title={artifact.title}
+                data={artifact.data as SheetData}
+                canEdit={artifact.canEdit}
+                onChange={handleDataChange}
+              />
+            )}
+            {artifact.type === 'slides' && (
+              <SlidesStudio
+                artifactId={artifact.id}
+                data={artifact.data as SlidesData}
+                canEdit={artifact.canEdit}
+                editSecret={editSecret}
+                onChange={handleDataChange}
+              />
+            )}
+          </Suspense>
         </main>
 
         {drawer === 'comments' && (

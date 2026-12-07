@@ -5,6 +5,9 @@ import {
   CanvasUpsertPageRequestSchema,
   CreateArtifactRequestSchema,
   CreateCommentRequestSchema,
+  DocUpdateMarkdownRequestSchema,
+  SheetUpdateCellsRequestSchema,
+  SlidesUpsertSlideRequestSchema,
   UpdateArtifactRequestSchema,
   UpdateCommentRequestSchema,
   buildArtifactUrls,
@@ -248,6 +251,55 @@ apiRouter.post('/artifacts/:id/canvas/edges', async (c) => {
     return c.json({ error: 'Invalid edge payload', details: parsed.error.flatten() }, 400);
   }
   return forwardToDo(stub, '/canvas/edge', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/doc/markdown', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = DocUpdateMarkdownRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid doc markdown payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/doc/markdown', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/sheet/cells', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = SheetUpdateCellsRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid sheet cells payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/sheet/cells', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.post('/artifacts/:id/slides', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = SlidesUpsertSlideRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid slide payload', details: parsed.error.flatten() }, 400);
+  }
+  return forwardToDo(stub, '/slides', 'POST', c.req.raw.headers, parsed.data);
+});
+
+apiRouter.delete('/artifacts/:id/slides/:slideId', async (c) => {
+  const id = c.req.param('id');
+  const slideId = c.req.param('slideId');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  return forwardToDo(
+    stub,
+    `/slides/${encodeURIComponent(slideId)}`,
+    'DELETE',
+    c.req.raw.headers,
+  );
 });
 
 apiRouter.post('/artifacts/:id/assets', async (c) => {

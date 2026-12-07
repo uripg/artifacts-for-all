@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { ArtifactTypeSchema, type ArtifactType, type HtmlViewport } from '@afa/shared';
+import { ArtifactTypeSchema, type ArtifactType, type HtmlViewport, rowColToA1 } from '@afa/shared';
 
 interface AfaConfig {
   url: string;
@@ -142,6 +142,9 @@ Usage:
   afa canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
   afa canvas add-html <id> --file <htmlPath> --title <title> [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--viewport desktop|tablet|mobile|custom]
   afa canvas add-markdown <id> (--content <text> | --file <mdPath>) [--title <title>] [--x N] [--y N]
+  afa doc push <id> --file <mdPath> [--append]
+  afa sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
+  afa slides add <id> --file <slideJsonPath> [--index N]
   afa upload <id> <filePath> [--add-node] [--title <title>] [--page <pageId>] [--x N] [--y N]
   afa comments <id> [--unresolved] [--json]
   afa reply <id> <commentId> --body <text> [--resolve]
@@ -357,6 +360,91 @@ async function main() {
     }
 
     throw new Error(`Unknown canvas subcommand: ${action}`);
+  }
+
+  if (cmd === 'doc') {
+    if (subcmd !== 'push') throw new Error(`Unknown doc subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const filePath = strFlag(flags, 'file');
+    if (!id || !filePath) throw new Error('Usage: afa doc push <id> --file <mdPath> [--append]');
+    const writeToken = requireWriteToken(cfg, id, flags);
+    const markdown = await fs.readFile(filePath, 'utf8');
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/doc/markdown`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+      body: JSON.stringify({
+        markdown,
+        mode: flags.append ? 'append' : 'replace',
+        author: 'afa-cli',
+      }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'sheet') {
+    if (subcmd !== 'set') throw new Error(`Unknown sheet subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    if (!id) throw new Error('Usage: afa sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)');
+    const writeToken = requireWriteToken(cfg, id, flags);
+    const sheetName = strFlag(flags, 'sheet') || 'Sheet 1';
+    const cellsJson = strFlag(flags, 'cells');
+    const csvPath = strFlag(flags, 'csv');
+
+    let cells: Record<string, unknown>;
+    if (cellsJson) {
+      cells = JSON.parse(cellsJson) as Record<string, unknown>;
+    } else if (csvPath) {
+      const csvText = await fs.readFile(csvPath, 'utf8');
+      cells = {};
+      csvText
+        .split(/\r?\n/)
+        .filter((l) => l.length > 0)
+        .forEach((line, r) => {
+          line.split(',').forEach((raw, c) => {
+            const trimmed = raw.trim();
+            if (!trimmed) return;
+            const num = Number(trimmed);
+            cells[rowColToA1(r, c)] = {
+              v: !Number.isNaN(num) && trimmed !== '' ? num : trimmed,
+            };
+          });
+        });
+    } else {
+      throw new Error('Provide --cells <json> or --csv <csvPath>');
+    }
+
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/sheet/cells`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+      body: JSON.stringify({ sheetName, cells, author: 'afa-cli' }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'slides') {
+    if (subcmd !== 'add') throw new Error(`Unknown slides subcommand: ${subcmd}`);
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const filePath = strFlag(flags, 'file');
+    if (!id || !filePath) throw new Error('Usage: afa slides add <id> --file <slideJsonPath> [--index N]');
+    const writeToken = requireWriteToken(cfg, id, flags);
+    const slide = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    const indexVal = strFlag(flags, 'index');
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/slides`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
+      body: JSON.stringify({
+        slide,
+        index: indexVal !== undefined ? Number(indexVal) : undefined,
+        author: 'afa-cli',
+      }),
+    });
+    console.log(JSON.stringify(res.data, null, 2));
+    return;
   }
 
   if (cmd === 'upload') {
