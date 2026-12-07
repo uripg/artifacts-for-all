@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import {
   approveDeviceCode,
   getMe,
-  signInWithGoogle,
+  signInWith,
   type AuthMeResponse,
 } from '../lib/api.js';
 
@@ -115,14 +115,32 @@ export function CliAuthPage({ onNavigateHome }: CliAuthPageProps) {
               <Button
                 type="button"
                 disabled={!authState?.providers.google}
-                onClick={() => void signInWithGoogle(returnTo)}
+                onClick={() => void signInWith('google', returnTo)}
                 className="h-9 w-full bg-[#ffffff] text-[13px] font-[510] text-[#08090a] hover:bg-[#e5e5e6]"
               >
                 Continue with Google
               </Button>
-              {!authState?.providers.google && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!authState?.providers.github}
+                onClick={() => void signInWith('github', returnTo)}
+                className="h-9 w-full text-[13px] font-[510]"
+              >
+                Continue with GitHub
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!authState?.providers.cloudflare}
+                onClick={() => void signInWith('cloudflare', returnTo)}
+                className="h-9 w-full text-[13px] font-[510]"
+              >
+                Continue with Cloudflare
+              </Button>
+              {!authState?.providers.google && !authState?.providers.github && !authState?.providers.cloudflare && (
                 <p className="text-center font-mono text-[11px] text-muted-foreground">
-                  Configure GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET to enable Google OAuth.
+                  Configure Google, GitHub or Cloudflare OAuth to enable sign-in.
                 </p>
               )}
             </div>

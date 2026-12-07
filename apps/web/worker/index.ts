@@ -12,6 +12,17 @@ export { ArtifactDO } from './do/ArtifactDO.js';
 
 const app = new Hono<{ Bindings: Env }>();
 
+app.use('*', async (c, next) => {
+  const url = new URL(c.req.url);
+  if (url.hostname === 'www.pokki.me') {
+    url.hostname = 'pokki.me';
+    url.protocol = 'https:';
+    const status = c.req.method === 'GET' || c.req.method === 'HEAD' ? 301 : 308;
+    return c.redirect(url.toString(), status);
+  }
+  return next();
+});
+
 app.use('/api/v1/*', cors());
 app.use('/api/auth/*', async (c, next) => {
   const mw = cors({

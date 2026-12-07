@@ -326,16 +326,17 @@ export function createBetterAuth(env: Env, request?: Request) {
         },
       },
     },
-    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-      ? {
-          socialProviders: {
-            google: {
-              clientId: env.GOOGLE_CLIENT_ID,
-              clientSecret: env.GOOGLE_CLIENT_SECRET,
-            },
-          },
-        }
-      : {}),
+    socialProviders: {
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
+        : {}),
+      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
+        : {}),
+      ...(env.CLOUDFLARE_CLIENT_ID && env.CLOUDFLARE_CLIENT_SECRET
+        ? { cloudflare: { clientId: env.CLOUDFLARE_CLIENT_ID, clientSecret: env.CLOUDFLARE_CLIENT_SECRET } }
+        : {}),
+    },
     plugins,
   });
 }

@@ -61,7 +61,7 @@ import {
   listMyPokkis,
   logout,
   revokeCliToken,
-  signInWithGoogle,
+  signInWith,
 } from '../lib/api.js';
 import {
   type RecentArtifactItem,
@@ -210,7 +210,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [usage, setUsage] = useState<AccountUsage | null>(null);
-  const [providers, setProviders] = useState({ google: true, polar: false });
+  const [providers, setProviders] = useState({ google: true, github: true, cloudflare: true, polar: false });
   const [myPokkis, setMyPokkis] = useState<OwnedPokkiSummary[]>([]);
   const [signInOpen, setSignInOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
@@ -1043,21 +1043,39 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             <DialogTitle>Sign in to Pokki</DialogTitle>
             <DialogDescription>
               {signInReason ||
-                'Sign in with Google via Better Auth to sync your workspaces, quotas, and `pokki` CLI.'}
+                'Sign in with Google, GitHub or Cloudflare to sync your workspaces, quotas, and `pokki` CLI.'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2.5 pt-2">
             <Button
               type="button"
               disabled={!providers.google}
-              onClick={() => void signInWithGoogle('/')}
+              onClick={() => void signInWith('google', '/')}
               className="h-9 w-full bg-[#ffffff] text-[13px] font-[510] text-[#08090a] hover:bg-[#e5e5e6]"
             >
               Continue with Google
             </Button>
-            {!providers.google && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!providers.github}
+              onClick={() => void signInWith('github', '/')}
+              className="h-9 w-full text-[13px] font-[510]"
+            >
+              Continue with GitHub
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!providers.cloudflare}
+              onClick={() => void signInWith('cloudflare', '/')}
+              className="h-9 w-full text-[13px] font-[510]"
+            >
+              Continue with Cloudflare
+            </Button>
+            {!providers.google && !providers.github && !providers.cloudflare && (
               <p className="text-center font-mono text-[11px] text-muted-foreground">
-                Configure GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET worker secrets to enable Google OAuth.
+                Configure Google, GitHub or Cloudflare OAuth worker secrets to enable sign-in.
               </p>
             )}
           </div>

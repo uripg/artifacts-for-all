@@ -29,24 +29,24 @@ function authHeaders(opts?: {
 export interface AuthMeResponse {
   user: UserProfile | null;
   usage: AccountUsage | null;
-  providers: { google: boolean; polar: boolean };
+  providers: { google: boolean; github: boolean; cloudflare: boolean; polar: boolean };
 }
 
 export async function getMe(): Promise<AuthMeResponse> {
   const res = await fetch('/api/v1/auth/me', { credentials: 'same-origin' });
   if (!res.ok) {
-    return { user: null, usage: null, providers: { google: false, polar: false } };
+    return { user: null, usage: null, providers: { google: false, github: false, cloudflare: false, polar: false } };
   }
   return (await res.json()) as AuthMeResponse;
 }
 
-export async function signInWithGoogle(callbackURL = '/'): Promise<void> {
-  const res = await authClient.signIn.social({
-    provider: 'google',
-    callbackURL,
-  });
+export async function signInWith(
+  provider: 'google' | 'github' | 'cloudflare',
+  callbackURL = '/',
+): Promise<void> {
+  const res = await authClient.signIn.social({ provider, callbackURL });
   if (res?.error) {
-    throw new Error(res.error.message || 'Google sign-in failed');
+    throw new Error(res.error.message || `${provider} sign-in failed`);
   }
 }
 
