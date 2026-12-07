@@ -13,6 +13,7 @@ import {
   CopyIcon,
   FilmIcon,
   ImageIcon,
+  MapPinIcon,
   MessageSquareIcon,
   MusicIcon,
   PauseIcon,
@@ -90,13 +91,20 @@ export function MediaStudio({
   );
   const [compareMode, setCompareMode] = useState<'single' | 'compare'>('single');
   const [splitPct, setSplitPct] = useState(50);
+  const [pinMode, setPinMode] = useState(false);
+  const [draggingSplit, setDraggingSplit] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playbackRate, setPlaybackRate] = useState('1');
   const [pin, setPin] = useState<{ x: number; y: number; timecodeSec?: number } | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
   const [addItemOpen, setAddItemOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftUrl, setDraftUrl] = useState('');
@@ -122,6 +130,7 @@ export function MediaStudio({
   const activeSrc = activeItem ? resolveMediaSrc(activeItem, false) : '';
   const compareSrc = activeItem ? resolveMediaSrc(activeItem, true) : '';
   const hasCompare = Boolean(activeItem && compareSrc);
+  const isCompareActive = Boolean(activeItem?.kind === 'image' && compareMode === 'compare' && hasCompare);
 
   const itemComments = useMemo(
     () =>
@@ -178,6 +187,14 @@ export function MediaStudio({
       y,
       label,
     });
+  };
+
+  const updateSplitAtClientX = (clientX: number) => {
+    if (!stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.round(Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100)));
+    setSplitPct(pct);
   };
 
   const togglePlay = () => {
@@ -243,10 +260,12 @@ export function MediaStudio({
     {
       label: pin
         ? `Comment at (${Math.round(pin.x)}%, ${Math.round(pin.y)}%)`
-        : 'Comment on Frame',
+        : 'Pin & Comment Here',
       icon: <MessageSquareIcon className="size-3.5 text-primary" />,
       onSelect: () => {
-        if (!pin && activeItem) {
+        if (!pin && contextMenu) {
+          dropPinAtEvent(contextMenu.clientX, contextMenu.clientY);
+        } else if (!pin && activeItem) {
           onSelectionAnchorChange?.({
             mediaId: activeItem.id,
             label: activeItem.title,
@@ -387,6 +406,19 @@ export function MediaStudio({
           </div>
 
           <div className="flex items-center gap-2">
+            {activeItem && (
+              <Button
+                type="button"
+                variant={pinMode ? 'paper' : 'outline'}
+                size="sm"
+                aria-pressed={pinMode}
+                onClick={() => setPinMode((m) => !m)}
+              >
+                <MapPinIcon data-icon="inline-start" />
+                {pinMode ? 'Pinning Active' : 'Pin Comment'}
+              </Button>
+            )}
+
             {hasCompare && (
               <ToggleGroup
                 value={[compareMode]}
@@ -459,15 +491,47 @@ export function MediaStudio({
             <div className="flex w-full max-w-4xl flex-col gap-3">
               <div
                 ref={stageRef}
-                onClick={(e) => dropPinAtEvent(e.clientX, e.clientY)}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  if (isCompareActive && !pinMode) {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    setDraggingSplit(true);
+                    updateSplitAtClientX(e.clientX);
+                  }
+                }}
+                onPointerMove={(e) => {
+                  if (draggingSplit && isCompareActive) {
+                    updateSplitAtClientX(e.clientX);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (draggingSplit) {
+                    setDraggingSplit(false);
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }
+                }}
+                onPointerCancel={() => setDraggingSplit(false)}
+                onClick={(e) => {
+                  if (pinMode) {
+                    dropPinAtEvent(e.clientX, e.clientY);
+                  }
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  dropPinAtEvent(e.clientX, e.clientY);
-                  setContextMenu({ x: e.clientX, y: e.clientY });
+                  setContextMenu({ x: e.clientX, y: e.clientY, clientX: e.clientX, clientY: e.clientY });
                 }}
-                className="relative w-full cursor-crosshair overflow-hidden rounded-[12px] border border-border bg-black"
+                className={cn(
+                  'relative w-full overflow-hidden rounded-[12px] border border-border bg-black',
+                  pinMode
+                    ? 'cursor-crosshair'
+                    : isCompareActive
+                      ? 'cursor-ew-resize'
+                      : 'cursor-default',
+                )}
               >
-                {activeItem.kind === 'image' && compareMode === 'compare' && hasCompare ? (
+                {isCompareActive ? (
                   <div className="relative aspect-video w-full select-none">
                     <img
                       src={activeSrc}
@@ -476,7 +540,7 @@ export function MediaStudio({
                       draggable={false}
                     />
                     <div
-                      className="absolute inset-0 overflow-hidden"
+                      className="pointer-events-none absolute inset-0 overflow-hidden"
                       style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
                     >
                       <img
@@ -487,17 +551,35 @@ export function MediaStudio({
                       />
                     </div>
                     <div
-                      className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-primary shadow"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Drag to adjust A/B compare split"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.stopPropagation();
+                        stageRef.current?.setPointerCapture?.(e.pointerId);
+                        setDraggingSplit(true);
+                        updateSplitAtClientX(e.clientX);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-0 bottom-0 z-10 -ml-3 flex w-6 cursor-ew-resize items-center justify-center"
                       style={{ left: `${splitPct}%` }}
                     >
-                      <div className="absolute top-1/2 -left-3 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow">
+                      <div className="h-full w-0.5 bg-white/90 shadow-[0_0_8px_rgba(0,0,0,0.6)]" />
+                      <div className="absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black/20 bg-[#ffffff] text-[11px] font-semibold text-[#08090a] shadow-md">
                         ↔
                       </div>
                     </div>
-                    <Badge variant="secondary" className="absolute top-3 left-3 text-[10px]">
+                    <Badge
+                      variant="secondary"
+                      className="pointer-events-none absolute top-3 left-3 border border-border bg-background/85 text-[10px] text-foreground backdrop-blur-sm"
+                    >
                       {activeItem.compareLabel || 'Before'}
                     </Badge>
-                    <Badge variant="default" className="absolute top-3 right-3 text-[10px]">
+                    <Badge
+                      variant="secondary"
+                      className="pointer-events-none absolute top-3 right-3 border border-border bg-background/85 text-[10px] text-foreground backdrop-blur-sm"
+                    >
                       {activeItem.version || 'Current'}
                     </Badge>
                   </div>
@@ -542,6 +624,7 @@ export function MediaStudio({
                       key={c.id}
                       type="button"
                       title={`${c.author}: ${c.body}`}
+                      onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
                         setPin({
@@ -571,7 +654,7 @@ export function MediaStudio({
                 {/* Active draft pin */}
                 {pin && (
                   <div
-                    className="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary ring-4 ring-primary/40"
+                    className="pointer-events-none absolute z-10 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#08090a] bg-cta ring-4 ring-cta/30"
                     style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
                   />
                 )}
@@ -673,11 +756,14 @@ export function MediaStudio({
                 </div>
               )}
 
-              {activeItem.description && (
-                <p className="text-center text-xs text-muted-foreground">
-                  {activeItem.description}
-                </p>
-              )}
+              <p className="text-center text-xs text-muted-foreground">
+                {pinMode
+                  ? 'Pin mode active — click anywhere on the frame to drop a spatial review marker.'
+                  : isCompareActive
+                    ? 'Drag anywhere on the frame or the ↔ handle to compare Before vs After, or toggle Pin Comment to annotate.'
+                    : activeItem.description ||
+                      'Toggle Pin Comment or right-click the frame to drop a spatial review pin.'}
+              </p>
             </div>
           )}
         </div>
