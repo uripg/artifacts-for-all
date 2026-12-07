@@ -9,6 +9,7 @@ import {
   verifyStandardWebhookSignature,
 } from '../lib/crypto.js';
 import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
+import { signWebhook, validateWebhookUrl } from '../lib/webhooks.js';
 import { buildOgTags, escapeAttr, pokkiOgMeta } from '../lib/og.js';
 import { KV_MAX_VALUE_BYTES, serializeKvValue, validateKvKey } from '../lib/runtime.js';
 import {
@@ -154,6 +155,17 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     expect(tags).not.toContain('<script>');
     expect(tags).toContain('content="Doc on Pokki');
     expect(buildOgTags(pokkiOgMeta(null, 'https://pokki.me/'))).toContain('og:title" content="Pokki"');
+  });
+
+  it('accepts only public https webhook URLs and signs payloads', async () => {
+    expect(validateWebhookUrl('https://hooks.example.com/pokki')).toBe('https://hooks.example.com/pokki');
+    expect(validateWebhookUrl('http://hooks.example.com/')).toBeNull();
+    expect(validateWebhookUrl('https://localhost/x')).toBeNull();
+    expect(validateWebhookUrl('https://10.0.0.1/x')).toBeNull();
+    expect(validateWebhookUrl('https://user:pw@example.com/')).toBeNull();
+    const a = await signWebhook('whsec_test_secret_1234', '{"a":1}', 1796680000);
+    expect(a).toMatch(/^t=1796680000,v1=[A-Za-z0-9+/]+=*$/);
+    expect(await signWebhook('whsec_test_secret_1234', '{"a":2}', 1796680000)).not.toBe(a);
   });
 
   it('infers Maker and Pro tiers from Polar product IDs', () => {

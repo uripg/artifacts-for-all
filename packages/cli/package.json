@@ -5,6 +5,9 @@
   "private": false,
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "pokki": "./dist/cli.js"
   },

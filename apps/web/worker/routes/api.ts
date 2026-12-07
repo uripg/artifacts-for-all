@@ -29,6 +29,7 @@ import {
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
 import { VERIFIED_USER_HEADER, encodeVerifiedUser, isPokkiOwner } from '../lib/commentIdentity.js';
+import { validateWebhookUrl } from '../lib/webhooks.js';
 
 // Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
 const trustedHeaders = new WeakSet<Headers>();
@@ -541,6 +542,33 @@ apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/kv', async (c) => {
   const body = await c.req.json().catch(() => null);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/kv', c.req.method, headers, body);
+});
+
+// Outbound webhooks for comments and edits: owner only, https only, HMAC-signed.
+apiRouter.on(['GET', 'PUT', 'DELETE'], '/artifacts/:id/webhook', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  const row = auth ? await getPokkiRow(c.env, id) : null;
+  if (!row || !isPokkiOwner(auth?.user.id, row)) {
+    return c.json({ error: 'Only the owner can manage webhooks' }, 403);
+  }
+  const headers = { 'Content-Type': 'application/json', 'X-Edit-Secret': row.edit_secret };
+  if (c.req.method !== 'PUT') {
+    return stub.fetch('https://do.internal/webhook', { method: c.req.method, headers });
+  }
+  const body = (await c.req.json().catch(() => null)) as { url?: unknown } | null;
+  const url = validateWebhookUrl(body?.url);
+  if (!url) return c.json({ error: 'Webhook URL must be a public https:// URL' }, 400);
+  const secret = randomToken(24, 'whsec_');
+  const res = await stub.fetch('https://do.internal/webhook', {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ url, secret }),
+  });
+  if (!res.ok) return res;
+  return c.json({ url, secret });
 });
 
 apiRouter.post('/artifacts/:id/secrets/rotate', async (c) => {

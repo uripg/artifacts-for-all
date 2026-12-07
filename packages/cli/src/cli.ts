@@ -153,6 +153,12 @@ async function apiJson(
   return { status: res.status, data };
 }
 
+function positionalId(args: string[]): string {
+  const id = args[0];
+  if (!id || id.startsWith('--')) throw new Error('Missing Pokki ID');
+  return id;
+}
+
 function requireAuthToken(cfg: PokkiConfig): string {
   if (!cfg.accessToken) {
     throw new Error('Not signed in. Run `pokki login` first to link your Pokki account.');
@@ -192,6 +198,8 @@ Usage:
   pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
   pokki get <id> [--json]
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
+  pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
+  pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki rotate <id>              (owner: new edit link, old one stops working)
   pokki delete <id>
   pokki upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
@@ -1081,6 +1089,88 @@ async function main() {
     }
     console.log(JSON.stringify(res.data, null, 2));
     return;
+  }
+
+  if (cmd === 'watch') {
+    const id = subcmd;
+    if (!id) throw new Error('Usage: pokki watch <id> [--json]');
+    const { flags } = parseFlags(rest);
+    if (typeof WebSocket === 'undefined') {
+      throw new Error('pokki watch needs Node.js 22 or newer (global WebSocket).');
+    }
+    const wsUrl = `${cfg.url.replace(/^http/, 'ws')}/ws/p/${id}`;
+    const writeToken = cfg.tokens[id]?.writeToken;
+    const seen = new Set<string>();
+    const emit = (event: string, data: Record<string, unknown>) => {
+      if (flags.json) {
+        console.log(JSON.stringify({ event, at: new Date().toISOString(), ...data }));
+      } else if (event === 'comment') {
+        const c = data.comment as { author?: string; role?: string; body?: string; id?: string };
+        console.log(`[comment] ${c.author} (${c.role}): ${c.body}  #${c.id}`);
+      } else {
+        console.log(`[${event}] ${JSON.stringify(data)}`);
+      }
+    };
+    let attempt = 0;
+    const connect = () => {
+      const ws = new WebSocket(wsUrl);
+      ws.onopen = () => {
+        attempt = 0;
+        if (writeToken) ws.send(JSON.stringify({ type: 'auth', writeToken }));
+      };
+      ws.onmessage = (ev) => {
+        if (typeof ev.data !== 'string') return;
+        const msg = JSON.parse(ev.data) as Record<string, unknown>;
+        if (msg.type === 'init' || msg.type === 'comments_sync') {
+          const comments = (msg.comments as Array<{ id: string }>) || [];
+          for (const c of comments) {
+            if (seen.has(c.id)) continue;
+            seen.add(c.id);
+            if (msg.type === 'comments_sync') emit('comment', { comment: c });
+          }
+          if (msg.type === 'init') {
+            emit('ready', { id, title: msg.title, version: msg.version, comments: comments.length });
+          }
+        } else if (msg.type === 'state_sync') {
+          emit('update', { version: msg.version, updatedAt: msg.updatedAt });
+        }
+      };
+      ws.onclose = () => {
+        attempt += 1;
+        const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
+        if (!flags.json) console.error(`Connection closed, reconnecting in ${delay / 1000}s…`);
+        setTimeout(connect, delay);
+      };
+    };
+    connect();
+    await new Promise<never>(() => {});
+  }
+
+  if (cmd === 'webhook') {
+    const id = positionalId(rest);
+    const { flags } = parseFlags(rest.slice(1));
+    const base = `${cfg.url}/api/v1/artifacts/${id}/webhook`;
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAuthToken(cfg)}` };
+    if (subcmd === 'set') {
+      const url = strFlag(flags, 'url');
+      if (!url) throw new Error('Usage: pokki webhook set <id> --url <https-url>');
+      const res = await apiJson(base, { method: 'PUT', headers, body: JSON.stringify({ url }) });
+      console.log(`Webhook: ${res.data.url}`);
+      console.log(`Signing secret (shown once): ${res.data.secret}`);
+      console.log('Verify X-Pokki-Signature "t=<unix>,v1=<base64>" = HMAC-SHA256(secret, "<t>.<raw body>").');
+      return;
+    }
+    if (subcmd === 'remove') {
+      await apiJson(base, { method: 'DELETE', headers });
+      console.log('Webhook removed.');
+      return;
+    }
+    if (subcmd === 'show') {
+      const res = await apiJson(base, { method: 'GET', headers });
+      console.log(res.data.url ? `Webhook: ${res.data.url}` : 'No webhook set.');
+      return;
+    }
+    throw new Error('Usage: pokki webhook <set|remove|show> <id> [--url <https-url>]');
   }
 
   if (cmd === 'rotate') {

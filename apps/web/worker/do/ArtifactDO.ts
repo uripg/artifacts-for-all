@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { signWebhook, validateWebhookUrl } from '../lib/webhooks.js';
 import {
   KV_MAX_KEYS,
   ROOM_MAX_PAYLOAD_BYTES,
@@ -318,8 +319,44 @@ export class ArtifactDO extends DurableObject<Env> {
     return { version: nextVersion, updatedAt: now };
   }
 
+  // Fire-and-forget signed webhook; pokki.updated is throttled to one per 10 s.
+  private fireWebhook(event: 'comment.created' | 'pokki.updated', data: unknown): void {
+    const url = this.getMeta('webhook_url');
+    const secret = this.getMeta('webhook_secret');
+    if (!url || !secret) return;
+    const now = Date.now();
+    if (event === 'pokki.updated') {
+      const last = Number(this.getMeta('webhook_last_update_at') || '0');
+      if (now - last < 10_000) return;
+      this.setMeta('webhook_last_update_at', String(now));
+    }
+    const body = JSON.stringify({ event, pokkiId: this.getMeta('id'), sentAt: now, data });
+    this.ctx.waitUntil(
+      (async () => {
+        try {
+          await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': 'pokki-webhooks/1',
+              'X-Pokki-Event': event,
+              'X-Pokki-Signature': await signWebhook(secret, body, Math.floor(now / 1000)),
+            },
+            body,
+          });
+        } catch {
+          // Delivery is best effort in v0.
+        }
+      })(),
+    );
+  }
+
   private broadcastJson(payload: unknown, excludeWs?: WebSocket): void {
     const msg = JSON.stringify(payload);
+    const p = payload as { type?: string; version?: number; updatedAt?: number } | null;
+    if (p?.type === 'state_sync') {
+      this.fireWebhook('pokki.updated', { version: p.version, updatedAt: p.updatedAt });
+    }
     for (const ws of this.ctx.getWebSockets()) {
       if (excludeWs && ws === excludeWs) continue;
       try {
@@ -1287,6 +1324,7 @@ export class ArtifactDO extends DurableObject<Env> {
       const comments = this.getAllComments();
       const created = comments.find((c) => c.id === id)!;
       this.broadcastJson({ type: 'comments_sync', comments });
+      this.fireWebhook('comment.created', { comment: created });
       return Response.json({ comment: created }, { status: 201 });
     }
 
@@ -1359,6 +1397,29 @@ export class ArtifactDO extends DurableObject<Env> {
         Date.now(),
       );
       return Response.json({ ok: true });
+    }
+
+    if (path === '/webhook') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      if (request.method === 'GET') {
+        return Response.json({ url: this.getMeta('webhook_url') });
+      }
+      if (request.method === 'DELETE') {
+        this.sql.exec("DELETE FROM meta WHERE key IN ('webhook_url', 'webhook_secret', 'webhook_last_update_at')");
+        return Response.json({ ok: true });
+      }
+      if (request.method === 'PUT') {
+        const body = (await request.json().catch(() => null)) as { url?: unknown; secret?: unknown } | null;
+        const url = validateWebhookUrl(body?.url);
+        if (!url || typeof body?.secret !== 'string' || body.secret.length < 16) {
+          return Response.json({ error: 'Invalid webhook url or secret' }, { status: 400 });
+        }
+        this.setMeta('webhook_url', url);
+        this.setMeta('webhook_secret', body.secret);
+        return Response.json({ url });
+      }
     }
 
     if (path === '/secrets/rotate' && request.method === 'POST') {

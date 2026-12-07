@@ -21,6 +21,8 @@ All commands accept `--json` for structured JSON output.
   `pokki get <id> [--json]`
   `pokki push <id> --file <jsonOrMdPath> [--title "<title>"]`
   `pokki delete <id>`
+  `pokki watch <id> [--json]` (stream new comments and edits as they happen; leave it running while a human reviews)
+  `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` events to your endpoint)
   `pokki rotate <id>` (owner only: mint a new edit link, old edit links stop working)
 - **Assemble Multi-Artifact Workspaces on a Canvas**:
   `pokki canvas add-page <canvasId> --title "<page>" [--x N] [--y N] [--width N] [--height N]`
