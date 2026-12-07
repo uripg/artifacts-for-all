@@ -399,6 +399,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM assets');
       this.sql.exec('DELETE FROM yjs_updates');
       this.sql.exec('DELETE FROM form_responses');
+      this.sql.exec('DELETE FROM sub_artifact_secrets');
 
       this.setMeta('initialized', '1');
       this.setMeta('deleted', '0');
@@ -450,6 +451,18 @@ export class ArtifactDO extends DurableObject<Env> {
       const nextTitle = body.title?.trim() || this.getMeta('title') || 'Untitled';
       const nextData =
         body.data !== undefined ? parseArtifactData(type, body.data) : current.data;
+
+      if (type === 'canvas') {
+        const selfId = this.getMeta('id');
+        if (
+          selfId &&
+          (nextData as CanvasData).nodes.some(
+            (n) => n.kind === 'artifact' && n.artifactId.toLowerCase() === selfId.toLowerCase(),
+          )
+        ) {
+          return Response.json({ error: 'Cannot link a canvas artifact to itself' }, { status: 400 });
+        }
+      }
 
       this.setMeta('title', nextTitle);
       const { version, updatedAt } = this.persistNextVersion(
@@ -510,6 +523,14 @@ export class ArtifactDO extends DurableObject<Env> {
       }
       const body = (await request.json()) as { node: unknown; author?: string; message?: string };
       const node = CanvasNodeSchema.parse(body.node);
+      const selfId = this.getMeta('id');
+      if (
+        node.kind === 'artifact' &&
+        selfId &&
+        node.artifactId.toLowerCase() === selfId.toLowerCase()
+      ) {
+        return Response.json({ error: 'Cannot link a canvas artifact to itself' }, { status: 400 });
+      }
       const canvas = CanvasDataSchema.parse(this.getCurrentState().data);
       const idx = canvas.nodes.findIndex((n) => n.id === node.id);
       if (idx >= 0) {
@@ -1220,6 +1241,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM assets');
       this.sql.exec('DELETE FROM yjs_updates');
       this.sql.exec('DELETE FROM form_responses');
+      this.sql.exec('DELETE FROM sub_artifact_secrets');
       this.sql.exec('DELETE FROM meta');
       this.setMeta('deleted', '1');
       return Response.json({ ok: true });

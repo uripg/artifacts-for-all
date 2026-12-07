@@ -12,20 +12,21 @@ import {
   CheckSquareIcon,
   CopyIcon,
   ExternalLinkIcon,
+  FlagIcon,
   GanttChartIcon,
   KanbanIcon,
   MessageSquareIcon,
+  PencilIcon,
   PlusIcon,
   SaveIcon,
   SearchIcon,
   TableIcon,
   Trash2Icon,
-  UserIcon,
+  XIcon,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -36,7 +37,6 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
@@ -46,14 +46,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
@@ -73,15 +65,256 @@ interface BoardStudioProps {
   onOpenComments?: () => void;
 }
 
-const PRIORITY_BADGE_VARIANT: Record<
-  BoardCard['priority'],
-  'destructive' | 'default' | 'secondary' | 'outline'
-> = {
-  urgent: 'destructive',
-  high: 'default',
-  medium: 'secondary',
-  low: 'outline',
+type ColumnKind = 'backlog' | 'in_progress' | 'review' | 'done' | 'custom';
+
+interface ColumnTheme {
+  kind: ColumnKind;
+  accentHex: string;
+  barBgClass: string;
+  barEdgeClass: string;
+}
+
+const COLUMN_THEMES: Record<ColumnKind, ColumnTheme> = {
+  backlog: {
+    kind: 'backlog',
+    accentHex: '#62666d',
+    barBgClass: 'bg-muted/80 dark:bg-[#161718] text-foreground',
+    barEdgeClass: 'bg-[#62666d]',
+  },
+  in_progress: {
+    kind: 'in_progress',
+    accentHex: '#f59e0b',
+    barBgClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-200',
+    barEdgeClass: 'bg-[#f59e0b]',
+  },
+  review: {
+    kind: 'review',
+    accentHex: '#6366f1',
+    barBgClass: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200',
+    barEdgeClass: 'bg-[#6366f1]',
+  },
+  done: {
+    kind: 'done',
+    accentHex: '#27a644',
+    barBgClass: 'bg-[#27a644]/15 text-emerald-700 dark:text-emerald-200',
+    barEdgeClass: 'bg-[#27a644]',
+  },
+  custom: {
+    kind: 'custom',
+    accentHex: '#8a8f98',
+    barBgClass: 'bg-muted text-foreground',
+    barEdgeClass: 'bg-[#8a8f98]',
+  },
 };
+
+function getColumnTheme(col?: BoardColumn | null): ColumnTheme {
+  const key = `${col?.id || ''} ${col?.title || ''}`.toLowerCase();
+  if (/done|shipped|complete|closed|launch/.test(key)) return COLUMN_THEMES.done;
+  if (/review|qa|verify|audit/.test(key)) return COLUMN_THEMES.review;
+  if (/progress|doing|active|wip|build/.test(key)) return COLUMN_THEMES.in_progress;
+  if (/backlog|todo|queue|triage|idea/.test(key)) return COLUMN_THEMES.backlog;
+  return COLUMN_THEMES.custom;
+}
+
+function ColumnStatusGlyph({ col }: { col: BoardColumn }) {
+  const { kind } = getColumnTheme(col);
+  if (kind === 'done') {
+    return (
+      <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.5" fill="#27a644" />
+        <path
+          d="M5.2 8.1L7.1 10L10.9 6.2"
+          stroke="#08090a"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (kind === 'review') {
+    return (
+      <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="#6366f1" strokeWidth="1.5" opacity="0.35" />
+        <path
+          d="M8 2 A6 6 0 1 1 2 8 L8 8 Z"
+          fill="#6366f1"
+        />
+      </svg>
+    );
+  }
+  if (kind === 'in_progress') {
+    return (
+      <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="#f59e0b" strokeWidth="1.5" />
+        <path d="M8 2 A6 6 0 0 0 8 14 Z" fill="#f59e0b" />
+      </svg>
+    );
+  }
+  if (kind === 'backlog') {
+    return (
+      <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle
+          cx="8"
+          cy="8"
+          r="6"
+          stroke="#62666d"
+          strokeWidth="1.5"
+          strokeDasharray="2.5 2.5"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" stroke="#8a8f98" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+const PRIORITY_LABEL: Record<BoardCard['priority'], string> = {
+  urgent: 'Urgent',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+};
+
+function PriorityGlyph({
+  priority,
+  showLabel = false,
+}: {
+  priority: BoardCard['priority'];
+  showLabel?: boolean;
+}) {
+  const icon =
+    priority === 'urgent' ? (
+      <span
+        className="inline-flex size-3.5 items-center justify-center rounded-[3px] bg-[#eb5757]/18 text-[9.5px] font-bold leading-none text-[#eb5757]"
+        title="Priority: Urgent"
+      >
+        !
+      </span>
+    ) : (
+      <svg
+        className="size-3.5 shrink-0"
+        viewBox="0 0 14 14"
+        fill="none"
+        aria-label={`Priority: ${PRIORITY_LABEL[priority]}`}
+      >
+        <rect
+          x="1.5"
+          y="8.5"
+          width="2.5"
+          height="4"
+          rx="0.6"
+          fill={priority === 'high' ? '#f59e0b' : priority === 'medium' ? '#d0d6e0' : '#8a8f98'}
+        />
+        <rect
+          x="5.75"
+          y="5.5"
+          width="2.5"
+          height="7"
+          rx="0.6"
+          fill={priority === 'high' ? '#f59e0b' : priority === 'medium' ? '#d0d6e0' : 'currentColor'}
+          opacity={priority === 'low' ? 0.25 : 1}
+        />
+        <rect
+          x="10"
+          y="2"
+          width="2.5"
+          height="10.5"
+          rx="0.6"
+          fill={priority === 'high' ? '#f59e0b' : 'currentColor'}
+          opacity={priority === 'high' ? 1 : 0.25}
+        />
+      </svg>
+    );
+
+  if (!showLabel) return icon;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      {icon}
+      <span>{PRIORITY_LABEL[priority]}</span>
+    </span>
+  );
+}
+
+function getIssueKey(card: BoardCard, allCards: BoardCard[]): string {
+  const match = /(\d+)$/.exec(card.id);
+  if (match) {
+    return `AFA-${match[1]!.padStart(2, '0')}`;
+  }
+  const idx = allCards.findIndex((c) => c.id === card.id);
+  return `AFA-${String(Math.max(1, idx + 1)).padStart(2, '0')}`;
+}
+
+const DOT_PALETTE = ['#6366f1', '#02b8cc', '#27a644', '#8b5cf6', '#eb5757', '#f59e0b'];
+
+function hashString(input: string): number {
+  let h = 0;
+  for (let i = 0; i < input.length; i++) {
+    h = (h * 31 + input.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+function LabelPill({ label }: { label: string }) {
+  const dotColor = DOT_PALETTE[hashString(label) % DOT_PALETTE.length]!;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2 py-0.5 text-[10.5px] leading-none text-foreground/85 dark:bg-white/[0.03]">
+      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+const AVATAR_TONES = [
+  'bg-indigo-500/20 text-indigo-300',
+  'bg-emerald-500/20 text-emerald-300',
+  'bg-amber-500/20 text-amber-300',
+  'bg-cyan-500/20 text-cyan-300',
+  'bg-violet-500/20 text-violet-300',
+];
+
+function AssigneeAvatar({ name, showName = false }: { name: string; showName?: boolean }) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const initials =
+    parts.length >= 2
+      ? `${parts[0]![0]}${parts[1]![0]}`.toUpperCase()
+      : name.trim().slice(0, 2).toUpperCase();
+  const tone = AVATAR_TONES[hashString(name) % AVATAR_TONES.length]!;
+
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5" title={name}>
+      <span
+        className={cn(
+          'inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[9.5px] font-[510] ring-1 ring-border',
+          tone,
+        )}
+      >
+        {initials}
+      </span>
+      {showName && <span className="truncate text-xs text-muted-foreground">{name}</span>}
+    </span>
+  );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatShortDate(iso?: string): string {
+  if (!iso) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  if (m) {
+    const mon = MONTHS[Math.max(0, Math.min(11, Number(m[2]) - 1))];
+    return `${mon} ${Number(m[3])}`;
+  }
+  const ts = Date.parse(iso);
+  if (Number.isFinite(ts)) {
+    const d = new Date(ts);
+    return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  }
+  return iso;
+}
 
 export function BoardStudio({
   data,
@@ -96,7 +329,11 @@ export function BoardStudio({
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<BoardCard | null>(null);
+  const [labelsInput, setLabelsInput] = useState('');
   const [dragCardId, setDragCardId] = useState<string | null>(null);
+  const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+  const [quickAddColId, setQuickAddColId] = useState<string | null>(null);
+  const [quickAddTitle, setQuickAddTitle] = useState('');
   const [newCheckItem, setNewCheckItem] = useState('');
   const [addColOpen, setAddColOpen] = useState(false);
   const [newColTitle, setNewColTitle] = useState('');
@@ -125,6 +362,12 @@ export function BoardStudio({
     );
   };
 
+  const openEditCard = (card: BoardCard) => {
+    setLabelsInput(card.labels.join(', '));
+    setNewCheckItem('');
+    setEditingCard(card);
+  };
+
   const filteredCards = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.cards
@@ -134,11 +377,21 @@ export function BoardStudio({
         return (
           c.title.toLowerCase().includes(q) ||
           (c.description || '').toLowerCase().includes(q) ||
-          (c.assignee || '').toLowerCase().includes(q)
+          (c.assignee || '').toLowerCase().includes(q) ||
+          c.labels.some((l) => l.toLowerCase().includes(q))
         );
       })
       .sort((a, b) => a.order - b.order);
   }, [data.cards, search, priorityFilter]);
+
+  const doneCountTotal = useMemo(
+    () =>
+      filteredCards.filter((card) => {
+        const col = data.columns.find((c) => c.id === card.columnId);
+        return getColumnTheme(col).kind === 'done';
+      }).length,
+    [filteredCards, data.columns],
+  );
 
   const moveCardToColumn = (cardId: string, columnId: string) => {
     if (!canEdit) return;
@@ -149,12 +402,23 @@ export function BoardStudio({
     );
   };
 
-  const addCardToColumn = (columnId: string) => {
+  const setCardPriority = (cardId: string, priority: BoardCard['priority']) => {
     if (!canEdit) return;
+    const cards = data.cards.map((c) => (c.id === cardId ? { ...c, priority } : c));
+    onChange(
+      { ...data, cards },
+      { checkpoint: true, message: `Set priority to ${priority}` },
+    );
+  };
+
+  const addCardToColumn = (columnId: string, title = 'New Issue', openModal = false) => {
+    if (!canEdit) return;
+    const trimmed = title.trim();
+    if (!trimmed) return;
     const card: BoardCard = {
       id: `card-${Date.now().toString(36)}`,
       columnId,
-      title: 'New Task',
+      title: trimmed,
       description: '',
       priority: 'medium',
       labels: [],
@@ -163,20 +427,35 @@ export function BoardStudio({
     };
     onChange(
       { ...data, cards: [...data.cards, card] },
-      { checkpoint: true, message: 'Added board card' },
+      { checkpoint: true, message: `Added "${trimmed}"` },
     );
     selectCard(card);
-    setEditingCard(card);
+    if (openModal) openEditCard(card);
+  };
+
+  const submitQuickAdd = (columnId: string) => {
+    const trimmed = quickAddTitle.trim();
+    if (!trimmed) return;
+    addCardToColumn(columnId, trimmed, false);
+    setQuickAddTitle('');
   };
 
   const saveCardEdits = (updated: BoardCard) => {
     if (!canEdit) return;
+    const parsedLabels = labelsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextCard: BoardCard = {
+      ...updated,
+      labels: parsedLabels,
+    };
     onChange(
       {
         ...data,
-        cards: data.cards.map((c) => (c.id === updated.id ? updated : c)),
+        cards: data.cards.map((c) => (c.id === nextCard.id ? nextCard : c)),
       },
-      { checkpoint: true, message: `Updated "${updated.title}"` },
+      { checkpoint: true, message: `Updated "${nextCard.title}"` },
     );
     setEditingCard(null);
   };
@@ -203,16 +482,25 @@ export function BoardStudio({
     ...(canEdit
       ? [
           {
-            label: 'Edit Details',
-            icon: <CheckSquareIcon className="size-3.5 text-muted-foreground" />,
-            onSelect: () => setEditingCard(card),
+            label: 'Edit Issue',
+            icon: <PencilIcon className="size-3.5 text-muted-foreground" />,
+            onSelect: () => openEditCard(card),
           },
+          { type: 'separator' } as const,
           ...data.columns
             .filter((col) => col.id !== card.columnId)
             .map((col) => ({
               label: `Move to ${col.title}`,
               icon: <ArrowRightIcon className="size-3.5 text-muted-foreground" />,
               onSelect: () => moveCardToColumn(card.id, col.id),
+            })),
+          { type: 'separator' } as const,
+          ...(['urgent', 'high', 'medium', 'low'] as const)
+            .filter((p) => p !== card.priority)
+            .map((p) => ({
+              label: `Priority: ${PRIORITY_LABEL[p]}`,
+              icon: <FlagIcon className="size-3.5 text-muted-foreground" />,
+              onSelect: () => setCardPriority(card.id, p),
             })),
           { type: 'separator' } as const,
           {
@@ -231,7 +519,7 @@ export function BoardStudio({
             },
           },
           {
-            label: 'Delete Card',
+            label: 'Delete Issue',
             icon: <Trash2Icon className="size-3.5" />,
             danger: true,
             onSelect: () => deleteCard(card.id),
@@ -252,13 +540,18 @@ export function BoardStudio({
     if (ms.length === 0) return null;
     const min = Math.min(...ms);
     const max = Math.max(...ms, min + 86_400_000);
-    return { min, max, span: max - min || 1 };
+    const span = max - min || 1;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((pct) => {
+      const d = new Date(min + span * pct);
+      return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+    });
+    return { min, max, span, ticks };
   }, [filteredCards]);
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             value={[view]}
@@ -286,13 +579,13 @@ export function BoardStudio({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search cards..."
-              className="h-8 w-40 pl-8 text-xs"
+              placeholder="Filter issues..."
+              className="h-7 w-44 pl-7 text-xs"
             />
           </div>
 
           <Select value={priorityFilter} onValueChange={(v) => setPriorityFilter(v || 'all')}>
-            <SelectTrigger size="sm" className="w-32">
+            <SelectTrigger size="sm" className="h-7 w-32 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -306,11 +599,25 @@ export function BoardStudio({
             </SelectContent>
           </Select>
 
+          <span className="hidden rounded-[4px] border border-border/80 bg-muted/30 px-2 py-0.5 font-mono text-[11px] text-muted-foreground xl:inline-flex">
+            {filteredCards.length} issues · {doneCountTotal} done
+          </span>
+
           {selectedCard && (
             <SelectionActionBar className="afa-board-selection-actions">
-              <Badge variant="secondary" className="max-w-44 justify-start">
+              <Badge variant="secondary" className="max-w-48 justify-start gap-1.5">
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {getIssueKey(selectedCard, data.cards)}
+                </span>
                 <span className="truncate">{selectedCard.title}</span>
               </Badge>
+              {canEdit && (
+                <SelectionActionButton
+                  icon={<PencilIcon className="size-3 text-muted-foreground" />}
+                  label="Edit"
+                  onClick={() => openEditCard(selectedCard)}
+                />
+              )}
               <SelectionActionButton
                 icon={<MessageSquareIcon className="size-3 text-primary" />}
                 label="Comment"
@@ -343,10 +650,10 @@ export function BoardStudio({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => addCardToColumn(data.columns[0]?.id || 'backlog')}
+              onClick={() => addCardToColumn(data.columns[0]?.id || 'backlog', 'New Issue', true)}
             >
               <PlusIcon data-icon="inline-start" />
-              Card
+              Issue
             </Button>
             <Button
               type="button"
@@ -361,60 +668,96 @@ export function BoardStudio({
         )}
       </div>
 
-      {/* Main Content */}
+      {/* Kanban View */}
       {view === 'kanban' && (
-        <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto p-4">
+        <div className="flex min-h-0 flex-1 gap-3.5 overflow-x-auto bg-background p-4">
           {data.columns.map((col) => {
             const cards = filteredCards.filter((c) => c.columnId === col.id);
+            const isOver = dragOverColId === col.id && dragCardId !== null;
+            const overLimit = Boolean(col.limit && cards.length > col.limit);
+
             return (
               <div
                 key={col.id}
                 onDragOver={(e) => {
-                  if (canEdit) e.preventDefault();
+                  if (!canEdit) return;
+                  e.preventDefault();
+                  if (dragOverColId !== col.id) setDragOverColId(col.id);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverColId((cur) => (cur === col.id ? null : cur));
+                  }
                 }}
                 onDrop={() => {
                   if (dragCardId) moveCardToColumn(dragCardId, col.id);
                   setDragCardId(null);
+                  setDragOverColId(null);
                 }}
-                className="flex w-76 shrink-0 flex-col rounded-[12px] border border-border bg-card/60 p-2.5"
+                className={cn(
+                  'flex w-[312px] shrink-0 flex-col rounded-[12px] border transition-colors',
+                  isOver
+                    ? 'border-foreground/30 bg-muted/45 dark:border-white/25 dark:bg-[#121417]'
+                    : 'border-border/75 bg-muted/25 dark:bg-[#0c0d0e]',
+                )}
               >
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold">{col.title}</span>
-                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                {/* Column Header */}
+                <div className="flex items-center justify-between px-3 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ColumnStatusGlyph col={col} />
+                    <span className="truncate text-[13px] font-[510] tracking-[-0.01em] text-foreground">
+                      {col.title}
+                    </span>
+                    <span
+                      className={cn(
+                        'font-mono text-[11px]',
+                        overLimit ? 'text-[#eb5757]' : 'text-muted-foreground',
+                      )}
+                    >
                       {cards.length}
                       {col.limit ? `/${col.limit}` : ''}
-                    </Badge>
+                    </span>
                   </div>
                   {canEdit && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      onClick={() => addCardToColumn(col.id)}
+                      onClick={() => {
+                        setQuickAddColId(col.id);
+                        setQuickAddTitle('');
+                      }}
                       aria-label={`Add card to ${col.title}`}
+                      className="text-muted-foreground hover:text-foreground"
                     >
                       <PlusIcon />
                     </Button>
                   )}
                 </div>
 
+                {/* Cards Scroll List */}
                 <ScrollArea className="min-h-0 flex-1">
-                  <div className="flex flex-col gap-2 pr-1">
+                  <div className="flex flex-col gap-2 px-2 pb-2">
                     {cards.map((card) => {
                       const doneCount = card.checklist.filter((i) => i.done).length;
                       const totalCount = card.checklist.length;
                       const selected = selectedCardId === card.id;
+                      const issueKey = getIssueKey(card, data.cards);
+                      const checkPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
                       return (
-                        <Card
+                        <div
                           key={card.id}
                           id={`board-card-${card.id}`}
-                          size="sm"
                           draggable={canEdit}
                           onDragStart={() => setDragCardId(card.id)}
+                          onDragEnd={() => {
+                            setDragCardId(null);
+                            setDragOverColId(null);
+                          }}
                           onClick={() => selectCard(card)}
                           onDoubleClick={() => {
-                            if (canEdit) setEditingCard(card);
+                            if (canEdit) openEditCard(card);
                           }}
                           onContextMenu={(e) => {
                             e.preventDefault();
@@ -423,240 +766,439 @@ export function BoardStudio({
                             setContextMenu({ x: e.clientX, y: e.clientY, cardId: card.id });
                           }}
                           className={cn(
-                            'cursor-pointer transition hover:ring-1 hover:ring-primary/50',
-                            selected && 'ring-2 ring-primary',
+                            'group relative cursor-pointer rounded-[10px] border bg-card p-3 text-left transition-all dark:bg-[#121315] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]',
+                            selected
+                              ? 'border-foreground/45 ring-1 ring-foreground/15 dark:border-white/35 dark:bg-[#16181c]'
+                              : 'border-border/90 hover:border-foreground/25 dark:hover:border-[#383b3f] dark:hover:bg-[#16181b]',
+                            dragCardId === card.id && 'opacity-45',
                           )}
                         >
-                          <CardContent className="flex flex-col gap-2 py-2.5 text-xs">
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="font-medium leading-snug">{card.title}</span>
-                              <Badge
-                                variant={PRIORITY_BADGE_VARIANT[card.priority]}
-                                className="h-4 shrink-0 px-1.5 text-[9px] uppercase"
-                              >
-                                {card.priority}
-                              </Badge>
+                          {card.priority === 'urgent' && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-2.5 bottom-2.5 left-0 w-[2px] rounded-r bg-[#eb5757]"
+                            />
+                          )}
+
+                          {/* Row 1: Issue Key + Priority + Assignee */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10.5px] tracking-[-0.01em] text-muted-foreground">
+                              {issueKey}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <PriorityGlyph priority={card.priority} />
+                              {card.assignee && <AssigneeAvatar name={card.assignee} />}
                             </div>
+                          </div>
 
-                            {card.description && (
-                              <p className="line-clamp-2 text-[11px] text-muted-foreground">
-                                {card.description}
-                              </p>
-                            )}
+                          {/* Row 2: Title + Optional 2-line Description */}
+                          <div className="mt-1.5 text-[13px] font-[510] leading-[1.35] tracking-[-0.01em] text-foreground">
+                            {card.title}
+                          </div>
+                          {card.description && (
+                            <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.45] text-muted-foreground">
+                              {card.description}
+                            </p>
+                          )}
 
-                            {card.labels.length > 0 && (
-                              <div className="flex flex-wrap gap-1">
-                                {card.labels.map((lbl) => (
-                                  <Badge
-                                    key={lbl}
-                                    variant="outline"
-                                    className="h-4 px-1.5 text-[10px]"
-                                  >
-                                    {lbl}
-                                  </Badge>
-                                ))}
-                              </div>
-                            )}
+                          {/* Row 3: Chromatic Dot Label Pills */}
+                          {card.labels.length > 0 && (
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {card.labels.map((lbl) => (
+                                <LabelPill key={lbl} label={lbl} />
+                              ))}
+                            </div>
+                          )}
 
-                            {totalCount > 0 && (
-                              <div className="flex flex-col gap-1">
-                                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                                  <span>Checklist</span>
-                                  <span>
-                                    {doneCount}/{totalCount}
-                                  </span>
-                                </div>
-                                <Progress value={(doneCount / totalCount) * 100} />
-                              </div>
-                            )}
-
-                            {(card.assignee || card.dueDate || card.linkedArtifactUrl) && (
-                              <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-muted-foreground">
-                                <span className="flex items-center gap-1 truncate">
-                                  {card.assignee && (
-                                    <>
-                                      <UserIcon className="size-3" />
-                                      {card.assignee}
-                                    </>
-                                  )}
-                                </span>
-                                <span className="flex items-center gap-2">
-                                  {card.dueDate && (
-                                    <span className="flex items-center gap-1 font-mono">
-                                      <CalendarIcon className="size-3" />
-                                      {card.dueDate}
+                          {/* Row 4: Micro-Checklist & Dates Footer */}
+                          {(totalCount > 0 || card.dueDate || card.linkedArtifactUrl) && (
+                            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-[10.5px] text-muted-foreground">
+                              <div className="flex items-center gap-2">
+                                {totalCount > 0 && (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <CheckSquareIcon
+                                      className={cn(
+                                        'size-3',
+                                        doneCount === totalCount
+                                          ? 'text-[#27a644]'
+                                          : 'text-muted-foreground',
+                                      )}
+                                    />
+                                    <span className="font-mono text-[10.5px]">
+                                      {doneCount}/{totalCount}
                                     </span>
-                                  )}
-                                  {card.linkedArtifactUrl && (
-                                    <a
-                                      href={card.linkedArtifactUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      onClick={(e) => e.stopPropagation()}
-                                      className="text-primary hover:underline"
-                                    >
-                                      <ExternalLinkIcon className="size-3" />
-                                    </a>
-                                  )}
-                                </span>
+                                    <span className="h-[3px] w-12 overflow-hidden rounded-full bg-border">
+                                      <span
+                                        className={cn(
+                                          'block h-full rounded-full transition-all',
+                                          doneCount === totalCount
+                                            ? 'bg-[#27a644]'
+                                            : 'bg-[#8a8f98]',
+                                        )}
+                                        style={{ width: `${checkPct}%` }}
+                                      />
+                                    </span>
+                                  </span>
+                                )}
                               </div>
-                            )}
-                          </CardContent>
-                        </Card>
+
+                              <div className="flex items-center gap-2">
+                                {card.dueDate && (
+                                  <span className="inline-flex items-center gap-1 font-mono text-[10.5px]">
+                                    <CalendarIcon className="size-3" />
+                                    {formatShortDate(card.dueDate)}
+                                  </span>
+                                )}
+                                {card.linkedArtifactUrl && (
+                                  <a
+                                    href={card.linkedArtifactUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-muted-foreground transition-colors hover:text-foreground"
+                                    title="Open linked artifact"
+                                  >
+                                    <ExternalLinkIcon className="size-3" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
+
+                    {isOver && (
+                      <div className="flex h-11 items-center justify-center rounded-[10px] border border-dashed border-foreground/25 bg-foreground/[0.03] font-mono text-[11px] text-muted-foreground">
+                        Drop issue here
+                      </div>
+                    )}
                   </div>
                 </ScrollArea>
+
+                {/* Inline Quick-Add Footer */}
+                {canEdit && (
+                  <div className="border-t border-border/50 p-2">
+                    {quickAddColId === col.id ? (
+                      <div className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-card p-2 dark:bg-[#121315]">
+                        <Input
+                          autoFocus
+                          value={quickAddTitle}
+                          onChange={(e) => setQuickAddTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              submitQuickAdd(col.id);
+                            } else if (e.key === 'Escape') {
+                              setQuickAddColId(null);
+                              setQuickAddTitle('');
+                            }
+                          }}
+                          placeholder="Issue title (Enter to add)..."
+                          className="h-7 text-xs"
+                        />
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => {
+                              setQuickAddColId(null);
+                              setQuickAddTitle('');
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="paper"
+                            size="xs"
+                            onClick={() => submitQuickAdd(col.id)}
+                          >
+                            Add
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickAddColId(col.id);
+                          setQuickAddTitle('');
+                        }}
+                        className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-[11.5px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+                      >
+                        <PlusIcon className="size-3.5" />
+                        <span>Add issue</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
+      {/* Grouped List (Table) View */}
       {view === 'table' && (
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="mx-auto max-w-6xl p-5">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">All Cards ({filteredCards.length})</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Title</TableHead>
-                      <TableHead>Column</TableHead>
-                      <TableHead>Priority</TableHead>
-                      <TableHead>Assignee</TableHead>
-                      <TableHead>Dates</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredCards.map((card) => {
-                      const col = data.columns.find((c) => c.id === card.columnId);
-                      return (
-                        <TableRow
-                          key={card.id}
-                          onClick={() => selectCard(card)}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            selectCard(card);
-                            setContextMenu({ x: e.clientX, y: e.clientY, cardId: card.id });
-                          }}
-                          className="cursor-pointer"
-                        >
-                          <TableCell className="font-medium">{card.title}</TableCell>
-                          <TableCell>
-                            {canEdit ? (
-                              <Select
-                                value={card.columnId}
-                                onValueChange={(v) => {
-                                  if (v) moveCardToColumn(card.id, v);
-                                }}
-                              >
-                                <SelectTrigger size="sm" className="h-7 w-32 text-xs">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectGroup>
-                                    {data.columns.map((c) => (
-                                      <SelectItem key={c.id} value={c.id}>
-                                        {c.title}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectGroup>
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Badge variant="outline">{col?.title || card.columnId}</Badge>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={PRIORITY_BADGE_VARIANT[card.priority]}>
-                              {card.priority}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {card.assignee || '—'}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">
-                            {card.startDate || card.dueDate
-                              ? `${card.startDate || '?'} → ${card.dueDate || '?'}`
-                              : '—'}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
-        </ScrollArea>
-      )}
-
-      {view === 'timeline' && (
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="mx-auto max-w-6xl p-5">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Roadmap Timeline</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {!timelineBounds ? (
-                  <div className="py-10 text-center text-xs text-muted-foreground">
-                    Add start or due dates to cards to visualize the roadmap timeline.
-                  </div>
-                ) : (
-                  filteredCards.map((card) => {
-                    const sMs = card.startDate ? Date.parse(card.startDate) : timelineBounds.min;
-                    const eMs = card.dueDate ? Date.parse(card.dueDate) : sMs + 86_400_000;
-                    const leftPct = Math.max(
-                      0,
-                      Math.min(92, ((sMs - timelineBounds.min) / timelineBounds.span) * 100),
-                    );
-                    const widthPct = Math.max(
-                      8,
-                      Math.min(100 - leftPct, ((eMs - sMs) / timelineBounds.span) * 100),
-                    );
-                    const col = data.columns.find((c) => c.id === card.columnId);
-                    return (
-                      <div
-                        key={card.id}
-                        onClick={() => selectCard(card)}
-                        className="grid cursor-pointer grid-cols-12 items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-muted/40"
+        <ScrollArea className="min-h-0 flex-1 bg-background">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 p-5">
+            {data.columns.map((col) => {
+              const colCards = filteredCards.filter((c) => c.columnId === col.id);
+              return (
+                <div
+                  key={col.id}
+                  className="overflow-hidden rounded-[12px] border border-border bg-card dark:bg-[#0f1011]"
+                >
+                  <div className="flex items-center justify-between border-b border-border bg-muted/35 px-3.5 py-2 dark:bg-[#131416]">
+                    <div className="flex items-center gap-2">
+                      <ColumnStatusGlyph col={col} />
+                      <span className="text-[13px] font-[510] tracking-[-0.01em] text-foreground">
+                        {col.title}
+                      </span>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {colCards.length}
+                      </span>
+                    </div>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => addCardToColumn(col.id, 'New Issue', true)}
+                        aria-label={`Add card to ${col.title}`}
                       >
-                        <div className="col-span-4 min-w-0">
-                          <div className="truncate text-xs font-medium">{card.title}</div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {col?.title} · {card.assignee || 'Unassigned'}
-                          </div>
-                        </div>
-                        <div className="relative col-span-8 h-6 rounded-full bg-muted/50">
+                        <PlusIcon />
+                      </Button>
+                    )}
+                  </div>
+
+                  {colCards.length === 0 ? (
+                    <div className="px-3.5 py-4 text-xs text-muted-foreground">
+                      No issues in {col.title}.
+                    </div>
+                  ) : (
+                    <div>
+                      {colCards.map((card) => {
+                        const doneCount = card.checklist.filter((i) => i.done).length;
+                        const totalCount = card.checklist.length;
+                        const selected = selectedCardId === card.id;
+                        return (
                           <div
-                            className="absolute top-1 bottom-1 flex items-center rounded-full bg-primary px-2.5 text-[10px] font-medium text-primary-foreground shadow-sm"
-                            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                            key={card.id}
+                            onClick={() => selectCard(card)}
+                            onDoubleClick={() => {
+                              if (canEdit) openEditCard(card);
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              selectCard(card);
+                              setContextMenu({ x: e.clientX, y: e.clientY, cardId: card.id });
+                            }}
+                            className={cn(
+                              'flex min-h-10 cursor-pointer items-center gap-3 border-b border-border/60 px-3.5 py-2 text-xs transition-colors last:border-b-0 hover:bg-accent/35',
+                              selected && 'bg-accent/50',
+                            )}
                           >
-                            <span className="truncate font-mono">
-                              {card.startDate || ''} → {card.dueDate || ''}
+                            <PriorityGlyph priority={card.priority} />
+                            <span className="w-14 shrink-0 font-mono text-[11px] text-muted-foreground">
+                              {getIssueKey(card, data.cards)}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[13px] font-[510] text-foreground">
+                              {card.title}
+                            </span>
+
+                            <div className="hidden items-center gap-1.5 md:flex">
+                              {card.labels.slice(0, 2).map((lbl) => (
+                                <LabelPill key={lbl} label={lbl} />
+                              ))}
+                            </div>
+
+                            {totalCount > 0 && (
+                              <span className="hidden items-center gap-1 rounded-[4px] border border-border/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-flex">
+                                {doneCount}/{totalCount}
+                              </span>
+                            )}
+
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-32 shrink-0"
+                            >
+                              {canEdit ? (
+                                <Select
+                                  value={card.columnId}
+                                  onValueChange={(v) => {
+                                    if (v) moveCardToColumn(card.id, v);
+                                  }}
+                                >
+                                  <SelectTrigger size="sm" className="h-7 w-full text-xs">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectGroup>
+                                      {data.columns.map((c) => (
+                                        <SelectItem key={c.id} value={c.id}>
+                                          {c.title}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectGroup>
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Badge variant="outline">{col.title}</Badge>
+                              )}
+                            </div>
+
+                            <div className="hidden w-28 shrink-0 lg:block">
+                              {card.assignee ? (
+                                <AssigneeAvatar name={card.assignee} showName />
+                              ) : (
+                                <span className="text-xs text-muted-foreground">—</span>
+                              )}
+                            </div>
+
+                            <span className="w-28 shrink-0 text-right font-mono text-[11px] text-muted-foreground">
+                              {card.startDate || card.dueDate
+                                ? `${formatShortDate(card.startDate) || '?'} → ${formatShortDate(card.dueDate) || '?'}`
+                                : '—'}
                             </span>
                           </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </CardContent>
-            </Card>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </ScrollArea>
       )}
 
-      {/* Edit Card Dialog */}
+      {/* Roadmap Timeline View */}
+      {view === 'timeline' && (
+        <ScrollArea className="min-h-0 flex-1 bg-background">
+          <div className="mx-auto max-w-6xl p-5">
+            <div className="overflow-hidden rounded-[12px] border border-border bg-card dark:bg-[#0f1011]">
+              <div className="flex items-center justify-between border-b border-border bg-muted/35 px-4 py-2.5 dark:bg-[#131416]">
+                <div className="flex items-center gap-2">
+                  <GanttChartIcon className="size-3.5 text-muted-foreground" />
+                  <span className="text-[13px] font-[510] tracking-[-0.01em] text-foreground">
+                    Roadmap Timeline
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {filteredCards.length} scheduled
+                </span>
+              </div>
+
+              {!timelineBounds ? (
+                <div className="py-12 text-center text-xs text-muted-foreground">
+                  Add start or due dates to cards to visualize the roadmap timeline.
+                </div>
+              ) : (
+                <div>
+                  {/* Date Axis Header */}
+                  <div className="grid grid-cols-12 items-center border-b border-border/80 bg-muted/20 px-4 py-2 text-[10.5px] text-muted-foreground dark:bg-[#111214]">
+                    <div className="col-span-4 font-mono uppercase tracking-wider">Issue</div>
+                    <div className="col-span-8 flex items-center justify-between font-mono">
+                      {timelineBounds.ticks.map((tick, idx) => (
+                        <span key={idx}>{tick}</span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Timeline Rows */}
+                  <div className="divide-y divide-border/60">
+                    {filteredCards.map((card) => {
+                      const sMs = card.startDate ? Date.parse(card.startDate) : timelineBounds.min;
+                      const eMs = card.dueDate ? Date.parse(card.dueDate) : sMs + 86_400_000;
+                      const leftPct = Math.max(
+                        0,
+                        Math.min(88, ((sMs - timelineBounds.min) / timelineBounds.span) * 100),
+                      );
+                      const widthPct = Math.max(
+                        12,
+                        Math.min(100 - leftPct, ((eMs - sMs) / timelineBounds.span) * 100),
+                      );
+                      const col = data.columns.find((c) => c.id === card.columnId);
+                      const theme = getColumnTheme(col);
+                      const selected = selectedCardId === card.id;
+
+                      return (
+                        <div
+                          key={card.id}
+                          onClick={() => selectCard(card)}
+                          onDoubleClick={() => {
+                            if (canEdit) openEditCard(card);
+                          }}
+                          className={cn(
+                            'grid cursor-pointer grid-cols-12 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/30',
+                            selected && 'bg-accent/45',
+                          )}
+                        >
+                          <div className="col-span-4 flex min-w-0 items-center gap-2.5">
+                            {col && <ColumnStatusGlyph col={col} />}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[12.5px] font-[510] text-foreground">
+                                {card.title}
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-muted-foreground">
+                                <span className="font-mono">{getIssueKey(card, data.cards)}</span>
+                                {card.assignee && <span>· {card.assignee}</span>}
+                              </div>
+                            </div>
+                            <PriorityGlyph priority={card.priority} />
+                          </div>
+
+                          <div className="relative col-span-8 h-7 rounded-[6px] border border-border/50 bg-muted/25 dark:bg-[#0b0c0d]">
+                            {/* Subtle Quarter Gridlines */}
+                            <span className="pointer-events-none absolute top-0 bottom-0 left-1/4 border-l border-border/35" />
+                            <span className="pointer-events-none absolute top-0 bottom-0 left-1/2 border-l border-border/35" />
+                            <span className="pointer-events-none absolute top-0 bottom-0 left-3/4 border-l border-border/35" />
+
+                            <div
+                              className={cn(
+                                'absolute top-1 bottom-1 flex items-center overflow-hidden rounded-[5px] border border-border/70 px-2 text-[10.5px] font-[510]',
+                                theme.barBgClass,
+                              )}
+                              style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                            >
+                              <span
+                                className={cn(
+                                  'mr-2 h-3.5 w-[2.5px] shrink-0 rounded-full',
+                                  theme.barEdgeClass,
+                                )}
+                              />
+                              <span className="truncate font-mono">
+                                {formatShortDate(card.startDate) || '—'} →{' '}
+                                {formatShortDate(card.dueDate) || '—'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </ScrollArea>
+      )}
+
+      {/* Edit Issue Dialog */}
       <Dialog open={Boolean(editingCard)} onOpenChange={(open) => !open && setEditingCard(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Edit Task Card</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              {editingCard && (
+                <Badge variant="outline" className="font-mono text-[10.5px]">
+                  {getIssueKey(editingCard, data.cards)}
+                </Badge>
+              )}
+              <span>Edit Issue</span>
+            </DialogTitle>
           </DialogHeader>
           {editingCard && (
             <div className="flex flex-col gap-3">
@@ -722,6 +1264,23 @@ export function BoardStudio({
                   <Input
                     value={editingCard.assignee || ''}
                     onChange={(e) => setEditingCard({ ...editingCard, assignee: e.target.value })}
+                    placeholder="e.g. Uri"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel>Labels (comma-separated)</FieldLabel>
+                  <Input
+                    value={labelsInput}
+                    onChange={(e) => setLabelsInput(e.target.value)}
+                    placeholder="infra, ui-sdk, q4"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel>Start date</FieldLabel>
+                  <Input
+                    type="date"
+                    value={editingCard.startDate || ''}
+                    onChange={(e) => setEditingCard({ ...editingCard, startDate: e.target.value })}
                   />
                 </Field>
                 <Field>
@@ -733,8 +1292,22 @@ export function BoardStudio({
                   />
                 </Field>
               </div>
+              <Field>
+                <FieldLabel>Linked Artifact URL</FieldLabel>
+                <Input
+                  value={editingCard.linkedArtifactUrl || ''}
+                  onChange={(e) =>
+                    setEditingCard({
+                      ...editingCard,
+                      linkedArtifactUrl: e.target.value || undefined,
+                    })
+                  }
+                  placeholder="https://artifacts.kedalen.dev/a/..."
+                  className="font-mono text-xs"
+                />
+              </Field>
               <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium">Checklist</span>
+                <span className="text-xs font-[510]">Checklist</span>
                 {editingCard.checklist.map((item) => (
                   <div key={item.id} className="flex items-center gap-2 text-xs">
                     <Checkbox
@@ -748,15 +1321,51 @@ export function BoardStudio({
                         })
                       }
                     />
-                    <span className={cn('flex-1', item.done && 'line-through text-muted-foreground')}>
+                    <span
+                      className={cn(
+                        'flex-1',
+                        item.done && 'text-muted-foreground line-through',
+                      )}
+                    >
                       {item.text}
                     </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() =>
+                        setEditingCard({
+                          ...editingCard,
+                          checklist: editingCard.checklist.filter((c) => c.id !== item.id),
+                        })
+                      }
+                      aria-label={`Remove checklist item ${item.text}`}
+                    >
+                      <XIcon className="size-3 text-muted-foreground" />
+                    </Button>
                   </div>
                 ))}
                 <div className="flex gap-1.5 pt-1">
                   <Input
                     value={newCheckItem}
                     onChange={(e) => setNewCheckItem(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newCheckItem.trim()) {
+                        e.preventDefault();
+                        setEditingCard({
+                          ...editingCard,
+                          checklist: [
+                            ...editingCard.checklist,
+                            {
+                              id: `chk-${Date.now().toString(36)}`,
+                              text: newCheckItem.trim(),
+                              done: false,
+                            },
+                          ],
+                        });
+                        setNewCheckItem('');
+                      }
+                    }}
                     placeholder="Add checklist step..."
                     className="h-7 text-xs"
                   />
@@ -790,7 +1399,11 @@ export function BoardStudio({
             <Button variant="outline" onClick={() => setEditingCard(null)}>
               Cancel
             </Button>
-            {editingCard && <Button onClick={() => saveCardEdits(editingCard)}>Save Card</Button>}
+            {editingCard && (
+              <Button variant="cta" onClick={() => saveCardEdits(editingCard)}>
+                Save Issue
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -814,6 +1427,7 @@ export function BoardStudio({
               Cancel
             </Button>
             <Button
+              variant="cta"
               onClick={() => {
                 const title = newColTitle.trim();
                 if (!title) return;

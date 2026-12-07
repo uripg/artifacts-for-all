@@ -980,6 +980,9 @@ function CanvasInner({
           throw new Error('Paste a valid /a/<uuid> URL or artifact UUID.');
         }
         const targetId = uuidMatch[1]!;
+        if (targetId.toLowerCase() === artifactId.toLowerCase()) {
+          throw new Error("You can't link a canvas to itself.");
+        }
         const secretMatch = /edit=([^&]+)/.exec(raw);
         const pastedSecret = secretMatch ? decodeURIComponent(secretMatch[1]!) : null;
         const targetArt = await getArtifact(targetId, pastedSecret);
