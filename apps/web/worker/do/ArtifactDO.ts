@@ -1308,6 +1308,30 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ comment: updated });
     }
 
+    if (path === '/secrets/rotate' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      const body = (await request.json().catch(() => null)) as { editSecretHash?: string } | null;
+      if (!body?.editSecretHash || !/^[0-9a-f]{64}$/.test(body.editSecretHash)) {
+        return Response.json({ error: 'Invalid secret hash' }, { status: 400 });
+      }
+      this.setMeta('edit_secret_hash', body.editSecretHash);
+      // Sockets authenticated with the old secret lose edit rights; they must re-auth.
+      for (const peer of this.ctx.getWebSockets()) {
+        const att = peer.deserializeAttachment() as WsAttachment | null;
+        if (att?.role !== 'editor') continue;
+        att.role = 'viewer';
+        peer.serializeAttachment(att);
+        try {
+          peer.send(JSON.stringify({ type: 'auth_revoked' }));
+        } catch {
+          // ignore closed sockets
+        }
+      }
+      return Response.json({ ok: true });
+    }
+
     if (path === '/delete' && request.method === 'POST') {
       const body = (await request.json().catch(() => null)) as { ownerDelete?: boolean } | null;
       if (!body?.ownerDelete && !(await this.checkWriteToken(request))) {

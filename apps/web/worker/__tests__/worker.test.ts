@@ -12,6 +12,7 @@ import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
 import {
   decodeVerifiedUser,
   encodeVerifiedUser,
+  isPokkiOwner,
   resolveCommentIdentity,
 } from '../lib/commentIdentity.js';
 import type { Env } from '../types.js';
@@ -122,6 +123,14 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     });
     expect(decodeVerifiedUser('%7B%22name%22%3A%22x%22%2C%22method%22%3A%22root%22%7D')).toBeNull();
     expect(decodeVerifiedUser('not json')).toBeNull();
+  });
+
+  it('only lets the owner rotate secrets, never an edit-link holder', () => {
+    const row = { owner_id: 'u1' };
+    expect(isPokkiOwner('u1', row)).toBe(true);
+    expect(isPokkiOwner('u2', row)).toBe(false);
+    expect(isPokkiOwner(undefined, row)).toBe(false);
+    expect(isPokkiOwner('u1', null)).toBe(false);
   });
 
   it('infers Maker and Pro tiers from Polar product IDs', () => {

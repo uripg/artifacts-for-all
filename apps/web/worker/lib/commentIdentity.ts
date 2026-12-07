@@ -22,6 +22,11 @@ export function decodeVerifiedUser(value: string | null): VerifiedUser | null {
   }
 }
 
+// Owner-only actions (rotating secrets, managing access) must check D1 ownership, never edit rights.
+export function isPokkiOwner(userId: string | undefined, row: { owner_id: string } | null): boolean {
+  return Boolean(userId && row && row.owner_id === userId);
+}
+
 export function resolveCommentIdentity(input: {
   verified: VerifiedUser | null;
   hasWriteToken: boolean;

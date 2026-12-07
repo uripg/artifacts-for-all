@@ -28,7 +28,7 @@ import {
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
-import { VERIFIED_USER_HEADER, encodeVerifiedUser } from '../lib/commentIdentity.js';
+import { VERIFIED_USER_HEADER, encodeVerifiedUser, isPokkiOwner } from '../lib/commentIdentity.js';
 
 // Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
 const trustedHeaders = new WeakSet<Headers>();
@@ -522,6 +522,33 @@ apiRouter.patch('/artifacts/:id', async (c) => {
     }
   }
   return res;
+});
+
+apiRouter.post('/artifacts/:id/secrets/rotate', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  const row = auth ? await getPokkiRow(c.env, id) : null;
+  // Owner only: a link holder must never be able to mint (and receive) a new secret.
+  if (!row || !isPokkiOwner(auth?.user.id, row)) {
+    return c.json({ error: 'Only the owner can rotate the edit link' }, 403);
+  }
+  const editSecret = randomToken(18);
+  const doRes = await stub.fetch('https://do.internal/secrets/rotate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Edit-Secret': row.edit_secret },
+    body: JSON.stringify({ editSecretHash: await sha256Hex(editSecret) }),
+  });
+  if (!doRes.ok) {
+    const err = await doRes.json().catch(() => ({ error: 'Rotation failed' }));
+    return c.json(err, doRes.status as 400 | 403 | 404);
+  }
+  await c.env.DB.prepare('UPDATE pokkis SET edit_secret = ?, updated_at = ? WHERE id = ?')
+    .bind(editSecret, Date.now(), id)
+    .run();
+  const { url, editUrl } = buildArtifactUrls(resolveAppOrigin(c.req.raw, c.env), id, editSecret);
+  return c.json({ id, url, editUrl, editSecret });
 });
 
 apiRouter.delete('/artifacts/:id', async (c) => {

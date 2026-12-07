@@ -257,6 +257,8 @@ export function ArtifactPage({
           setArtifact((prev) => (prev ? { ...prev, canEdit: true } : prev));
         } else if (msg.type === 'auth_error') {
           setEditSecret(null);
+        } else if (msg.type === 'auth_revoked') {
+          setArtifact((prev) => (prev ? { ...prev, canEdit: false } : prev));
         } else if (msg.type === 'state_sync') {
           setArtifact((prev) =>
             prev
@@ -823,6 +825,11 @@ export function ArtifactPage({
         <ShareModal
           artifactId={artifact.id}
           editSecret={artifact.canEdit ? editSecret : null}
+          canEdit={artifact.canEdit}
+          onEditSecretRotated={(secret) => {
+            setEditSecretForArtifact(artifactId, secret);
+            setEditSecret(secret);
+          }}
           onClose={() => setShareOpen(false)}
         />
       )}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckIcon, CopyIcon, LockIcon, PencilIcon, TerminalIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, LockIcon, PencilIcon, RefreshCwIcon, TerminalIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,15 +12,39 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { rotateEditSecret } from '../lib/api.js';
 
 interface ShareModalProps {
   artifactId: string;
   editSecret: string | null;
+  canEdit?: boolean;
+  onEditSecretRotated?: (editSecret: string) => void;
   onClose: () => void;
 }
 
-export function ShareModal({ artifactId, editSecret, onClose }: ShareModalProps) {
+export function ShareModal({
+  artifactId,
+  editSecret,
+  canEdit = false,
+  onEditSecretRotated,
+  onClose,
+}: ShareModalProps) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
+  const [rotateError, setRotateError] = useState<string | null>(null);
+
+  const rotate = async () => {
+    setRotating(true);
+    setRotateError(null);
+    try {
+      const res = await rotateEditSecret(artifactId);
+      onEditSecretRotated?.(res.editSecret);
+    } catch (err) {
+      setRotateError(err instanceof Error ? err.message : 'Failed to rotate edit link');
+    } finally {
+      setRotating(false);
+    }
+  };
   const origin = window.location.origin;
   const viewUrl = `${origin}/p/${artifactId}`;
   const editUrl = editSecret ? `${viewUrl}#edit=${editSecret}` : null;
@@ -95,6 +119,19 @@ export function ShareModal({ artifactId, editSecret, onClose }: ShareModalProps)
                 <Input readOnly value={editUrl} className="font-mono text-xs" />
               </AlertDescription>
             </Alert>
+          )}
+
+          {canEdit && (
+            <div className="flex flex-col gap-1">
+              <Button variant="outline" size="xs" onClick={() => void rotate()} disabled={rotating}>
+                <RefreshCwIcon data-icon="inline-start" />
+                {rotating ? 'Rotating…' : 'Rotate edit link (owner)'}
+              </Button>
+              <p className="text-[11px] text-muted-foreground">
+                Old edit links stop working and open editors drop to view-only.
+              </p>
+              {rotateError && <p className="text-[11px] text-destructive">{rotateError}</p>}
+            </div>
           )}
 
           <Card size="sm">

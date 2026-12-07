@@ -21,6 +21,7 @@ All commands accept `--json` for structured JSON output.
   `pokki get <id> [--json]`
   `pokki push <id> --file <jsonOrMdPath> [--title "<title>"]`
   `pokki delete <id>`
+  `pokki rotate <id>` (owner only: mint a new edit link, old edit links stop working)
 - **Assemble Multi-Artifact Workspaces on a Canvas**:
   `pokki canvas add-page <canvasId> --title "<page>" [--x N] [--y N] [--width N] [--height N]`
   `pokki canvas add-artifact <canvasId> --type <type> --title "<title>" [--file <jsonOrMd>] [--page <pageId>] [--x N] [--y N] [--json]`

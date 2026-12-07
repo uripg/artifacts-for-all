@@ -192,6 +192,7 @@ Usage:
   pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
   pokki get <id> [--json]
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
+  pokki rotate <id>              (owner: new edit link, old one stops working)
   pokki delete <id>
   pokki upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
   pokki canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
@@ -1079,6 +1080,22 @@ async function main() {
       });
     }
     console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'rotate') {
+    const id = subcmd;
+    if (!id) throw new Error('Usage: pokki rotate <id>');
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/secrets/rotate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${requireAuthToken(cfg)}` },
+    });
+    if (cfg.tokens[id]) {
+      cfg.tokens[id].editSecret = String(res.data.editSecret);
+      await saveConfig(cfg);
+    }
+    console.log(`New edit URL: ${res.data.editUrl}`);
+    console.log('Old edit links no longer work.');
     return;
   }
 

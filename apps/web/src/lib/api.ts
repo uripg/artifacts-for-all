@@ -274,6 +274,16 @@ export async function postComment(
   return data.comment;
 }
 
+export async function rotateEditSecret(id: string): Promise<{ editSecret: string; editUrl: string }> {
+  const res = await fetch(`/api/v1/artifacts/${id}/secrets/rotate`, {
+    method: 'POST',
+    credentials: 'same-origin',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to rotate edit link');
+  return data;
+}
+
 export async function toggleCommentResolved(
   id: string,
   commentId: string,
