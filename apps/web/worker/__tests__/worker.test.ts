@@ -9,6 +9,7 @@ import {
   verifyStandardWebhookSignature,
 } from '../lib/crypto.js';
 import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
+import { buildOgTags, escapeAttr, pokkiOgMeta } from '../lib/og.js';
 import { KV_MAX_VALUE_BYTES, serializeKvValue, validateKvKey } from '../lib/runtime.js';
 import {
   decodeVerifiedUser,
@@ -145,6 +146,14 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     expect(serializeKvValue(cyclic).ok).toBe(false);
+  });
+
+  it('escapes user titles in Open Graph tags', () => {
+    expect(escapeAttr('"><script>x</script>&\'')).toBe('&quot;&gt;&lt;script&gt;x&lt;/script&gt;&amp;&#39;');
+    const tags = buildOgTags(pokkiOgMeta({ title: '"/><script>alert(1)</script>', type: 'doc' }, 'https://pokki.me/p/x'));
+    expect(tags).not.toContain('<script>');
+    expect(tags).toContain('content="Doc on Pokki');
+    expect(buildOgTags(pokkiOgMeta(null, 'https://pokki.me/'))).toContain('og:title" content="Pokki"');
   });
 
   it('infers Maker and Pro tiers from Polar product IDs', () => {

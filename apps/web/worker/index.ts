@@ -7,6 +7,8 @@ import { billingRouter } from './routes/billing.js';
 import { sandboxRouter } from './routes/sandbox.js';
 import { createBetterAuth } from './lib/betterAuth.js';
 import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
+import { buildOgTags, pokkiOgMeta } from './lib/og.js';
+import { isValidUuid } from '@afa/shared';
 
 export { ArtifactDO } from './do/ArtifactDO.js';
 
@@ -110,11 +112,32 @@ app.all('*', async (c) => {
 
   if (c.env.ASSETS) {
     const assetRes = await c.env.ASSETS.fetch(c.req.raw);
-    return new Response(assetRes.body, {
+    const res = new Response(assetRes.body, {
       status: assetRes.status,
       statusText: assetRes.statusText,
       headers: new Headers(assetRes.headers),
     });
+    if (!res.headers.get('Content-Type')?.includes('text/html')) return res;
+
+    // Link previews: title and type of the pokki for /p/:id and /a/:id, a generic card elsewhere.
+    const match = reqUrl.pathname.match(/^\/(?:p|a)\/([^/]+)\/?$/);
+    let row: { title: string; type: string } | null = null;
+    if (match && isValidUuid(match[1]) && c.env.DB) {
+      row = await c.env.DB.prepare(
+        'SELECT title, type FROM pokkis WHERE id = ? AND deleted_at IS NULL',
+      )
+        .bind(match[1])
+        .first<{ title: string; type: string }>()
+        .catch(() => null);
+    }
+    const tags = buildOgTags(pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`));
+    return new HTMLRewriter()
+      .on('head', {
+        element(el) {
+          el.append(tags, { html: true });
+        },
+      })
+      .transform(res);
   }
   return c.text('Not found', 404);
 });
