@@ -20,6 +20,55 @@ interface SheetStudioProps {
   onChange: (nextData: SheetData, opts?: { checkpoint?: boolean; message?: string }) => void;
 }
 
+const READ_ONLY_MUTATION_KEYWORDS = [
+  'insert-sheet',
+  'remove-sheet',
+  'copy-sheet',
+  'move-sheet',
+  'set-worksheet-name',
+  'set-worksheet-order',
+  'set-worksheet-hide',
+  'set-tab-color',
+  'set-range-values',
+  'clear-selection',
+  'delete-range',
+  'insert-row',
+  'insert-col',
+  'remove-row',
+  'remove-col',
+  'set-style',
+  'set-border',
+  'set-col-width',
+  'set-row-height',
+  'merge-cell',
+  'unmerge-cell',
+  'set-frozen',
+];
+
+function isMutatingSheetCommand(cmdId: string): boolean {
+  const lower = cmdId.toLowerCase();
+  if (READ_ONLY_MUTATION_KEYWORDS.some((kw) => lower.includes(kw))) return true;
+  if (lower.startsWith('sheet.command.') || lower.startsWith('doc.command.')) {
+    return (
+      !lower.includes('set-worksheet-active') &&
+      !lower.includes('selection') &&
+      !lower.includes('scroll') &&
+      !lower.includes('zoom') &&
+      !lower.includes('copy')
+    );
+  }
+  return false;
+}
+
+function applyWorkbookMode(
+  wb: ReturnType<ReturnType<typeof createUniver>['univerAPI']['createWorkbook']> | null | undefined,
+  editable: boolean,
+): void {
+  if (!wb || editable) return;
+  wb.setEditable(false);
+  void wb.getWorkbookPermission().setReadOnly();
+}
+
 export function SheetStudio({
   artifactId,
   title,
@@ -54,6 +103,7 @@ export function SheetStudio({
           container: el,
           header: true,
           toolbar: canEdit,
+          contextMenu: canEdit,
           formulaBar: true,
           footer: { sheetBar: true, statisticBar: true },
         }),
@@ -63,8 +113,20 @@ export function SheetStudio({
     apiRef.current = univerAPI;
     const initialWb = sheetDataToUniverWorkbook(data, title, `wb-${artifactId}`);
     isApplyingRemoteRef.current = true;
-    univerAPI.createWorkbook(initialWb as unknown as Record<string, unknown>);
+    const wb = univerAPI.createWorkbook(initialWb as unknown as Record<string, unknown>);
+    applyWorkbookMode(wb, canEdit);
     isApplyingRemoteRef.current = false;
+
+    const beforeDisposable = univerAPI.addEvent(
+      univerAPI.Event.BeforeCommandExecute,
+      (event) => {
+        if (isApplyingRemoteRef.current || canEditRef.current) return;
+        const cmdId = String((event as { id?: string }).id || '');
+        if (isMutatingSheetCommand(cmdId)) {
+          (event as { cancel?: boolean }).cancel = true;
+        }
+      },
+    );
 
     const disposable = univerAPI.addEvent(univerAPI.Event.CommandExecuted, (event) => {
       if (isApplyingRemoteRef.current || !canEditRef.current) return;
@@ -94,6 +156,7 @@ export function SheetStudio({
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      beforeDisposable.dispose();
       disposable.dispose();
       apiRef.current = null;
       univer.dispose();
@@ -114,7 +177,8 @@ export function SheetStudio({
         univerAPI.disposeUnit(active.getId());
       }
       const nextWb = sheetDataToUniverWorkbook(data, title, `wb-${artifactId}`);
-      univerAPI.createWorkbook(nextWb as unknown as Record<string, unknown>);
+      const wb = univerAPI.createWorkbook(nextWb as unknown as Record<string, unknown>);
+      applyWorkbookMode(wb, canEditRef.current);
     } finally {
       isApplyingRemoteRef.current = false;
     }
