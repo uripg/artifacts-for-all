@@ -315,7 +315,10 @@ export async function listAsks(id: string): Promise<AskMessage[]> {
   return data.messages || [];
 }
 
-export async function postAsk(id: string, payload: { body: string; context?: string }): Promise<AskMessage> {
+export async function postAsk(
+  id: string,
+  payload: { body: string; context?: string },
+): Promise<{ message: AskMessage; delivery?: 'listener' | 'webhook' | 'none' }> {
   const res = await fetch(`/api/v1/artifacts/${id}/asks`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -323,7 +326,7 @@ export async function postAsk(id: string, payload: { body: string; context?: str
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to send ask');
-  return data.message;
+  return data;
 }
 
 export async function postComment(

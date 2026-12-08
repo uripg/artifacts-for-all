@@ -30,7 +30,7 @@ All commands accept `--json` for structured JSON output.
   `pokki patch <id> --find "<exact text>" --replace "<text>" [--all] [--file <appFile>]` (small edit to a doc's markdown or an app file without resending it; fails on 0 matches, or 2+ without `--all`; write `--find="--color-primary: #2f5bea;"` when the text starts with `--`)
   `pokki comments --all [--unresolved]` (comments across every pokki you own)
   `pokki watch <id> [--json]` (stream new comments and edits as they happen; leave it running while a human reviews)
-  `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` events to your endpoint)
+  `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` / `ask.created` events to your endpoint; `ask.created` lets a CI job or cloud agent answer an Ask with `pokki say` when no `pokki listen` is running)
   `pokki access <id> --require-sign-in on --grant <email> --role editor` (owner: only signed-in people with a granted, verified email can open it; no email is sent)
   `pokki rotate <id> --yes` (owner only: mint a new edit link, old edit links stop working; ask the user first)
 - **Assemble Multi-Artifact Workspaces on a Canvas**:

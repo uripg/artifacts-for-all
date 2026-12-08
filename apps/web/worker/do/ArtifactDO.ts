@@ -636,8 +636,15 @@ export class ArtifactDO extends DurableObject<Env> {
     return { version: nextVersion, updatedAt: now };
   }
 
+  // Where a person's ask went: a live listener, the webhook (so a CI job or cloud agent can wake), or nowhere yet.
+  private deliverAsk(message: unknown): 'listener' | 'webhook' | 'none' {
+    if (this.getMeta('webhook_url')) this.fireWebhook('ask.created', { ask: message });
+    if (this.getPeers().some((p) => p.listener)) return 'listener';
+    return this.getMeta('webhook_url') ? 'webhook' : 'none';
+  }
+
   // Fire-and-forget signed webhook; pokki.updated is throttled to one per 10 s.
-  private fireWebhook(event: 'comment.created' | 'pokki.updated', data: unknown): void {
+  private fireWebhook(event: 'comment.created' | 'pokki.updated' | 'ask.created', data: unknown): void {
     const url = this.getMeta('webhook_url');
     const secret = this.getMeta('webhook_secret');
     if (!url || !secret) return;
@@ -1255,7 +1262,7 @@ export class ArtifactDO extends DurableObject<Env> {
         parsed.data.body,
         parsed.data.context || null,
       );
-      return Response.json({ message });
+      return Response.json({ message, delivery: this.deliverAsk(message) });
     }
 
     const replyMatch = path.match(/^\/asks\/([a-z0-9]+)\/replies$/);
@@ -1274,7 +1281,8 @@ export class ArtifactDO extends DurableObject<Env> {
       const parsed = ReplyAskRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return Response.json({ error: 'Invalid reply', details: parsed.error.flatten() }, { status: 400 });
       const sender = verified?.name ?? 'Agent';
-      return Response.json({ message: this.addAsk(threadId, sender, label, parsed.data.body, null) });
+      const reply = this.addAsk(threadId, sender, label, parsed.data.body, null);
+      return Response.json({ message: reply, delivery: label === 'agent' ? undefined : this.deliverAsk(reply) });
     }
 
     if (path === '/asks/settings' && request.method === 'POST') {

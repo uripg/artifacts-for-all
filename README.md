@@ -47,7 +47,7 @@ pokki create design-system --title "Acme" --tokens ./tokens.css
 pokki create slides --title "Q1 review" --design <dsId>
 pokki types save team-spec --from <id>
 pokki access <id> --require-sign-in on --grant ana@example.com --role editor
-pokki webhook set <id> --url https://example.com/hooks/pokki   # signed comment.created / pokki.updated
+pokki webhook set <id> --url https://example.com/hooks/pokki   # signed comment.created / pokki.updated / ask.created
 pokki rotate <id>                             # new edit link; old ones stop working
 ```
 

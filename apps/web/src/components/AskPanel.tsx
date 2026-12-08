@@ -27,6 +27,7 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [withContext, setWithContext] = useState(true);
+  const [delivery, setDelivery] = useState<'listener' | 'webhook' | 'none' | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -50,10 +51,11 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
     setSending(true);
     setError(null);
     try {
-      const created = await postAsk(artifactId, {
+      const { message: created, delivery: sentTo } = await postAsk(artifactId, {
         body: text,
         context: withContext && contextLabel ? contextLabel : undefined,
       });
+      setDelivery(sentTo ?? null);
       setBody('');
       if (!messages.some((m) => m.id === created.id)) onMessages([...messages, created]);
     } catch (err) {
@@ -73,6 +75,8 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-1.5 rounded-full bg-cta" aria-hidden /> Listening now
               </span>
+            ) : delivery === 'webhook' ? (
+              'No agent is listening; your last ask went to the webhook.'
             ) : (
               `Offline. Asks wait here and reach ${name} when it listens again.`
             )}
