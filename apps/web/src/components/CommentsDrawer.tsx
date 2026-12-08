@@ -215,7 +215,7 @@ export function CommentsDrawer({
     });
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card">
+    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0">
       <div className="flex items-center justify-between px-4 py-3">
         <div>
           <h3 className="text-sm font-[510] tracking-[-0.011em] text-foreground">

@@ -563,7 +563,7 @@ export function DashboardStudio({
   return (
     <div className="relative flex h-full flex-col bg-background text-foreground">
       {/* Toolbar & Filters */}
-      <div data-chrome className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-2.5">
+      <div data-chrome className="afa-toolbar flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />

@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   EyeIcon,
   HistoryIcon,
+  MoreHorizontalIcon,
   MessageSquareIcon,
   MoonIcon,
   PencilIcon,
@@ -24,6 +25,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -99,8 +101,8 @@ export function TopBar({
   };
 
   return (
-    <header className="print:hidden relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-3 backdrop-blur-md">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="print:hidden relative z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-2 backdrop-blur-md sm:gap-3 sm:px-3">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -117,9 +119,9 @@ export function TopBar({
           <TooltipContent>Home</TooltipContent>
         </Tooltip>
 
-        <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-secondary py-0 pr-3 pl-1.5 text-[12px] font-semibold">
+        <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-secondary py-0 pr-1.5 pl-1.5 text-[12px] font-semibold sm:pr-3" title={KIND_MAP[type]?.short ?? type}>
           <DotIcon kind={type} className="size-5 text-dot-on" />
-          {KIND_MAP[type]?.short ?? type}
+          <span className="hidden sm:inline">{KIND_MAP[type]?.short ?? type}</span>
         </span>
 
         {editingTitle && canEdit ? (
@@ -136,7 +138,7 @@ export function TopBar({
                   setEditingTitle(false);
                 }
               }}
-              className="h-7 w-56 text-sm font-semibold"
+              className="h-7 w-40 text-sm font-semibold sm:w-56"
             />
             <Button
               variant="ghost"
@@ -157,7 +159,7 @@ export function TopBar({
               titleDoneRef.current = false;
               setEditingTitle(true);
             }}
-            className="max-w-xs truncate px-2 font-[510] text-foreground"
+            className="min-w-0 max-w-xs shrink truncate px-1.5 font-[510] text-foreground sm:px-2"
             title={canEdit ? 'Click to rename' : title}
           >
             <span className="truncate">{title}</span>
@@ -171,7 +173,7 @@ export function TopBar({
         {expiresAt && (
           <Badge
             variant="outline"
-            className="hidden gap-1.5 border-warn-dot font-mono text-[11px] text-warn md:inline-flex"
+            className="hidden gap-1.5 border-warn-dot font-mono text-[11px] text-warn lg:inline-flex"
             title="Free tier Pokkis auto-expire after 14 days"
           >
             <span className="size-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
@@ -180,10 +182,10 @@ export function TopBar({
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <Badge
           variant={canEdit ? 'secondary' : 'outline'}
-          className="hidden md:inline-flex"
+          className="hidden xl:inline-flex"
         >
           {canEdit ? <PencilIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
           {canEdit ? 'Editing' : 'View & Comment'}
@@ -232,9 +234,10 @@ export function TopBar({
           size="sm"
           onClick={onToggleHistory}
           title="Version history"
+          className="hidden sm:inline-flex"
         >
           <HistoryIcon data-icon="inline-start" />
-          <span className="hidden sm:inline">History</span>
+          <span className="hidden lg:inline">History</span>
         </Button>
 
         {askAgent && (
@@ -245,8 +248,8 @@ export function TopBar({
             title={askAgentOnline ? `Ask ${askAgent}` : `Ask ${askAgent} (offline: your ask waits until it listens)`}
           >
             <BotIcon data-icon="inline-start" />
-            <span className="max-w-40 truncate">Ask {askAgent}</span>
-            {!askAgentOnline && <span className="text-[10px] text-muted-foreground">offline</span>}
+            <span className="hidden max-w-40 truncate md:inline">Ask {askAgent}</span>
+            {!askAgentOnline && <span className="hidden text-[10px] text-muted-foreground md:inline">offline</span>}
           </Button>
         )}
 
@@ -257,7 +260,7 @@ export function TopBar({
           title="Comments"
         >
           <MessageSquareIcon data-icon="inline-start" />
-          <span className="hidden sm:inline">Comments</span>
+          <span className="hidden lg:inline">Comments</span>
           {unresolvedComments > 0 && (
             <Badge className="ml-0.5 h-4 bg-cta px-1.5 font-mono text-[10px] font-[510] text-cta-foreground">
               {unresolvedComments}
@@ -267,12 +270,23 @@ export function TopBar({
 
         <DropdownMenu open={exportOpen} onOpenChange={setExportOpen}>
           <DropdownMenuTrigger
-            render={<Button variant="outline" size="sm" />}
+            render={<Button variant="outline" size="sm" aria-label="More" />}
           >
-            <DownloadIcon data-icon="inline-start" />
-            <span className="hidden sm:inline">Export</span>
+            <MoreHorizontalIcon className="sm:hidden" />
+            <DownloadIcon data-icon="inline-start" className="hidden sm:block" />
+            <span className="hidden lg:inline">Export</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
+            {/* On phones History and the theme switch live in this menu instead of the bar. */}
+            <DropdownMenuGroup className="sm:hidden">
+              <DropdownMenuItem onClick={onToggleHistory}>
+                <HistoryIcon /> Version history
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onToggleTheme}>
+                {theme === 'dark' ? <SunIcon /> : <MoonIcon />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </DropdownMenuGroup>
             <DropdownMenuGroup>
               {exportOptions.map((opt) => (
                 <DropdownMenuItem
@@ -288,7 +302,7 @@ export function TopBar({
 
         <Button variant="paper" size="sm" onClick={onOpenShare}>
           <Share2Icon data-icon="inline-start" />
-          Share
+          <span className="hidden sm:inline">Share</span>
         </Button>
 
         <Tooltip>
@@ -299,6 +313,7 @@ export function TopBar({
                 size="icon-sm"
                 onClick={onToggleTheme}
                 aria-label="Toggle theme"
+                className="hidden sm:inline-flex"
               />
             }
           >

@@ -893,7 +893,7 @@ export function ArtifactPage({
         </div>
       )}
       <div
-        className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible"
+        className="relative flex min-h-0 flex-1 overflow-hidden print:overflow-visible"
         data-chrome-pane={embed ? undefined : drawer === 'none' ? '' : 'drawer'}
       >
         <main className="min-w-0 flex-1 print:overflow-visible">

@@ -1203,10 +1203,10 @@ export function SlidesStudio({
 
   return (
     <div
-      className="relative flex h-full w-full overflow-hidden bg-muted/30"
+      className="relative flex h-full w-full overflow-hidden bg-muted/30 max-md:flex-col"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <aside data-chrome="side" className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background">
+      <aside data-chrome="side" className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background max-md:w-full max-md:border-r-0 max-md:border-b">
         <div className="flex items-center justify-between px-3 py-2.5">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Slides ({slides.length})
@@ -1239,8 +1239,9 @@ export function SlidesStudio({
 
         <Separator />
 
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-2.5 p-2.5">
+        <ScrollArea className="min-h-0 flex-1 max-md:flex-none">
+          {/* Phones: the slide list is a strip of thumbnails above the slide. */}
+          <div className="flex flex-col gap-2.5 p-2.5 max-md:flex-row max-md:overflow-x-auto max-md:pt-0 max-md:[&>*]:w-32 max-md:[&>*]:shrink-0">
             {slides.map((s, idx) => {
               const active = idx === safeIdx;
               const t = THEMES[themeKey] || THEMES.dark;
@@ -1360,7 +1361,7 @@ export function SlidesStudio({
       </aside>
 
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div data-chrome className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2 text-xs">
+        <div data-chrome className="afa-toolbar print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             {canEdit && (
               <>

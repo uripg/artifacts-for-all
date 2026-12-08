@@ -141,7 +141,7 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background">
-      <div data-chrome className="flex items-center gap-3 border-b border-border bg-background px-4 py-2">
+      <div data-chrome className="afa-toolbar flex items-center gap-3 border-b border-border bg-background px-4 py-2">
         <span className="font-mono text-[12px] text-muted-foreground">
           used by {consumers?.count ?? 0} Pokki{consumers?.count === 1 ? '' : 's'}
         </span>
@@ -162,8 +162,9 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        <ScrollArea className="w-52 shrink-0 border-r border-border">
+      {/* Below lg the code panel moves under the tokens; phones stack the nav on top too. */}
+      <div className="flex min-h-0 flex-1 max-lg:grid max-lg:grid-cols-[13rem_minmax(0,1fr)] max-lg:grid-rows-[minmax(0,1fr)_16rem] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)_14rem]">
+        <ScrollArea className="w-52 shrink-0 border-r border-border max-lg:row-span-2 max-lg:w-auto max-md:row-span-1 max-md:max-h-36 max-md:border-r-0 max-md:border-b">
           <nav className="space-y-4 p-3">
             <div>
               <div className="px-2.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Foundations</div>
@@ -340,7 +341,7 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
           </div>
         </ScrollArea>
 
-        <div className="flex w-80 shrink-0 flex-col border-l border-border">
+        <div className="flex w-80 shrink-0 flex-col border-l border-border max-lg:min-h-0 max-lg:w-auto max-lg:border-l-0 max-lg:border-t">
           <div className="flex items-center gap-1 border-b border-border p-2">
             {(['css', 'tailwind', 'json'] as const).map((tab) => (
               <Button key={tab} size="sm" variant={exportTab === tab ? 'secondary' : 'ghost'} onClick={() => setExportTab(tab)}>

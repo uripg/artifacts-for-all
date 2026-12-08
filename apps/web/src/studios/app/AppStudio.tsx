@@ -325,7 +325,7 @@ export function AppStudio({
       }}
     >
       {/* Studio Toolbar */}
-      <div data-chrome className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-2">
+      <div data-chrome className="afa-toolbar flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             value={[viewMode]}

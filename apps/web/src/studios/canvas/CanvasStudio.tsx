@@ -179,7 +179,7 @@ function CanvasInner({
 }: CanvasStudioProps) {
   const rf = useReactFlow();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [editingHtmlNode, setEditingHtmlNode] = useState<{
@@ -1613,7 +1613,7 @@ function CanvasInner({
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
           <Controls />
-          <MiniMap pannable zoomable />
+          <MiniMap pannable zoomable className="max-md:!hidden" />
           <RemoteCursors peers={peers} />
           {tool === 'hand' && (
             <Panel position="bottom-center">
@@ -1716,7 +1716,7 @@ function CanvasInner({
 
           {canEdit && (
             <Panel position="bottom-center">
-              <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-popover/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md">
+              <div className="flex max-w-[calc(100vw-1.5rem)] flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap rounded-[8px] border border-border bg-popover/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md">
                 <Button variant="ghost" size="sm" onClick={() => addPage()}>
                   <Frame data-icon="inline-start" className="text-primary" /> Page
                 </Button>

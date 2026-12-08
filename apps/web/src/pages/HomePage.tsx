@@ -136,10 +136,10 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               A Pokki is a shareable page your coding agent makes from the terminal: a doc, sheet, slide deck,
               dashboard, task board, poll and more. Send the private link and everyone sees changes live.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex max-w-full flex-wrap gap-3">
               <Button size="xl" onClick={startCreate}>Create a Pokki</Button>
-              <div className="flex h-[52px] items-center gap-3 rounded-full bg-background py-0 pr-2 pl-5 font-mono text-[14px] dark:bg-secondary">
-                curl -fsSL https://pokki.me/install.sh | sh
+              <div className="flex h-[52px] min-w-0 max-w-full items-center gap-3 rounded-full bg-background py-0 pr-2 pl-5 font-mono text-[14px] dark:bg-secondary">
+                <span className="min-w-0 truncate">curl -fsSL https://pokki.me/install.sh | sh</span>
                 <Button size="sm" variant="paper" onClick={() => void copy('hero', INSTALL)}>
                   {copied === 'hero' ? 'Copied' : 'Copy'}
                 </Button>

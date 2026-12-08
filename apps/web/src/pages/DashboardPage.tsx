@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { AccountUsage, ArtifactType, CatalogPlan, CliTokenSummary, OwnedPokkiSummary, UserProfile } from '@afa/shared';
-import { AlertCircleIcon, Trash2Icon } from 'lucide-react';
+import { AlertCircleIcon, CopyIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -459,14 +459,15 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                 </div>
               </div>
               <div className="overflow-x-auto rounded-[22px] border border-border bg-card px-2 pt-4 pb-1">
-                <table className="w-full min-w-[900px] border-collapse">
+                {/* Phones keep the title, the age and the actions; kind, expiry and size need a wider screen. */}
+                <table className="w-full border-collapse sm:min-w-[900px]">
                   <thead>
                     <tr>
                       <Th>POKKI</Th>
-                      <Th>KIND</Th>
-                      <Th>UPDATED</Th>
-                      <Th>EXPIRES</Th>
-                      <Th>SIZE</Th>
+                      <Th className="max-sm:hidden">KIND</Th>
+                      <Th className="max-sm:hidden">UPDATED</Th>
+                      <Th className="max-sm:hidden">EXPIRES</Th>
+                      <Th className="max-sm:hidden">SIZE</Th>
                       <Th><span className="sr-only">Actions</span></Th>
                     </tr>
                   </thead>
@@ -486,17 +487,20 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                                     e.preventDefault();
                                     openPokki(p);
                                   }}
-                                  className="truncate text-[15px] font-semibold hover:underline"
+                                  className="truncate text-[15px] font-semibold hover:underline max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
                                 >
                                   {p.title}
                                 </a>
-                                <span className="font-mono text-[12px] text-muted-foreground">{p.id.slice(0, 8)}</span>
+                                <span className="font-mono text-[12px] text-muted-foreground">
+                                  {p.id.slice(0, 8)}
+                                  <span className="sm:hidden"> · {timeAgo(p.updatedAt)}</span>
+                                </span>
                               </div>
                             </div>
                           </td>
-                          <td className="p-3.5 text-[14px] text-muted-foreground">{KIND_MAP[p.type]?.short ?? p.type}</td>
-                          <td className="p-3.5 text-[14px] whitespace-nowrap text-muted-foreground">{timeAgo(p.updatedAt)}</td>
-                          <td className="p-3.5">
+                          <td className="p-3.5 text-[14px] text-muted-foreground max-sm:hidden">{KIND_MAP[p.type]?.short ?? p.type}</td>
+                          <td className="p-3.5 text-[14px] whitespace-nowrap text-muted-foreground max-sm:hidden">{timeAgo(p.updatedAt)}</td>
+                          <td className="p-3.5 max-sm:hidden">
                             {d === null ? (
                               <span className="font-mono text-[12px] text-muted-foreground">Kept</span>
                             ) : (
@@ -508,13 +512,14 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                               </div>
                             )}
                           </td>
-                          <td className="p-3.5 font-mono text-[13px] whitespace-nowrap text-muted-foreground">
+                          <td className="p-3.5 font-mono text-[13px] whitespace-nowrap text-muted-foreground max-sm:hidden">
                             {formatBytesShort(p.storageBytes)}
                           </td>
                           <td className="p-3.5">
                             <div className="flex justify-end gap-1.5">
-                              <Button variant="outline" onClick={() => void copy(p.id, p.url)}>
-                                {copied === p.id ? 'Copied' : 'Copy link'}
+                              <Button variant="outline" onClick={() => void copy(p.id, p.url)} aria-label="Copy link">
+                                <CopyIcon className="sm:hidden" />
+                                <span className="max-sm:hidden">{copied === p.id ? 'Copied' : 'Copy link'}</span>
                               </Button>
                               <Button
                                 variant="outline"
@@ -548,13 +553,13 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
           <SubHead title="CLI devices" text="Each pokki login links a device. Unlink one to sign it out." />
           <div className="overflow-x-auto rounded-[22px] border border-border bg-card px-2 pt-4 pb-1">
             {tokens && tokens.length > 0 ? (
-              <table className="w-full min-w-[700px] border-collapse">
+              <table className="w-full border-collapse sm:min-w-[700px]">
                 <thead>
                   <tr>
                     <Th>DEVICE</Th>
-                    <Th>TOKEN</Th>
+                    <Th className="max-sm:hidden">TOKEN</Th>
                     <Th>LAST USED</Th>
-                    <Th>LINKED</Th>
+                    <Th className="max-sm:hidden">LINKED</Th>
                     <Th><span className="sr-only">Actions</span></Th>
                   </tr>
                 </thead>
@@ -562,9 +567,9 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                   {tokens.map((t) => (
                     <tr key={t.id} className="border-t border-border">
                       <td className="p-3.5 text-[15px] font-semibold">{t.name}</td>
-                      <td className="p-3.5 font-mono text-[13px] text-muted-foreground">{t.prefix}…</td>
+                      <td className="p-3.5 font-mono text-[13px] text-muted-foreground max-sm:hidden">{t.prefix}…</td>
                       <td className="p-3.5 text-[14px] text-muted-foreground">{timeAgo(t.lastUsedAt)}</td>
-                      <td className="p-3.5 text-[14px] text-muted-foreground">{new Date(t.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3.5 text-[14px] text-muted-foreground max-sm:hidden">{new Date(t.createdAt).toLocaleDateString()}</td>
                       <td className="p-3.5 text-right">
                         <Button
                           variant="outline"
@@ -596,13 +601,13 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
           <SubHead title="Connected apps" text="Apps like Claude that use your Pokki account over MCP. Disconnect one to cut it off now." />
           <div className="overflow-x-auto rounded-[22px] border border-border bg-card px-2 pt-4 pb-1">
             {apps.length > 0 ? (
-              <table className="w-full min-w-[700px] border-collapse">
+              <table className="w-full border-collapse sm:min-w-[700px]">
                 <thead>
                   <tr>
                     <Th>APP</Th>
-                    <Th>CAN</Th>
+                    <Th className="max-sm:hidden">CAN</Th>
                     <Th>LAST USED</Th>
-                    <Th>CONNECTED</Th>
+                    <Th className="max-sm:hidden">CONNECTED</Th>
                     <Th><span className="sr-only">Actions</span></Th>
                   </tr>
                 </thead>
@@ -613,11 +618,11 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                         <div className="text-[15px] font-semibold">{a.name}</div>
                         {a.host && <div className="font-mono text-[12px] text-muted-foreground">{a.host}</div>}
                       </td>
-                      <td className="p-3.5 text-[14px] text-muted-foreground">
+                      <td className="p-3.5 text-[14px] text-muted-foreground max-sm:hidden">
                         {a.scopes.includes('pokki:write') ? 'Read and write' : a.scopes.includes('pokki:read') ? 'Read only' : 'Sign-in only'}
                       </td>
                       <td className="p-3.5 text-[14px] text-muted-foreground">{timeAgo(a.lastUsedAt)}</td>
-                      <td className="p-3.5 text-[14px] text-muted-foreground">{new Date(a.connectedAt).toLocaleDateString()}</td>
+                      <td className="p-3.5 text-[14px] text-muted-foreground max-sm:hidden">{new Date(a.connectedAt).toLocaleDateString()}</td>
                       <td className="p-3.5 text-right">
                         <Button
                           variant="outline"
@@ -758,9 +763,9 @@ function Tile({ label, big, children }: { label: string; big: string; children: 
   );
 }
 
-function Th({ children }: { children: React.ReactNode }) {
+function Th({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <th className="px-3.5 pb-3 text-left font-mono text-[11px] font-bold tracking-[0.06em] text-muted-foreground">{children}</th>
+    <th className={cn('px-3.5 pb-3 text-left font-mono text-[11px] font-bold tracking-[0.06em] text-muted-foreground', className)}>{children}</th>
   );
 }
 

@@ -435,7 +435,7 @@ export function DocStudio({
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-muted/30">
       {canEdit && (
-        <div data-chrome className="print:hidden flex flex-wrap items-center gap-1 border-b border-border bg-background px-4 py-2">
+        <div data-chrome className="afa-toolbar print:hidden flex flex-wrap items-center gap-1 border-b border-border bg-background px-4 py-2">
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
               <Plus data-icon="inline-start" className="text-primary" /> Insert
@@ -655,7 +655,7 @@ export function DocStudio({
       )}
 
       <div
-        className="flex-1 overflow-y-auto px-4 py-8 print:overflow-visible print:p-0"
+        className="flex-1 overflow-y-auto px-2 py-3 sm:px-4 sm:py-8 print:overflow-visible print:p-0"
         onContextMenu={(e) => {
           e.preventDefault();
           const domSel = typeof window !== 'undefined' ? window.getSelection() : null;
@@ -754,7 +754,7 @@ export function DocStudio({
             const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
             onPresenceRef.current({ cursor: { x, y } });
           }}
-          className="relative mx-auto max-w-3xl rounded-[12px] border border-border bg-card px-8 py-10 text-card-foreground print:border-0 print:shadow-none"
+          className="relative mx-auto max-w-3xl rounded-[12px] border border-border bg-card px-4 py-6 text-card-foreground sm:px-8 sm:py-10 print:border-0 print:shadow-none"
         >
           <EditorContent editor={editor} />
 

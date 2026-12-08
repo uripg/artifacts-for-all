@@ -266,6 +266,26 @@ body,
 }
 
 /* Toolbars marked data-chrome step aside while the pointer rests (useIdleChrome); moving it brings them back. */
+/* Phones: a studio toolbar is one row that scrolls sideways instead of wrapping into three or four rows. */
+@media (max-width: 639px) {
+  .afa-toolbar,
+  .afa-toolbar .flex-wrap {
+    flex-wrap: nowrap;
+  }
+  .afa-toolbar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  .afa-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .afa-toolbar > *,
+  .afa-toolbar .flex-wrap > * {
+    flex-shrink: 0;
+  }
+}
+
 /* Where it can hide, chrome floats over the pokki so showing it never moves the content. Its positioned parent
    carries --chrome-top (the top bar's height) so studio toolbars sit under the page's top bar. */
 @media (hover: hover) and (pointer: fine) {

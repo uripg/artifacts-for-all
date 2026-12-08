@@ -69,7 +69,7 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
   };
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card" aria-label={`Ask ${name}`}>
+    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0" aria-label={`Ask ${name}`}>
       <div className="flex items-center justify-between px-4 py-3">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-[510] tracking-[-0.011em] text-foreground">Ask {name}</h3>
