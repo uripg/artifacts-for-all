@@ -1277,6 +1277,17 @@ export const SlidesUpsertSlideRequestSchema = z.object({
 });
 
 // Incremental API / MCP schemas for Tier 1 & Tier 2 artifacts
+export const PatchRequestSchema = z.object({
+  find: z.string().min(1),
+  replace: z.string(),
+  all: z.boolean().default(false),
+  // App pokkis: the file to patch (defaults to the entry file).
+  file: z.string().min(1).optional(),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+export type PatchRequest = z.infer<typeof PatchRequestSchema>;
+
 export const AppUpsertFileRequestSchema = z.object({
   file: AppFileSchema,
   entryFile: z.string().optional(),

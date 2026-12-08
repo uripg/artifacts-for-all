@@ -30,6 +30,7 @@ import {
   TEMPLATE_NAME_RE,
   TEMPLATE_MAX_BYTES,
   parseArtifactData,
+  PatchRequestSchema,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
@@ -917,6 +918,19 @@ apiRouter.get('/artifacts/:id/canvas/sub-secrets', async (c) => {
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/canvas/sub-secrets', 'GET', headers);
+});
+
+// Exact find/replace inside a doc's markdown or an app file, applied atomically in the DO.
+apiRouter.post('/artifacts/:id/patch', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const parsed = PatchRequestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid patch payload', details: parsed.error.flatten() }, 400);
+  }
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/patch', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/doc/markdown', async (c) => {

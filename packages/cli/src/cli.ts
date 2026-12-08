@@ -78,7 +78,11 @@ function parseFlags(args: string[]) {
   const flags: Record<string, string | boolean> = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg.startsWith('--')) {
+    if (arg.startsWith('--') && arg.includes('=')) {
+      // --key=value lets values start with "--" (CSS custom properties, for one).
+      const eq = arg.indexOf('=');
+      flags[arg.slice(2, eq)] = arg.slice(eq + 1);
+    } else if (arg.startsWith('--')) {
       const key = arg.slice(2);
       const next = args[i + 1];
       if (next !== undefined && !next.startsWith('--')) {
@@ -201,6 +205,8 @@ Usage:
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   pokki get <id> [--json]
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
+  pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
+  pokki comments --all [--unresolved]   (comments across all your pokkis)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
@@ -1070,14 +1076,53 @@ async function main() {
   }
 
   if (cmd === 'comments') {
-    const id = subcmd;
-    if (!id) throw new Error('Missing Pokki ID');
-    const { flags } = parseFlags(rest);
+    const { flags } = parseFlags(subcmd?.startsWith('--') ? [subcmd, ...rest] : rest);
     const q = flags.unresolved ? '?unresolved=1' : '';
+    if (flags.all) {
+      // Every pokki you own, newest first; skips pokkis without comments.
+      const token = requireAuthToken(cfg);
+      const auth = { Authorization: `Bearer ${token}` };
+      const list = await apiJson(`${cfg.url}/api/v1/me/pokkis`, { headers: auth });
+      const pokkis = (list.data.pokkis as Array<{ id: string; title: string; type: string; url: string }>) || [];
+      const out = [];
+      for (const p of pokkis) {
+        const res = await apiJson(`${cfg.url}/api/v1/artifacts/${p.id}/comments${q}`, { method: 'GET', headers: auth });
+        const comments = (res.data.comments as unknown[]) || [];
+        if (comments.length) out.push({ id: p.id, title: p.title, type: p.type, url: p.url, comments });
+      }
+      console.log(JSON.stringify({ pokkis: out }, null, 2));
+      return;
+    }
+    const id = subcmd;
+    if (!id || id.startsWith('--')) throw new Error('Usage: pokki comments <id> [--unresolved] | pokki comments --all [--unresolved]');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments${q}`, {
       method: 'GET',
     });
     console.log(JSON.stringify(res.data, null, 2));
+    return;
+  }
+
+  if (cmd === 'patch') {
+    const id = subcmd;
+    const { flags } = parseFlags(rest);
+    const find = strFlag(flags, 'find');
+    const replace = typeof flags.replace === 'string' ? flags.replace : undefined;
+    if (!id || !find || replace === undefined) {
+      throw new Error('Usage: pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--message <msg>]\nUse --find=<text> when the text starts with "--".');
+    }
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/patch`, {
+      method: 'POST',
+      headers: authWriteHeaders(cfg, id, flags),
+      body: JSON.stringify({
+        find,
+        replace,
+        all: Boolean(flags.all),
+        file: strFlag(flags, 'file'),
+        author: cfg.user?.name || 'pokki-cli',
+        message: strFlag(flags, 'message'),
+      }),
+    });
+    console.log(`Patched: ${res.data.replacements} replacement(s), now version ${res.data.version}.`);
     return;
   }
 

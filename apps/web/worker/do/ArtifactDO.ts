@@ -58,6 +58,8 @@ import {
   UpdateCommentRequestSchema,
   defaultArtifactData,
   parseArtifactData,
+  PatchRequestSchema,
+  applyTextPatch,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -828,6 +830,44 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/patch' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      const parsed = PatchRequestSchema.parse(await request.json());
+      const type = this.getMeta('type');
+      let next: ArtifactData;
+      let count: number;
+      let target: string;
+      if (type === 'doc') {
+        const doc = DocDataSchema.parse(this.getCurrentState().data);
+        const res = applyTextPatch(doc.markdown, parsed.find, parsed.replace, parsed.all);
+        if (!res.ok) return Response.json({ error: res.error, matches: res.count }, { status: 409 });
+        next = { markdown: res.text };
+        count = res.count;
+        target = 'document';
+      } else if (type === 'app') {
+        const app = AppDataSchema.parse(this.getCurrentState().data);
+        target = (parsed.file || app.entryFile).replace(/^\.\//, '');
+        const idx = app.files.findIndex((f) => f.path.replace(/^\.\//, '') === target);
+        if (idx < 0) return Response.json({ error: `No file "${target}"` }, { status: 404 });
+        const res = applyTextPatch(app.files[idx]!.content, parsed.find, parsed.replace, parsed.all);
+        if (!res.ok) return Response.json({ error: res.error, matches: res.count }, { status: 409 });
+        app.files[idx] = { ...app.files[idx]!, content: res.text };
+        next = app;
+        count = res.count;
+      } else {
+        return Response.json({ error: 'patch works on doc and app pokkis' }, { status: 400 });
+      }
+      const { version, updatedAt } = this.persistNextVersion(
+        next,
+        parsed.author || 'agent',
+        parsed.message || `Patched ${target} (${count} replacement${count === 1 ? '' : 's'})`,
+      );
+      this.broadcastJson({ type: 'state_sync', title: this.getMeta('title'), data: next, version, updatedAt });
+      return Response.json({ replacements: count, version, artifact: this.buildSummary(true) });
     }
 
     if (path === '/sheet/cells' && request.method === 'POST') {

@@ -53,6 +53,22 @@ export function buildArtifactUrls(
   return editSecret ? { url, editUrl: `${url}#edit=${editSecret}` } : { url };
 }
 
+// Exact-string find/replace for `pokki patch`: refuses 0 matches, and more than 1 unless `all`.
+export function applyTextPatch(
+  text: string,
+  find: string,
+  replace: string,
+  all = false,
+): { ok: true; text: string; count: number } | { ok: false; count: number; error: string } {
+  if (!find) return { ok: false, count: 0, error: 'find must not be empty' };
+  const count = text.split(find).length - 1;
+  if (count === 0) return { ok: false, count, error: 'find text not found' };
+  if (count > 1 && !all) {
+    return { ok: false, count, error: `find text matches ${count} times; pass --all or a longer --find` };
+  }
+  return { ok: true, text: text.split(find).join(replace), count };
+}
+
 export function a1ToRowCol(a1: string): { row: number; col: number } | null {
   const match = /^\s*\$?([A-Za-z]+)\$?(\d+)\s*$/.exec(a1);
   if (!match) return null;

@@ -23,6 +23,8 @@ All commands accept `--json` for structured JSON output.
   `pokki get <id> [--json]`
   `pokki push <id> --file <jsonOrMdPath> [--title "<title>"]`
   `pokki delete <id>`
+  `pokki patch <id> --find "<exact text>" --replace "<text>" [--all] [--file <appFile>]` (small edit to a doc's markdown or an app file without resending it; fails on 0 matches, or 2+ without `--all`; write `--find="--color-primary: #2f5bea;"` when the text starts with `--`)
+  `pokki comments --all [--unresolved]` (comments across every pokki you own)
   `pokki watch <id> [--json]` (stream new comments and edits as they happen; leave it running while a human reviews)
   `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` events to your endpoint)
   `pokki access <id> --require-sign-in on --grant <email> --role editor` (owner: only signed-in people with a granted, verified email can open it; no email is sent)
@@ -56,8 +58,8 @@ All commands accept `--json` for structured JSON output.
 
 Before you build UI pokkis (apps, slides, canvas HTML) for a project, look for its design system:
 
-1. `pokki ls`: if one exists (title "… design system"), run `pokki get <id> --json` and reuse the CSS variables in its `tokens.css` (paste the `:root` block into your HTML).
-2. Otherwise create one: `pokki create --from design-system --title "<Project> design system"`. Edit `tokens.css` to match the product (`pokki app push-file <id> --file ./tokens.css --remote-path tokens.css --lang css`) and share the link so a human can review it.
+1. `pokki list`: if one exists (title "… design system"), run `pokki get <id> --json` and reuse the CSS variables in its `tokens.css` (paste the `:root` block into your HTML).
+2. Otherwise create one: `pokki create --from design-system --title "<Project> design system"`. Edit `tokens.css` to match the product (`pokki patch <id> --file tokens.css --find="--color-primary: #2f5bea;" --replace="--color-primary: #e5484d;"`, or `pokki app push-file <id> --file ./tokens.css --remote-path tokens.css --lang css`) and share the link so a human can review it.
 
 Keep `tokens.css` the single source of truth: name colors, type, space and radius there, and refer to them as `var(--color-primary)` and so on.
 

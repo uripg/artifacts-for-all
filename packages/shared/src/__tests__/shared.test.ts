@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_TEMPLATES, TEMPLATE_NAME_RE, parseArtifactData } from '../index.js';
+import { BUILTIN_TEMPLATES, TEMPLATE_NAME_RE, applyTextPatch, parseArtifactData } from '../index.js';
+
+describe('applyTextPatch', () => {
+  it('replaces exactly one match', () => {
+    expect(applyTextPatch('a $1 b', '$1', '$&')).toEqual({ ok: true, text: 'a $& b', count: 1 });
+  });
+  it('refuses zero or ambiguous matches unless all', () => {
+    expect(applyTextPatch('abc', 'x', 'y').ok).toBe(false);
+    expect(applyTextPatch('aXbX', 'X', 'Y')).toMatchObject({ ok: false, count: 2 });
+    expect(applyTextPatch('aXbX', 'X', 'Y', true)).toEqual({ ok: true, text: 'aYbY', count: 2 });
+    expect(applyTextPatch('abc', '', 'y').ok).toBe(false);
+  });
+});
 
 describe('built-in pokki types', () => {
   it('have valid names and data for their base type', () => {
