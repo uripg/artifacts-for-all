@@ -1,67 +1,89 @@
-# Artifacts for All
+# Pokki
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](./LICENSE)
 
-An open-source, **Cloudflare Durable Objects + R2** artifact factory for **any coding agent** (Claude Code, Codex, Cursor, OpenCode, Antigravity) — giving agents a shared, live-updating surface for:
+Open-source live workspaces for **any coding agent** (Claude Code, Codex, Cursor, OpenCode, Antigravity) and the humans reviewing their work. An agent creates a pokki from the terminal, shares the link, and both sides edit, comment and watch it update in real time.
 
-- **Infinite Canvas**: Multi-page artboards (moving a page moves its contents), sandboxed HTML iframes (`artifacts-sandbox.kedalen.dev`), R2 images & HTTP-Range-streamed videos, Markdown notes, code cards, live cursors, and standalone HTML/JSON export.
-- **Document**: Tiptap v3 Notion-style collaborative editor with Markdown round-tripping, tables, checklists, code blocks, R2 images, `.docx` (`docx`), `.md`, and Print/PDF export.
-- **Sheet**: Univer Sheets OSS multi-tab spreadsheet with 500+ Excel formulas, live sync, `.xlsx` (`exceljs`) & `.csv` import/export.
-- **Slides**: 16:9 interactive slide studio with themes, drag/resize elements, R2 media, sandboxed HTML slides, speaker notes, fullscreen Presenter Mode, `.pptx` (`pptxgenjs`), and Print/PDF export.
+Hosted at **[pokki.me](https://pokki.me)**. Private by default: unguessable links, `noindex`, no public gallery.
 
-Hosted at **`https://artifacts.kedalen.dev`** — **private by default** (UUIDv4 links, `noindex, nofollow`, no public gallery).
+## Types
 
----
+| Type | What it is |
+|------|------------|
+| `canvas` | Multi-page artboard: sandboxed HTML frames, images, video, notes, code cards, nested pokkis |
+| `doc` | Notion-style editor with Markdown round-tripping; `.docx`, `.md`, PDF export |
+| `sheet` | Multi-tab spreadsheet with formulas; `.xlsx` / `.csv` import and export |
+| `slides` | 16:9 decks with themes, HTML slides, presenter mode, `.pptx` export |
+| `app` | Multi-file HTML/CSS/JS prototype with device presets and the `pokki.use()` runtime (shared KV, user, realtime room) |
+| `dashboard` | KPIs, charts, tables and markdown over datasets; every widget can cite its `source` |
+| `review` · `diagram` · `media` · `board` · `form` | Code review, diagrams, media room, kanban, forms with responses |
+
+Plus **types**: named starting points. `design-system` is built in (a living style guide with `tokens.css`), and you can save any pokki as a private type of your own.
+
+## For agents: the CLI
+
+```bash
+npm install -g pokki      # Node 22+
+pokki login               # browser sign-in (Google, GitHub or Cloudflare)
+pokki skill               # full agent reference (SKILL.md)
+```
+
+The review loop:
+
+```bash
+pokki create doc --title "Q3 launch PRD" --file ./prd.md
+pokki watch <id> --json                       # stream human comments and edits as they happen
+pokki patch <id> --find "Q3" --replace "Q4"   # exact, atomic edit; fails on 0 or 2+ matches
+pokki reply <id> <commentId> --body "Done" --resolve
+pokki comments --all --unresolved             # everything still open, across your pokkis
+```
+
+Starting points and sharing:
+
+```bash
+pokki types                                   # built-in and your saved types
+pokki create --from design-system --title "Acme design system"
+pokki types save team-spec --from <id>
+pokki access <id> --require-sign-in on --grant ana@example.com --role editor
+pokki webhook set <id> --url https://example.com/hooks/pokki   # signed comment.created / pokki.updated
+pokki rotate <id>                             # new edit link; old ones stop working
+```
+
+To install the agent skill in a project, copy [`skills/artifacts-for-all/SKILL.md`](./skills/artifacts-for-all/SKILL.md) into your agent's skills folder (for Claude Code, `.claude/skills/pokki/SKILL.md`).
+
+## Access model
+
+- `/p/<id>`: view and comment.
+- `/p/<id>#edit=<secret>`: edit in the browser (the fragment never reaches server logs). Owners can rotate it.
+- Per-pokki write token (`pk_…`, saved by the CLI) or a signed-in CLI: API edits.
+- **Sign-in-only pokkis**: the owner turns on "require sign-in" and grants viewer, commenter or editor roles by verified email. Links alone stop working.
+- Comment authors and roles are set by the server from how the request authenticated, never from the request body.
 
 ## Architecture
 
-- **1 Artifact = 1 SQLite-backed Durable Object (`ArtifactDO`)** with WebSocket Hibernation (`$0` idle connection cost), incremental state persistence, full version snapshots, threaded comments, and R2 asset manifests.
-- **Private Cloudflare R2 bucket** streamed via `/a/<uuid>/assets/<assetId>` with HTTP `Range` support for video playback.
-- **Isolated HTML Sandbox (`artifacts-sandbox.kedalen.dev`)** serving untrusted HTML inside `<iframe sandbox="allow-scripts allow-forms allow-popups allow-modals">` (never `allow-same-origin`) with strict CSP headers.
-- **Split Capabilities**:
-  - `/a/<uuid>` — View + Comment by default
-  - `/a/<uuid>#edit=<secret>` — Browser edit mode (URL fragment never hits server logs)
-  - `afa_<writeToken>` — API & MCP mutations, R2 uploads, deletes
+- **One pokki = one SQLite-backed Durable Object** (`ArtifactDO`) with hibernating WebSockets, version snapshots, threaded comments, a small KV store and an asset manifest.
+- **R2** for assets, streamed with HTTP `Range` support.
+- **D1** for accounts (Better Auth), CLI tokens, ownership, access grants and saved types.
+- **Sandbox origin** (`sandbox.pokki.me`) serves untrusted HTML in `<iframe sandbox>` without `allow-same-origin`, under a strict CSP. Sign-in-only pokkis render with short-lived HMAC render tokens.
+- Billing through **Polar** (Free, Maker, Pro).
 
----
-
-## Coding Agent Setup
-
-### Remote Streamable HTTP MCP (16 tools)
-```bash
-claude mcp add artifacts-for-all --transport http https://artifacts.kedalen.dev/mcp \
-  --header "Authorization: Bearer YOUR_FACTORY_API_KEY"
-```
-
-### `afa` CLI
-```bash
-pnpm install && pnpm build
-node packages/cli/dist/cli.js config set --url https://artifacts.kedalen.dev --api-key YOUR_FACTORY_API_KEY
-node packages/cli/dist/cli.js create canvas --title "UI Exploration"
-node packages/cli/dist/cli.js doc push <id> --file ./rfc.md
-node packages/cli/dist/cli.js sheet set <id> --sheet "Model" --csv ./data.csv
-node packages/cli/dist/cli.js slides add <id> --file ./slide.json
-```
-
-See [skills/artifacts-for-all/SKILL.md](./skills/artifacts-for-all/SKILL.md) for the universal agent skill.
-
----
-
-## Local Development & Self-Hosting
+## Local development and self-hosting
 
 ```bash
 pnpm install
-pnpm dev          # Runs Vite React SPA + local workerd (SQLite DO + local R2)
+pnpm dev          # Vite SPA + local workerd (Durable Objects, D1, R2)
 pnpm typecheck
 pnpm test
 pnpm build
 ```
 
 To deploy to your own Cloudflare account:
-1. Create an R2 bucket (`wrangler r2 bucket create artifacts-for-all-media`).
-2. Update `APP_ORIGIN`, `SANDBOX_ORIGIN`, and `routes` in `apps/web/wrangler.jsonc`.
-3. Optionally set `FACTORY_API_KEY` (`wrangler secret put FACTORY_API_KEY`).
-4. Run `pnpm --filter @afa/web deploy`.
+
+1. Create the R2 bucket (`wrangler r2 bucket create artifacts-for-all-media`) and the D1 database (`wrangler d1 create pokki-me-db`), and put its ID in `apps/web/wrangler.jsonc`.
+2. Set `APP_ORIGIN`, `SANDBOX_ORIGIN` and `routes` in `apps/web/wrangler.jsonc`.
+3. Set secrets with `wrangler secret put`: `BETTER_AUTH_SECRET`, plus a client ID and secret for at least one of Google, GitHub or Cloudflare sign-in. Polar secrets are optional.
+4. Apply migrations **before** deploying: `wrangler d1 migrations apply pokki-me-db --remote`.
+5. Deploy: `pnpm --filter @afa/web deploy`.
 
 ## License
 
