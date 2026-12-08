@@ -1,5 +1,5 @@
 import { type Context, type MiddlewareHandler, Hono } from 'hono';
-import {
+import { opsPayloadError,
   type ArtifactType,
   type CanvasCreateSubArtifactRequest,
   AppUpsertFileRequestSchema,
@@ -194,20 +194,21 @@ async function resolveOwnerForQuota(
   return null;
 }
 
-// Live pokkis under the top-level pokki above id (walking up and down at most 10 levels).
+// Live pokkis under the top-level pokki above id. parent_id is set only at creation, so there are no
+// cycles; the depth cap is only a guard (a 10-level cap let deeper chains escape the ceiling).
 export async function countTreeChildren(db: D1Database, id: string): Promise<number> {
   const row = await db
     .prepare(
       `WITH RECURSIVE up(id, d) AS (
          SELECT ?1, 0
          UNION
-         SELECT p.parent_id, up.d + 1 FROM pokkis p JOIN up ON p.id = up.id WHERE p.parent_id IS NOT NULL AND up.d < 10
+         SELECT p.parent_id, up.d + 1 FROM pokkis p JOIN up ON p.id = up.id WHERE p.parent_id IS NOT NULL AND up.d < 1000
        ),
        root(id) AS (SELECT id FROM up ORDER BY d DESC LIMIT 1),
        down(id, d) AS (
          SELECT id, 0 FROM root
          UNION
-         SELECT p.id, down.d + 1 FROM pokkis p JOIN down ON p.parent_id = down.id WHERE down.d < 10
+         SELECT p.id, down.d + 1 FROM pokkis p JOIN down ON p.parent_id = down.id WHERE down.d < 1000
        )
        SELECT COUNT(DISTINCT p.id) AS n FROM down JOIN pokkis p ON p.id = down.id AND ${LIVE_SQL}
        WHERE down.id NOT IN (SELECT id FROM root)`,
@@ -271,7 +272,7 @@ export async function createCanvasSubArtifact(params: {
   let childExpiresAt: number | null = null;
   if (ownerInfo) {
     // Children do not use the plan cap; a fair-use ceiling per top-level pokki holds instead (D-01).
-    const ws = await env.DB.prepare('SELECT w.seats FROM pokkis p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?')
+    const ws = await env.DB.prepare('SELECT w.seats FROM pokkis p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ? AND w.seats > 0')
       .bind(parentId)
       .first<{ seats: number }>();
     const limits = ws ? await workspaceLimits(env, Number(ws.seats)) : ownerInfo.limits;
@@ -1152,8 +1153,12 @@ apiRouter.delete('/workspaces/:wid/members', async (c) => {
   if (!email) return c.json({ error: 'Provide ?email=' }, 400);
   const own = auth?.user.email.trim().toLowerCase();
   const role = auth && isValidUuid(wid) ? await workspaceRole(c.env, wid, auth.user.id) : null;
+  // A member without a seat has no role but may still leave.
+  const listed = !role && email === own && isValidUuid(wid)
+    ? await c.env.DB.prepare('SELECT 1 FROM workspace_members WHERE workspace_id = ? AND email = ?').bind(wid, email).first()
+    : null;
   // The owner removes anyone but themselves; a member may leave.
-  if (role === 'owner' ? email === own : !role || email !== own) {
+  if (role === 'owner' ? email === own : !(role || listed) || email !== own) {
     return c.json({ error: role === 'owner' ? 'The workspace owner cannot leave' : 'Only the workspace owner can remove members' }, 403);
   }
   await c.env.DB.prepare('DELETE FROM workspace_members WHERE workspace_id = ? AND email = ?').bind(wid, email).run();
@@ -1368,14 +1373,22 @@ apiRouter.get('/artifacts/:id/kv', async (c) => {
   return forwardToDo(stub, key === undefined ? '/kv' : `/kv?key=${encodeURIComponent(key)}`, 'GET', headers);
 });
 
-apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/kv', async (c) => {
+// Apps save state often, so KV has its own, higher limit than the other public writes.
+apiRouter.on(
+  ['PUT', 'DELETE'],
+  '/artifacts/:id/kv',
+  rateLimit('KV_LIMITER', 'kv', async (c) =>
+    roleAllows((await resolveAccess(c.env, c.req.raw, c.req.param('id') ?? '')).role, 'editor'),
+  ),
+  async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
   const body = await c.req.json().catch(() => null);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/kv', c.req.method, headers, body);
-});
+  },
+);
 
 // pokki.use('ai') (T-044): only in app pokkis whose owner turned AI on, only for signed-in viewers;
 // the owner's account pays one credit per call, and calls stop when the month's credits are gone.
@@ -1707,7 +1720,7 @@ apiRouter.post('/artifacts/:id/ops', async (c) => {
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
   const parsed = OpsRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return c.json({ error: 'Invalid ops payload', details: parsed.error.flatten() }, 400);
+    return c.json({ ...opsPayloadError(parsed.error), details: parsed.error.flatten() }, 400);
   }
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/ops', 'POST', headers, parsed.data);

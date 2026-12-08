@@ -1346,6 +1346,14 @@ export const OpsRequestSchema = z.object({
 });
 export type OpsRequest = z.infer<typeof OpsRequestSchema>;
 
+/** One line for a rejected ops payload that names the op, e.g. "op 1: Invalid discriminator value…". */
+export function opsPayloadError(error: z.ZodError): { error: string; opIndex: number | null } {
+  const issue = error.issues[0];
+  const opIndex = issue?.path[0] === 'ops' && typeof issue.path[1] === 'number' ? issue.path[1] : null;
+  const where = issue ? `${opIndex === null ? issue.path.join('/') || 'payload' : `op ${opIndex}`}: ${issue.message}` : 'invalid';
+  return { error: `Invalid ops payload (${where})`, opIndex };
+}
+
 // Listener mode: a person asks the agent that made a pokki; sender and role are set server-side.
 export type AskRole = 'owner' | 'editor' | 'agent';
 export interface AskMessage {

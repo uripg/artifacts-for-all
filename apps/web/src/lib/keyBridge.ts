@@ -20,11 +20,16 @@ type KeyMessage = { source: 'afa-app-sandbox'; kind: 'key'; key: string; code: s
 
 /** A key forwarded by one of our sandbox frames: from a frame on this page whose src is the sandbox
  * origin (its documents are opaque, so origin is "null" or the sandbox origin), and on the allow-list. */
-export function sandboxKey(ev: MessageEvent, sandboxOrigin: string, frames: Iterable<HTMLIFrameElement>): KeyMessage | null {
+export function sandboxKey(
+  ev: MessageEvent,
+  sandboxOrigin: string,
+  frames: Iterable<HTMLIFrameElement>,
+  focused: Element | null = document.activeElement,
+): KeyMessage | null {
   const d = ev.data as KeyMessage | null;
   if (!d || typeof d !== 'object' || d.source !== 'afa-app-sandbox' || d.kind !== 'key' || typeof d.key !== 'string') return null;
   if (ev.origin !== 'null' && ev.origin !== sandboxOrigin) return null;
-  let ours = false;
+  let ours: HTMLIFrameElement | null = null;
   for (const f of frames) {
     let origin = '';
     try {
@@ -32,9 +37,11 @@ export function sandboxKey(ev: MessageEvent, sandboxOrigin: string, frames: Iter
     } catch {
       // no src: not ours
     }
-    if (f.contentWindow && f.contentWindow === ev.source && origin === sandboxOrigin) ours = true;
+    if (f.contentWindow && f.contentWindow === ev.source && origin === sandboxOrigin) ours = f;
   }
-  if (!ours) return null;
+  // The key must have been pressed in that frame: it holds focus. A page posting fake keys while the
+  // person works elsewhere (typing on the host, or in another frame) is ignored.
+  if (!ours || focused !== ours) return null;
   // The frame runs untrusted HTML: enforce the allow-list here too.
   const k = { key: d.key, ctrlKey: !!d.ctrlKey, metaKey: !!d.metaKey, altKey: !!d.altKey, shiftKey: !!d.shiftKey };
   const picking = pickingFrames.has(ev.source as Window);

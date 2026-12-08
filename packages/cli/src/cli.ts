@@ -662,8 +662,9 @@ async function main() {
     await saveConfig(cfg);
 
     // The view URL holds the id; the edit link is the same URL plus #edit=<secret>.
-    const expires = res.data.expiresAt ? ` · expires ${new Date(Number(res.data.expiresAt)).toISOString().slice(0, 10)}` : '';
-    emit(flags, res.data, `created ${type} ${res.data.url} #edit=${res.data.editSecret}${expires}`);
+    // Kept under 120 characters (T-009): the type is known to the caller, expiry is shown in days.
+    const days = res.data.expiresAt ? Math.max(1, Math.ceil((Number(res.data.expiresAt) - Date.now()) / 86_400_000)) : 0;
+    emit(flags, res.data, `created ${res.data.url}#edit=${res.data.editSecret}${days ? ` · ${days}d` : ''}`);
     return;
   }
 
@@ -674,7 +675,7 @@ async function main() {
     const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
     if (flags.json) {
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, { method: 'GET', headers });
-      console.log(JSON.stringify(res.data));
+      console.log(JSON.stringify(res.data, undefined, flags.pretty ? 2 : undefined));
       return;
     }
     if (flags.card || flags.outline) {
@@ -926,7 +927,7 @@ async function main() {
       };
       await saveConfig(cfg);
       const nodeId = (res.data.node as { id?: string } | undefined)?.id ?? '';
-      emit(flags, res.data, `created ${subType} ${child.url} #edit=${child.editSecret} node ${nodeId}`);
+      emit(flags, res.data, `created ${child.url}#edit=${child.editSecret} node ${nodeId}`);
       return;
     }
 

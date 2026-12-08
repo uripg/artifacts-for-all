@@ -15,7 +15,7 @@ import {
   decodeVerifiedUser,
   resolveCommentIdentity,
 } from '../lib/commentIdentity.js';
-import {
+import { opsPayloadError,
   planFor, teamLimits,
   type AppData,
   type ArtifactComment,
@@ -1265,7 +1265,6 @@ export class ArtifactDO extends DurableObject<Env> {
     const replyMatch = path.match(/^\/asks\/([a-z0-9]+)\/replies$/);
     if (replyMatch && request.method === 'POST') {
       const threadId = replyMatch[1]!;
-      if (!this.getAsks(threadId).length) return Response.json({ error: `No ask thread ${threadId}` }, { status: 404 });
       const verified = decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER));
       const role = request.headers.get(ASKER_ROLE_HEADER);
       // People reply as themselves; the agent replies with the write token or the owner's CLI login.
@@ -1274,6 +1273,8 @@ export class ArtifactDO extends DurableObject<Env> {
       else if (await this.checkWriteToken(request)) label = 'agent';
       else if (verified?.method === 'cli_token' && role === 'owner') label = 'agent';
       if (!label) return Response.json({ error: 'Not allowed to reply in this thread' }, { status: 403 });
+      // Checked after access, so outsiders cannot probe which threads exist.
+      if (!this.getAsks(threadId).length) return Response.json({ error: `No ask thread ${threadId}` }, { status: 404 });
       const parsed = ReplyAskRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return Response.json({ error: 'Invalid reply', details: parsed.error.flatten() }, { status: 400 });
       const sender = verified?.name ?? 'Agent';
@@ -1306,7 +1307,7 @@ export class ArtifactDO extends DurableObject<Env> {
       }
       const parsed = OpsRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) {
-        return Response.json({ error: 'Invalid ops payload', details: parsed.error.flatten() }, { status: 400 });
+        return Response.json({ ...opsPayloadError(parsed.error), details: parsed.error.flatten() }, { status: 400 });
       }
       const stale = this.staleBase(parsed.data.base);
       if (stale) return stale;
@@ -2048,8 +2049,8 @@ export class ArtifactDO extends DurableObject<Env> {
           return Response.json({ error: 'Invalid secret header or value' }, { status: 400 });
         }
         if (!material) return Response.json({ error: 'Secrets are not configured on this server' }, { status: 500 });
-        // The secret is bound to the source's origin now: if anyone later points the dataset elsewhere,
-        // it is not sent there.
+        // The secret is bound to the source's exact URL: if anyone later points the dataset elsewhere
+        // (another host, or another path or query on the same host), it is not sent there.
         const target = (this.getCurrentState().data as { datasets?: { id: string; live?: { url: string } }[] }).datasets?.find(
           (d) => d.id === datasetId,
         )?.live?.url;
@@ -2059,7 +2060,7 @@ export class ArtifactDO extends DurableObject<Env> {
         } catch {
           return Response.json({ error: 'Set the dataset\'s live URL before its secret' }, { status: 400 });
         }
-        this.setMeta(key, await sealSecret(material, { header, value, origin }));
+        this.setMeta(key, await sealSecret(material, { header, value, origin, url: String(target) }));
         this.liveCache.clear();
         return Response.json({ ok: true, header, origin });
       }
@@ -2073,13 +2074,8 @@ export class ArtifactDO extends DurableObject<Env> {
       try {
         const sealed = this.getMeta(key);
         const secret = sealed && material ? await openSecret(material, sealed) : null;
-        let liveOrigin = '';
-        try {
-          liveOrigin = new URL(live.url).origin;
-        } catch {
-          // fetchLiveRows refuses it below
-        }
-        if (secret && secret.origin !== liveOrigin) {
+        // Secrets sealed before URL binding (origin only) must be set again too.
+        if (secret && secret.url !== live.url) {
           return Response.json(
             { error: 'The live URL changed since its secret was set; the owner must set the secret again', code: 'LIVE_SECRET_ORIGIN' },
             { status: 409 },

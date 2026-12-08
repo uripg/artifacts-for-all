@@ -52,6 +52,15 @@ describe('plan caps (D-01)', () => {
     expect(await countTreeChildren(d1 as never, uid(3))).toBe(39);
   });
 
+  it('counts children under a chain of canvases deeper than 10 levels (M6 re-check)', async () => {
+    const d1 = seed(1);
+    const pokki = d1.db.prepare(`INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, parent_id) VALUES (?, 'u1', ?, 't', 's', 1, 1, ?)`);
+    for (let i = 2; i <= 13; i++) pokki.run(uid(i), 'canvas', uid(i - 1));
+    for (let i = 100; i < 150; i++) pokki.run(uid(i), 'doc', uid(13));
+    expect(await countTreeChildren(d1 as never, uid(13))).toBe(13 + 50);
+    expect(await countTreeChildren(d1 as never, ROOT)).toBe(13 + 50);
+  });
+
   it('refuses a child past the Free ceiling of 100 with a clear 402', async () => {
     const make = (d1: ReturnType<typeof fakeD1>) =>
       createCanvasSubArtifact({

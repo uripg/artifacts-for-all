@@ -422,12 +422,14 @@ export function ArtifactPage({
     },
     { enabled: canEditNow },
   );
-  useHotkey(hk['pokki.share'], () => setShareOpen(true), { enabled: Boolean(artifact) });
-  useHotkey(hk['pokki.history'], () => setDrawer((d) => (d === 'history' ? 'none' : 'history')), { enabled: Boolean(artifact) });
-  useHotkey(hk['comments.toggle'], () => setDrawer((d) => (d === 'comments' ? 'none' : 'comments')), { enabled: Boolean(artifact) });
+  // Not from inside editor content: TipTap and Univer have their own Mod+Shift chords (T-045).
+  const notInEditors = { enabled: Boolean(artifact), ignoreInputs: true } as const;
+  useHotkey(hk['pokki.share'], () => setShareOpen(true), notInEditors);
+  useHotkey(hk['pokki.history'], () => setDrawer((d) => (d === 'history' ? 'none' : 'history')), notInEditors);
+  useHotkey(hk['comments.toggle'], () => setDrawer((d) => (d === 'comments' ? 'none' : 'comments')), notInEditors);
   useHotkey(hk['comments.new'], () => handleOpenCommentsRef.current?.(), { enabled: Boolean(artifact) });
   const askAgentName = mayAsk ? (listenerName ?? lastAgentName) : null;
-  useHotkey(hk['agent.ask'], () => setDrawer((d) => (d === 'ask' ? 'none' : 'ask')), { enabled: Boolean(askAgentName) });
+  useHotkey(hk['agent.ask'], () => setDrawer((d) => (d === 'ask' ? 'none' : 'ask')), { enabled: Boolean(askAgentName), ignoreInputs: true });
 
   const handleDataChange = useCallback(
     (nextData: ArtifactData, opts?: { checkpoint?: boolean; message?: string }) => {

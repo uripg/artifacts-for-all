@@ -25,6 +25,15 @@ export async function refreshCatalog(env: Env): Promise<PlanCatalog | null> {
   const plans = catalogFromProducts(products, (msg) => console.warn(msg));
   // A catalog without a free plan would leave signed-out and lapsed users without limits: keep the last good one.
   if (!plans.some((p) => p.free)) throw new Error('Polar has no $0 plan product with pokki metadata');
+  // A plan we had whose products are all skipped now (bad metadata) would drop its paying users to Free:
+  // keep the last good catalog. A plan whose products were archived is really gone and drops.
+  const prev = await env.DB.prepare('SELECT json FROM plan_catalog WHERE id = 1').first<{ json: string }>();
+  const lost = prev
+    ? (JSON.parse(prev.json) as PlanCatalog).plans.find(
+        (old) => !plans.some((x) => x.tier === old.tier) && products.some((p) => String(p.metadata?.tier ?? '').trim() === old.tier),
+      )
+    : undefined;
+  if (lost) throw new Error(`Polar products for the ${lost.tier} plan are all unusable now; keeping the last good catalog`);
   const catalog: PlanCatalog = { plans, fetchedAt: Date.now() };
   await env.DB.prepare(
     'INSERT INTO plan_catalog (id, json, fetched_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json, fetched_at = excluded.fetched_at',

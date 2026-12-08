@@ -54,4 +54,13 @@ describe('stampSourceLocations', () => {
   it('escapes the file name', () => {
     expect(stampSourceLocations('<p>x</p>', 'a"b.html')).toBe('<p data-pk-loc="a&quot;b.html:L1-L1">x</p>');
   });
+
+  it('stamps a large page in linear time (M5 re-check)', () => {
+    const html = '<div><span>x</span></div>\n'.repeat(20_000);
+    const t0 = performance.now();
+    const out = stampSourceLocations(html, 'index.html');
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(out.replace(/ data-pk-loc="[^"]*"/g, '')).toBe(html);
+    expect(out).toContain('<span data-pk-loc="index.html:L20000-L20000">');
+  });
 });

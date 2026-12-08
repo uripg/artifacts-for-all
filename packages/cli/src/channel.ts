@@ -58,7 +58,7 @@ export function runChannel(pokkiId: string, version: string): void {
       const commentId = typeof args.comment_id === 'string' ? args.comment_id : '';
       const text = typeof args.text === 'string' ? args.text : '';
       if (!commentId || !text) return resolve({ text: 'comment_id and text are required', isError: true });
-      const argv = [...self, 'reply', pokkiId, commentId, '--body', text, '--author', 'Claude Code', ...(args.resolve === true ? ['--resolve'] : [])];
+      const argv = [...self, 'reply', pokkiId, commentId, `--body=${text}`, '--author', 'Claude Code', ...(args.resolve === true ? ['--resolve'] : [])];
       execFile(process.execPath, argv, (err, stdout, stderr) =>
         resolve({ text: (err ? stderr || err.message : stdout).trim(), isError: Boolean(err) }),
       );

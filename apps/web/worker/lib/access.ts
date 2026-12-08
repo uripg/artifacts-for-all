@@ -26,6 +26,8 @@ export function requiredLevel(method: string, path: string): AccessRole {
   if (/\/comments(\/[^/]+)?$/.test(path) && (m === 'POST' || m === 'PATCH')) return 'commenter';
   if (/\/form\/responses$/.test(path) && m === 'POST') return 'commenter';
   if (/\/kv$/.test(path) && (m === 'PUT' || m === 'DELETE')) return 'commenter';
+  // AI inside a page is used by whoever views it (the owner pays; credits and opt-in still apply).
+  if (/\/ai$/.test(path) && m === 'POST') return 'viewer';
   return 'editor';
 }
 

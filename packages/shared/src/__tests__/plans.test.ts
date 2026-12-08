@@ -35,6 +35,13 @@ describe('plan catalog from Polar products', () => {
     expect(warnings).toEqual([expect.stringContaining('bad (Broken) skipped: pokki_max_pokkis')]);
   });
 
+  it('skips weekly or daily products instead of showing them as monthly', () => {
+    const warnings: string[] = [];
+    const weekly = { ...products[0]!, id: 'w', recurring_interval: 'week' };
+    expect(catalogFromProducts([products[2]!, weekly], (w) => warnings.push(w)).map((p) => p.tier)).toEqual(['free']);
+    expect(warnings[0]).toMatch(/per week/);
+  });
+
   it('resolves a user by product, then plan key, else Free; teams scale per seat', () => {
     const catalog = { plans: catalogFromProducts(products), fetchedAt: 0 };
     expect(planFor(catalog, { productId: 'p-y' }).tier).toBe('pro');

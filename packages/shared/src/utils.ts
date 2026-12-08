@@ -161,12 +161,14 @@ function isContainer(v: unknown): v is Container {
   return typeof v === 'object' && v !== null;
 }
 
-// An array segment: a numeric index, or the id (or path) of an element.
+// An array segment: the id (or path) of an element, else a numeric index. Ids win, so an item whose
+// id is "1" is found by its id wherever it sits (undo and agents address items by id).
 function arrayIndex(arr: unknown[], token: string): number {
-  if (/^(0|[1-9]\d*)$/.test(token)) return Number(token) < arr.length ? Number(token) : -1;
-  return arr.findIndex(
+  const byId = arr.findIndex(
     (el) => isContainer(el) && !Array.isArray(el) && (el.id === token || el.path === token),
   );
+  if (byId >= 0 || !/^(0|[1-9]\d*)$/.test(token)) return byId;
+  return Number(token) < arr.length ? Number(token) : -1;
 }
 
 function walk(root: unknown, tokens: string[], pointer: string): Container {

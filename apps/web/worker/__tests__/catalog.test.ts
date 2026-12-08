@@ -54,4 +54,17 @@ describe('plan catalog from Polar (T-055)', () => {
     expect((await getUserUsage(env as never, user)).limits.tier).toBe('free');
     warn.mockRestore();
   });
+
+  it("keeps the last good catalog when a paid plan's products all turn unusable (M6 re-check)", async () => {
+    const env = envWith();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const pro = TEST_PRODUCTS.filter((p) => (p.metadata as { tier?: string }).tier === 'pro');
+    expect(pro.length).toBeGreaterThan(0);
+    polarServes(TEST_PRODUCTS.map((p) => (pro.includes(p) ? { ...p, metadata: { ...p.metadata, pokki_max_pokkis: 'lots' } } : p)));
+    await expect(refreshCatalog(env as never)).rejects.toThrow(/pro plan/);
+    // archiving them is a real removal
+    polarServes(TEST_PRODUCTS.filter((p) => !pro.includes(p)));
+    expect((await refreshCatalog(env as never))!.plans.map((p) => p.tier)).not.toContain('pro');
+    warn.mockRestore();
+  });
 });

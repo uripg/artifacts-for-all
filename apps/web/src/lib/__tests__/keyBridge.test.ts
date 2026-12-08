@@ -11,13 +11,16 @@ describe('sandbox key bridge, host side (T-046)', () => {
     const theirs = { src: 'https://evil.example/frame', contentWindow: {} } as HTMLIFrameElement;
     const frames = [ours, theirs];
 
-    expect(sandboxKey(msg(key('Escape'), 'null', ours.contentWindow), SANDBOX, frames)?.key).toBe('Escape');
-    expect(sandboxKey(msg(key('z', { metaKey: true }), SANDBOX, ours.contentWindow), SANDBOX, frames)?.key).toBe('z');
-    expect(sandboxKey(msg(key('Escape'), 'https://evil.example', ours.contentWindow), SANDBOX, frames)).toBeNull();
-    expect(sandboxKey(msg(key('Escape'), 'null', theirs.contentWindow), SANDBOX, frames)).toBeNull();
-    expect(sandboxKey(msg(key('Escape'), 'null', {}), SANDBOX, frames)).toBeNull();
+    expect(sandboxKey(msg(key('Escape'), 'null', ours.contentWindow), SANDBOX, frames, ours)?.key).toBe('Escape');
+    expect(sandboxKey(msg(key('z', { metaKey: true }), SANDBOX, ours.contentWindow), SANDBOX, frames, ours)?.key).toBe('z');
+    expect(sandboxKey(msg(key('Escape'), 'https://evil.example', ours.contentWindow), SANDBOX, frames, ours)).toBeNull();
+    expect(sandboxKey(msg(key('Escape'), 'null', theirs.contentWindow), SANDBOX, frames, ours)).toBeNull();
+    expect(sandboxKey(msg(key('Escape'), 'null', {}), SANDBOX, frames, ours)).toBeNull();
     // A frame cannot smuggle keys past the allow-list.
-    expect(sandboxKey(msg(key('Delete'), 'null', ours.contentWindow), SANDBOX, frames)).toBeNull();
-    expect(sandboxKey(msg({ ...key('Escape'), kind: 'rpc' }, 'null', ours.contentWindow), SANDBOX, frames)).toBeNull();
+    expect(sandboxKey(msg(key('Delete'), 'null', ours.contentWindow), SANDBOX, frames, ours)).toBeNull();
+    // Only while that frame holds focus: fake keys posted while the person works on the host are ignored.
+    expect(sandboxKey(msg(key('z', { ctrlKey: true }), 'null', ours.contentWindow), SANDBOX, frames, null)).toBeNull();
+    expect(sandboxKey(msg(key('z', { ctrlKey: true }), 'null', ours.contentWindow), SANDBOX, frames, theirs)).toBeNull();
+    expect(sandboxKey(msg({ ...key('Escape'), kind: 'rpc' }, 'null', ours.contentWindow), SANDBOX, frames, ours)).toBeNull();
   });
 });

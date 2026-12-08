@@ -4,6 +4,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   PUBLIC_WRITE_LIMITER?: RateLimit;
+  KV_LIMITER?: RateLimit;
   DEVICE_LIMITER?: RateLimit;
   APP_ORIGIN: string;
   SANDBOX_ORIGIN: string;

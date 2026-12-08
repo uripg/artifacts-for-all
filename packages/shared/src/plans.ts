@@ -94,6 +94,10 @@ export function catalogFromProducts(products: PolarProductLike[], warn: (msg: st
       continue;
     }
     const m = meta.data;
+    if (p.recurring_interval && p.recurring_interval !== 'month' && p.recurring_interval !== 'year') {
+      warn(`Polar product ${p.id} (${p.name}) skipped: plans bill monthly or yearly, not per ${p.recurring_interval}`);
+      continue;
+    }
     const interval = p.recurring_interval === 'year' ? 'year' : 'month';
     let plan = plans.get(m.tier);
     if (plan) {

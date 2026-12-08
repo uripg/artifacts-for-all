@@ -74,6 +74,8 @@ function renderDoc(data: DocData): string {
   return data.markdown.trim();
 }
 
+const MAX_GRID_CELLS = 10_000;
+
 function renderSheet(data: SheetData): string {
   return data.sheets
     .map((tab) => {
@@ -87,6 +89,16 @@ function renderSheet(data: SheetData): string {
       const rows = cells.map((c) => c.pos.row);
       const cols = cells.map((c) => c.pos.col);
       const [r0, r1, c0, c1] = [Math.min(...rows), Math.max(...rows), Math.min(...cols), Math.max(...cols)];
+      // A sparse sheet (A1 and ZZ20000) would draw a huge empty grid: list its cells instead.
+      if ((r1 - r0 + 1) * (c1 - c0 + 1) > MAX_GRID_CELLS) {
+        const list = cells
+          .sort((a, b) => a.pos.row - b.pos.row || a.pos.col - b.pos.col)
+          .map((c) => {
+            const v = c.cell.v === undefined ? '' : flat(String(c.cell.v));
+            return `- ${rowColToA1(c.pos.row, c.pos.col)}: ${c.cell.f ? `${v} \`=${flat(c.cell.f.replace(/^=/, ''))}\``.trim() : v}`;
+          });
+        return `${head}\nrange: ${rowColToA1(r0, c0)}:${rowColToA1(r1, c1)} (sparse, ${cells.length} cells)\n\n${list.join('\n')}`;
+      }
       const grid = new Map(cells.map((c) => [`${c.pos.row}:${c.pos.col}`, c.cell]));
       const header = ['', ...Array.from({ length: c1 - c0 + 1 }, (_, i) => rowColToA1(0, c0 + i).replace(/\d+$/, ''))];
       const body: string[][] = [];
@@ -127,7 +139,7 @@ function renderSlideElement(el: SlideElement): string {
 function renderSlides(data: SlidesData): string {
   return data.slides
     .map((s, i) => {
-      const parts = [`## Slide ${i + 1}${s.title ? `: ${s.title}` : ''} {#slide-${s.id}}`];
+      const parts = [`## Slide ${i + 1}${s.title ? `: ${flat(s.title)}` : ''} {#slide-${s.id}}`];
       if (s.subtitle) parts.push(s.subtitle);
       for (const el of s.elements) {
         const out = renderSlideElement(el);
@@ -146,7 +158,7 @@ function renderBoard(data: BoardData): string {
   return data.columns
     .map((col) => {
       const cards = cardsIn(col.id);
-      const head = `## ${col.title} {#column-${col.id}}${col.limit ? ` (limit ${col.limit})` : ''}`;
+      const head = `## ${flat(col.title)} {#column-${col.id}}${col.limit ? ` (limit ${col.limit})` : ''}`;
       const lines = cards.map((c) => {
         const meta = [
           c.priority !== 'medium' ? c.priority : '',
@@ -156,13 +168,19 @@ function renderBoard(data: BoardData): string {
           c.dueDate ? `due ${c.dueDate}` : '',
           c.linkedArtifactUrl ?? '',
         ].filter(Boolean);
-        const out = [`- ${c.title} {#card-${c.id}}${meta.length ? ` · ${meta.join(' · ')}` : ''}`];
+        const out = [`- ${flat(c.title)} {#card-${c.id}}${meta.length ? ` · ${meta.join(' · ')}` : ''}`];
         if (c.description) out.push(...c.description.split('\n').map((l) => `  ${l}`));
         for (const item of c.checklist) out.push(`  - [${item.done ? 'x' : ' '}] ${item.text}`);
         return out.join('\n');
       });
       return [head, ...(lines.length ? lines : ['(no cards)'])].join('\n');
     })
+    .concat(
+      // Cards whose column is gone still exist (the studio shows them), so list them too.
+      data.cards.some((c) => !data.columns.some((col) => col.id === c.columnId))
+        ? [`## Unfiled\n${data.cards.filter((c) => !data.columns.some((col) => col.id === c.columnId)).map((c) => `- ${flat(c.title)} {#card-${c.id}}`).join('\n')}`]
+        : [],
+    )
     .join('\n\n');
 }
 
@@ -240,14 +258,15 @@ function renderForm(data: FormData, responses: FormResponse[] = []): string {
         for (const v of Array.isArray(a) ? a : [a]) counts.set(String(v), (counts.get(String(v)) ?? 0) + 1);
       }
       lines.push(`${f.kind.replace('_', ' ')}`);
-      for (const [o, n] of counts) lines.push(`- ${o}: ${n}`);
+      for (const [o, n] of counts) lines.push(`- ${flat(o)}: ${n}`);
     } else {
       lines.push(f.kind);
       const recent = responses
         .filter((r) => typeof r.answers[f.id] === 'string' && r.answers[f.id] !== '')
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 5);
-      for (const r of recent) lines.push(`> ${r.respondent}: ${String(r.answers[f.id]).replace(/\n/g, ' ')}`);
+      // Respondents are anonymous: flatten everything they send so it can't forge lines (comments, headings).
+      for (const r of recent) lines.push(`> ${flat(r.respondent)}: ${flat(String(r.answers[f.id]))}`);
       if (answers.length > recent.length) lines.push(`(${answers.length - recent.length} older answers)`);
     }
     parts.push(lines.join('\n'));

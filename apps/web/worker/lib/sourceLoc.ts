@@ -45,14 +45,23 @@ export function stampSourceLocations(html: string, file: string): string {
   };
   walk(parse(html, { sourceCodeLocationInfo: true }) as unknown as Node);
   if (!inserts.length) return html;
-  inserts.sort((a, b) => b.at - a.at);
-  let out = html;
-  for (const { at, text } of inserts) out = out.slice(0, at) + text + out.slice(at);
-  return out;
+  // One pass in ascending order: splicing into the whole string per element was quadratic.
+  inserts.sort((a, b) => a.at - b.at);
+  const parts: string[] = [];
+  let from = 0;
+  for (const { at, text } of inserts) {
+    parts.push(html.slice(from, at), text);
+    from = at;
+  }
+  parts.push(html.slice(from));
+  return parts.join('');
 }
 
 // Stamped HTML per pokki version and view revision (live edits bump the revision); bounded, per isolate.
 const cache = new Map<string, string>();
+const MAX_CACHED_CHARS = 2_000_000;
+const MAX_CACHE_CHARS = 16_000_000;
+let cachedChars = 0;
 export function stampCached(key: string, html: string, file: string): string {
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
@@ -62,7 +71,14 @@ export function stampCached(key: string, html: string, file: string): string {
   } catch {
     out = html; // a parser failure must never break rendering
   }
-  if (cache.size >= 200) cache.delete(cache.keys().next().value!);
+  // Bounded by size too: stamping can make a page several times larger.
+  if (out.length > MAX_CACHED_CHARS) return out;
+  while (cache.size >= 200 || (cache.size && cachedChars + out.length > MAX_CACHE_CHARS)) {
+    const oldest = cache.keys().next().value!;
+    cachedChars -= cache.get(oldest)!.length;
+    cache.delete(oldest);
+  }
   cache.set(key, out);
+  cachedChars += out.length;
   return out;
 }

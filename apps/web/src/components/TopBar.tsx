@@ -82,7 +82,7 @@ export function TopBar({
 }: TopBarProps) {
   // Mod+Shift+E opens this menu (T-052).
   const [exportOpen, setExportOpen] = useState(false);
-  useHotkey(useAppHotkeys()['pokki.export'], () => setExportOpen(true), { enabled: exportOptions.length > 0 });
+  useHotkey(useAppHotkeys()['pokki.export'], () => setExportOpen(true), { enabled: exportOptions.length > 0, ignoreInputs: true });
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
 
