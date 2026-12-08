@@ -35,6 +35,12 @@ describe('plan catalog from Polar products', () => {
     expect(warnings).toEqual([expect.stringContaining('bad (Broken) skipped: pokki_max_pokkis')]);
   });
 
+  it('reads seat prices in both Polar API shapes (2026-10 seat_tiers, 2027-01 tiers)', () => {
+    const team2610 = { ...products[3]!, prices: [{ amount_type: 'seat_based', seat_tiers: { tiers: [{ min_seats: 1, max_seats: null, price_per_seat: 18000 }] } }] } as PolarProductLike;
+    const plans = catalogFromProducts([products[2]!, team2610]);
+    expect(plans.find((p) => p.tier === 'team')).toMatchObject({ team: true, prices: { year: { amount: 18000, perSeat: true } } });
+  });
+
   it('skips weekly or daily products instead of showing them as monthly', () => {
     const warnings: string[] = [];
     const weekly = { ...products[0]!, id: 'w', recurring_interval: 'week' };

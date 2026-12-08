@@ -47,7 +47,8 @@ export interface PolarProductLike {
     is_archived?: boolean;
     price_amount?: number | null;
     price_currency?: string | null;
-    tiers?: { tiers?: Array<{ unit_amount: number | string }> } | null;
+    tiers?: { tiers?: Array<{ unit_amount: number | string }> } | null; // API 2027-01
+    seat_tiers?: { tiers?: Array<{ price_per_seat: number | string }> } | null; // API 2026-10 (what the worker sends)
   }>;
   benefits?: Array<{ description?: string | null }>;
 }
@@ -74,7 +75,7 @@ function priceOf(p: PolarProductLike): PlanPrice | null {
   if (price.amount_type === 'free') return { productId: p.id, amount: 0, currency, perSeat: false };
   if (price.amount_type === 'fixed') return { productId: p.id, amount: Number(price.price_amount ?? 0), currency, perSeat: false };
   if (price.amount_type === 'seat_based') {
-    const unit = Number(price.tiers?.tiers?.[0]?.unit_amount);
+    const unit = Number(price.tiers?.tiers?.[0]?.unit_amount ?? price.seat_tiers?.tiers?.[0]?.price_per_seat);
     return Number.isFinite(unit) ? { productId: p.id, amount: unit, currency, perSeat: true } : null;
   }
   return null; // pay-what-you-want and metered prices are not plans
