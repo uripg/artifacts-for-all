@@ -22,4 +22,6 @@ export interface Env {
   POLAR_PRO_MONTHLY_PRODUCT_ID?: string;
   POLAR_PRO_YEARLY_PRODUCT_ID?: string;
   POLAR_SERVER?: 'production' | 'sandbox';
+  // Enables one-off maintenance routes (/api/v1/internal/*); unset in normal operation.
+  ADMIN_TOKEN?: string;
 }

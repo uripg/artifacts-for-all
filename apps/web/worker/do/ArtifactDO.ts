@@ -210,6 +210,40 @@ export class ArtifactDO extends DurableObject<Env> {
     );
   }
 
+  // Mirrors this canvas's artifact nodes into D1 pokki_edges, only when the set of children changes.
+  private syncEdges(data: ArtifactData): Promise<void> | undefined {
+    const id = this.getMeta('id')?.toLowerCase();
+    if (this.getMeta('type') !== 'canvas' || !this.env.DB || !id) return;
+    const children = [
+      ...new Set(
+        (data as CanvasData).nodes
+          .filter((n) => n.kind === 'artifact')
+          .map((n) => (n as { artifactId: string }).artifactId.toLowerCase())
+          .filter((c) => c !== id),
+      ),
+    ].sort();
+    const key = JSON.stringify(children);
+    if (this.getMeta('edges_synced') === key) return;
+    this.setMeta('edges_synced', key);
+    const db = this.env.DB;
+    const now = Date.now();
+    const done = db
+      .batch([
+        db.prepare('DELETE FROM pokki_edges WHERE parent_id = ? AND child_id NOT IN (SELECT value FROM json_each(?))').bind(id, key),
+        ...children.map((c) =>
+          db.prepare('INSERT OR IGNORE INTO pokki_edges (parent_id, child_id, created_at) VALUES (?, ?, ?)').bind(id, c, now),
+        ),
+      ])
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        // Retry on the next change or sync.
+        this.setMeta('edges_synced', '');
+        console.error('pokki_edges sync failed', err);
+      });
+    this.ctx.waitUntil(done);
+    return done;
+  }
+
   // Saves live browser edits that are not in a version yet; returns the current version.
   private saveLiveEdits(): number {
     const current = Number(this.getMeta('current_version') || '1');
@@ -458,6 +492,7 @@ export class ArtifactDO extends DurableObject<Env> {
       now,
     );
     this.setMeta('current_version', String(nextVersion));
+    this.syncEdges(data);
     // Live browser edits are refused when based on a version older than the last API write.
     if (!live) this.setMeta('api_version', String(nextVersion));
     return { version: nextVersion, updatedAt: now };
@@ -620,9 +655,10 @@ export class ArtifactDO extends DurableObject<Env> {
     this.setMeta('deleted', '1');
 
     if (id && this.env.DB) {
-      await this.env.DB.prepare('UPDATE pokkis SET deleted_at = ? WHERE id = ?')
-        .bind(Date.now(), id)
-        .run();
+      await this.env.DB.batch([
+        this.env.DB.prepare('UPDATE pokkis SET deleted_at = ? WHERE id = ?').bind(Date.now(), id),
+        this.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
+      ]);
     }
   }
 
@@ -714,6 +750,7 @@ export class ArtifactDO extends DurableObject<Env> {
         serialized,
         now,
       );
+      this.syncEdges(parsedData);
 
       return Response.json(this.buildSummary(true), { status: 201 });
     }
@@ -997,6 +1034,15 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ artifact: this.buildSummary(true) });
+    }
+
+    // Backfill (and repair) of this canvas's rows in pokki_edges; reached only via the admin route.
+    if (path === '/edges/sync' && request.method === 'POST') {
+      if (this.getMeta('type') === 'canvas') {
+        this.setMeta('edges_synced', '');
+        await this.syncEdges(this.getCurrentState().data);
+      }
+      return Response.json({ ok: true });
     }
 
     if (path === '/asks' && request.method === 'GET') {
@@ -2134,6 +2180,7 @@ export class ArtifactDO extends DurableObject<Env> {
           JSON.stringify(nextData),
           now,
         );
+        this.syncEdges(nextData);
       }
       // Live edits change content without a new version; this keeps the agent-view cache honest.
       this.bumpViewRev();

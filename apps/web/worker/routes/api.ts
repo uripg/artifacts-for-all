@@ -65,7 +65,7 @@ import {
 
 // Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
 const trustedHeaders = new WeakSet<Headers>();
-import { randomToken, sha256Hex } from '../lib/crypto.js';
+import { randomToken, sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
 import { rateLimit } from '../lib/rateLimit.js';
 import { resolveAppOrigin } from '../lib/origin.js';
 
@@ -935,9 +935,10 @@ apiRouter.delete('/artifacts/:id', async (c) => {
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   const res = await forwardToDo(stub, '/delete', 'POST', headers, { ownerDelete });
   if (res.ok && c.env.DB) {
-    await c.env.DB.prepare('UPDATE pokkis SET deleted_at = ?, storage_bytes = 0 WHERE id = ?')
-      .bind(Date.now(), id)
-      .run();
+    await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE pokkis SET deleted_at = ?, storage_bytes = 0 WHERE id = ?').bind(Date.now(), id),
+      c.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
+    ]);
   }
   return res;
 });
@@ -1032,6 +1033,27 @@ apiRouter.post('/artifacts/:id/patch', async (c) => {
   }
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/patch', 'POST', headers, parsed.data);
+});
+
+// One-off maintenance: mirror existing canvases into pokki_edges, 100 canvases per call.
+// Off unless ADMIN_TOKEN is set; callers page with ?after=<id> until next is null.
+apiRouter.post('/internal/backfill-edges', async (c) => {
+  const token = c.req.header('X-Admin-Token');
+  if (!c.env.ADMIN_TOKEN || !token) return c.json({ error: 'Not found' }, 404);
+  const [a, b] = await Promise.all([sha256Hex(token), sha256Hex(c.env.ADMIN_TOKEN)]);
+  if (!timingSafeEqualHex(a, b)) return c.json({ error: 'Not found' }, 404);
+  const after = c.req.query('after') ?? '';
+  const rows = await c.env.DB.prepare(
+    "SELECT id FROM pokkis WHERE type = 'canvas' AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT 100",
+  )
+    .bind(after)
+    .all<{ id: string }>();
+  const ids = rows.results ?? [];
+  for (const { id } of ids) {
+    const stub = getArtifactStub(c.env, id);
+    if (stub) await stub.fetch('https://do.internal/edges/sync', { method: 'POST' });
+  }
+  return c.json({ synced: ids.length, next: ids.length === 100 ? ids[ids.length - 1]!.id : null });
 });
 
 // Listener mode: the owner (or editors, if allowed) asks the agent session listening on a pokki.

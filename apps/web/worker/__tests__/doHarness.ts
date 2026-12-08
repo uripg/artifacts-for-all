@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { sha256Hex } from '../lib/crypto.js';
 
@@ -21,19 +22,50 @@ function fakeSql(db: DatabaseSync) {
   };
 }
 
-export async function makeDO(type: string, data?: unknown) {
+// D1 over node:sqlite with the real migrations applied (enough of the API for worker code).
+export function fakeD1(migrations: string[] = []) {
+  const db = new DatabaseSync(':memory:');
+  for (const m of migrations) {
+    db.exec(readFileSync(new URL(`../../migrations/${m}`, import.meta.url).pathname, 'utf8'));
+  }
+  const stmt = (sql: string, args: unknown[] = []) => ({
+    sql,
+    args,
+    bind: (...a: unknown[]) => stmt(sql, a),
+    run: async () => (db.prepare(sql).run(...(args as never[])), { success: true }),
+    all: async <T>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),
+    first: async <T>() => (db.prepare(sql).get(...(args as never[])) ?? null) as T | null,
+  });
+  return {
+    db,
+    prepare: (sql: string) => stmt(sql),
+    batch: async (stmts: Array<ReturnType<typeof stmt>>) => {
+      db.exec('BEGIN');
+      try {
+        const out = stmts.map((s) => db.prepare(s.sql).run(...(s.args as never[])));
+        db.exec('COMMIT');
+        return out;
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    },
+  };
+}
+
+export async function makeDO(type: string, data?: unknown, env: Record<string, unknown> = {}, id = crypto.randomUUID()) {
   const { ArtifactDO } = await import('../do/ArtifactDO.js');
   const db = new DatabaseSync(':memory:');
   const sockets: unknown[] = [];
+  const pending: Promise<unknown>[] = [];
   const ctx = {
     storage: { sql: fakeSql(db), setAlarm: async () => {}, deleteAlarm: async () => {} },
     blockConcurrencyWhile: async (fn: () => Promise<unknown>) => fn(),
-    waitUntil: () => {},
+    waitUntil: (p: Promise<unknown>) => void pending.push(p),
     getWebSockets: () => sockets,
     acceptWebSocket: () => {},
   };
-  const instance = new ArtifactDO(ctx as never, {} as never);
-  const id = crypto.randomUUID();
+  const instance = new ArtifactDO(ctx as never, env as never);
   const call = (path: string, method = 'GET', body?: unknown, headers: Record<string, string> = {}) =>
     instance.fetch(
       new Request(`https://do.internal${path}`, {
@@ -80,5 +112,7 @@ export async function makeDO(type: string, data?: unknown) {
     sockets.splice(sockets.indexOf(s), 1);
     await instance.webSocketClose(s as never);
   };
-  return { instance, id, call, write, get, live, sent, connect, message, disconnect };
+  // Background work (waitUntil) the DO started.
+  const settle = () => Promise.all(pending.splice(0));
+  return { instance, id, call, write, get, live, sent, connect, message, disconnect, settle };
 }
