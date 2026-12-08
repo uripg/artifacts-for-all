@@ -23,6 +23,14 @@ import {
 } from '@afa/shared';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { useUndoHistory } from '../lib/history.js';
+
+const UNDO_COLLECTIONS: Partial<Record<ArtifactView['type'], readonly string[]>> = {
+  canvas: ['pages', 'nodes', 'edges'],
+  board: ['columns', 'cards'],
+  slides: ['slides'],
+  dashboard: ['widgets', 'datasets', 'filters'],
+  form: ['fields'],
+};
 import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -352,12 +360,14 @@ export function ArtifactPage({
     versionRef.current = artifact?.version ?? 0;
   }, [artifact?.version]);
 
-  // Undo and redo of your own edits (T-047); canvas only so far.
+  // Undo and redo of your own edits (T-047, T-048), in the studios with id-keyed lists. Doc, sheet,
+  // app and the rest keep their editors' own undo.
   const dataRef = useRef<ArtifactData | null>(null);
   useEffect(() => {
     dataRef.current = artifact?.data ?? null;
   }, [artifact?.data]);
-  const undoEnabled = artifact?.type === 'canvas' && Boolean(artifact?.canEdit);
+  const undoColls = artifact ? UNDO_COLLECTIONS[artifact.type] : undefined;
+  const undoEnabled = Boolean(undoColls && artifact?.canEdit);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     if (!note) return;
@@ -365,7 +375,7 @@ export function ArtifactPage({
     return () => clearTimeout(t);
   }, [note]);
   const history = useUndoHistory({
-    colls: ['pages', 'nodes', 'edges'],
+    colls: undoColls ?? [],
     getData: () => dataRef.current,
     onNote: setNote,
     apply: async (ops, label) => {

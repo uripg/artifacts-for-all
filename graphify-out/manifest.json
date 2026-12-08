@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
-    "mtime": 1796703426.6482782,
-    "seen": 1796703541.3445652,
-    "ast_hash": "e8afbb2164056180a3f3783eca139f84",
+    "mtime": 1796703597.925658,
+    "seen": 1796703893.737211,
+    "ast_hash": "3fa6f47630a4e482b520d34541e25fad",
     "semantic_hash": ""
   },
   "apps/web/src/pages/HomePage.tsx": {
@@ -1092,15 +1092,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/history.test.ts": {
-    "mtime": 1796703446.7124755,
-    "seen": 1796703541.3443494,
-    "ast_hash": "1c7ba04307bee8086e07b28b61c502a5",
+    "mtime": 1796703565.7108312,
+    "seen": 1796703893.736942,
+    "ast_hash": "cb7339d6aa943510fc161bbdecb98cd2",
     "semantic_hash": ""
   },
   "apps/web/src/lib/history.ts": {
-    "mtime": 1796703390.6987817,
-    "seen": 1796703541.3444154,
-    "ast_hash": "f3b5bd1d71195234c8a870209f1e2e81",
+    "mtime": 1796703565.5278323,
+    "seen": 1796703893.7370305,
+    "ast_hash": "b6d22884752f44e6f7769ea98ae829ce",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

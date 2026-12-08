@@ -31,6 +31,14 @@ export function diffStep(prev: unknown, next: unknown, colls: readonly string[],
   for (const coll of colls) {
     const before = p[coll] ?? [];
     const after = n[coll] ?? [];
+    // A reorder (a card or slide moved) is recorded as the whole list; conflicts then cover the list.
+    const ids = new Set(after.map((e) => e.id));
+    const kept = before.filter((e) => ids.has(e.id)).map((e) => e.id);
+    const keptAfter = after.filter((e) => kept.includes(e.id)).map((e) => e.id);
+    if (kept.join('\u0000') !== keptAfter.join('\u0000')) {
+      changes.push({ coll, id: '*', before: before as never, after: after as never, index: 0 });
+      continue;
+    }
     const byId = new Map(after.map((e, i) => [e.id, { e, i }]));
     before.forEach((b, i) => {
       const a = byId.get(b.id);
@@ -68,12 +76,13 @@ export function stepOps(step: Step, current: unknown, direction: 'undo' | 'redo'
   for (const c of list) {
     const from = direction === 'undo' ? c.after : c.before;
     const to = direction === 'undo' ? c.before : c.after;
-    const now = (cur[c.coll] ?? []).find((e) => e.id === c.id);
+    const whole = c.id === '*';
+    const now = whole ? (cur[c.coll] ?? []) : (cur[c.coll] ?? []).find((e) => e.id === c.id);
     if (!sameJson(now, from)) {
-      conflicts.push(c.id);
+      conflicts.push(whole ? c.coll : c.id);
       continue;
     }
-    const ptr = `/${esc(c.coll)}/${esc(c.id)}`;
+    const ptr = whole ? `/${esc(c.coll)}` : `/${esc(c.coll)}/${esc(c.id)}`;
     if (from && to) ops.push({ op: 'test', pointer: ptr, value: from }, { op: 'set', pointer: ptr, value: to });
     else if (from) ops.push({ op: 'test', pointer: ptr, value: from }, { op: 'remove', pointer: ptr });
     else if (to) {

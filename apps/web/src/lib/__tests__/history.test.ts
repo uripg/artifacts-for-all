@@ -53,6 +53,15 @@ describe('undo history (T-047)', () => {
     expect(r).toMatchObject({ ok: false, error: '/nodes/a has changed' });
   });
 
+  it('undoes a reorder (a card moved) as the whole list', () => {
+    const before = { cards: [node('a'), node('b'), node('c')] };
+    const after = { cards: [node('c'), node('a', 5), node('b')] };
+    const step = diffStep(before, after, ['cards'])!;
+    expect(step.changes).toHaveLength(1);
+    expect(apply(after, stepOps(step, after, 'undo').ops)).toEqual(before);
+    expect(stepOps(step, { cards: [node('c'), node('a', 5)] }, 'undo').conflicts).toEqual(['cards']);
+  });
+
   it('records nothing for changes outside the tracked collections, and folds a drag into one step', () => {
     expect(diffStep({ nodes: [node('a')], viewport: { x: 0 } }, { nodes: [node('a')], viewport: { x: 9 } }, C)).toBeNull();
     const s1 = diffStep({ nodes: [node('a')] }, { nodes: [node('a', 1)] }, C, 1000)!;
