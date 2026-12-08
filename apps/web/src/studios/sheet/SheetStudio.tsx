@@ -795,7 +795,7 @@ export function SheetStudio({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 text-xs">
+      <div data-chrome className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 text-xs">
         <div className="flex min-w-0 items-center gap-3">
           <span className="truncate text-muted-foreground">
             Univer Sheets OSS · 500+ Excel formulas · Multi-tab

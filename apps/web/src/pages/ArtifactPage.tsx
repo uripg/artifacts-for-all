@@ -24,6 +24,7 @@ import {
   tokensJson,
 } from '@afa/shared';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
+import { useIdleChrome } from '../lib/useIdleChrome.js';
 import { useUndoHistory } from '../lib/history.js';
 
 // Undo covers every field of every type (view state aside), except doc and sheet: TipTap and
@@ -187,6 +188,8 @@ export function ArtifactPage({
   const needsSignIn = Boolean(error?.signIn);
   const [note, setNote] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<'none' | 'comments' | 'history' | 'ask'>('none');
+  // Toolbars step aside while the pointer rests, unless a side panel is open.
+  const chromeIdle = useIdleChrome(!embed && drawer === 'none');
   const [mayAsk, setMayAsk] = useState(false);
   const [asks, setAsks] = useState<AskMessage[]>([]);
   const [lastAgentName, setLastAgentName] = useState<string | null>(null);
@@ -860,8 +863,12 @@ export function ArtifactPage({
   })();
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible">
+    <div
+      data-chrome-idle={chromeIdle || undefined}
+      className="flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
+    >
       {!embed && (
+        <div data-chrome>
         <TopBar
           title={artifact.title}
           type={artifact.type}
@@ -883,6 +890,7 @@ export function ArtifactPage({
           onOpenShare={() => setShareOpen(true)}
           exportOptions={exportOptions}
         />
+        </div>
       )}
       {!embed && artifact.unclaimed && <UnclaimedBanner expiresAt={artifact.expiresAt} />}
 

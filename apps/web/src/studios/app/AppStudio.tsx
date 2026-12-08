@@ -325,7 +325,7 @@ export function AppStudio({
       }}
     >
       {/* Studio Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-2">
+      <div data-chrome className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             value={[viewMode]}
@@ -582,22 +582,15 @@ export function AppStudio({
               </div>
             )}
 
-            <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto p-4">
+            {/* Desktop fills the pane edge to edge; tablet and mobile show a framed device width. */}
+            <div className={cn('flex min-h-0 flex-1 items-stretch justify-center overflow-auto', viewport !== 'desktop' && 'p-4')}>
               <div
                 className={cn(
-                  'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-background transition-all',
+                  'flex h-full w-full flex-col overflow-hidden bg-background transition-all',
+                  viewport !== 'desktop' && 'rounded-[12px] border border-border',
                   viewportWidthClass,
                 )}
               >
-                <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-3 text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5 font-mono">
-                    <span className="size-2 rounded-full bg-dot-on" />
-                    {sandboxOrigin}/render/{artifactId.slice(0, 8)}
-                  </span>
-                  <span>
-                    {viewport} {activePresetId ? `· ${activePresetId}` : ''}
-                  </span>
-                </div>
                 <iframe
                   ref={iframeRef}
                   key={iframeSrc}
@@ -610,7 +603,7 @@ export function AppStudio({
             </div>
 
             {consoleOpen && (
-              <div className="flex h-36 shrink-0 flex-col border-t border-border bg-background">
+              <div data-chrome className="flex h-36 shrink-0 flex-col border-t border-border bg-background">
                 <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <TerminalIcon className="size-3" /> Sandbox Console ({logs.length})

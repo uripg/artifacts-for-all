@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796716660.165109,
-    "seen": 1796716900.7388911,
-    "ast_hash": "f33b2a2c7e46eafcb0e9da7636648a00",
+    "mtime": 1796726782.7455077,
+    "seen": 1796727052.5856256,
+    "ast_hash": "8a078239c4426ade4657d7081a2d5b80",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -576,9 +576,9 @@
     "semantic_hash": ""
   },
   "packages/cli/SKILL.md": {
-    "mtime": 1796722719.8355863,
-    "seen": 1796723182.773334,
-    "ast_hash": "888588744255f7d55798c4991c036a23",
+    "mtime": 1796725689.3347957,
+    "seen": 1796727052.6139994,
+    "ast_hash": "0d9312b4733bc42a41025e4c24c7eac7",
     "semantic_hash": ""
   },
   "apps/web/src/components/AccessSection.tsx": {
@@ -738,9 +738,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/do-base-version.test.ts": {
-    "mtime": 1796716492.7230222,
-    "seen": 1796716900.7385218,
-    "ast_hash": "d7a132ac96a6d95a18b1c346363b8f5e",
+    "mtime": 1796726783.1065059,
+    "seen": 1796727052.5840833,
+    "ast_hash": "162d4cd1372816f2b2dab9721a3e3f0b",
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/diff.test.ts": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "packages/cli/Cargo.toml": {
-    "mtime": 1796720389.493847,
-    "seen": 1796721224.9074662,
-    "ast_hash": "a0d9c79f962930a0199a8fcd7820522a",
+    "mtime": 1796723387.2347708,
+    "seen": 1796727052.5871272,
+    "ast_hash": "b54709c18391a1d2a7710782a4b87a87",
     "semantic_hash": ""
   },
   "packages/cli/install/install.ps1": {
@@ -1338,9 +1338,9 @@
     "semantic_hash": ""
   },
   "packages/cli/parity/run.mjs": {
-    "mtime": 1796720813.2694345,
-    "seen": 1796721224.9074812,
-    "ast_hash": "f645ec2bfa6382bd2267f3e78386e231",
+    "mtime": 1796725857.0238318,
+    "seen": 1796727052.5873523,
+    "ast_hash": "8b468858a5a4f60fa31bb1a5ee81c180",
     "semantic_hash": ""
   },
   "packages/cli/parity/scenarios.mjs": {
@@ -2574,9 +2574,9 @@
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/list-json.json": {
-    "mtime": 1796720818.9021242,
-    "seen": 1796721224.9080575,
-    "ast_hash": "2d128bf459df79e18d5d9bc1148b16ca",
+    "mtime": 1796725877.7669106,
+    "seen": 1796727052.5993207,
+    "ast_hash": "bc4d837a8a4fb4e93ce9f6fc3ad266fe",
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/list-revoked.json": {
@@ -3204,9 +3204,9 @@
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/skill.json": {
-    "mtime": 1796722784.6872027,
-    "seen": 1796723182.7663484,
-    "ast_hash": "23db7a772e3f2a24299c1570f001b7b8",
+    "mtime": 1796725877.7617126,
+    "seen": 1796727052.6054049,
+    "ast_hash": "393b46d35daae298514e25aa0f3f86f6",
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/slides-add-no-file.json": {
@@ -3354,9 +3354,9 @@
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/tty-home-signed-out.json": {
-    "mtime": 1796720831.9433284,
-    "seen": 1796721224.9084098,
-    "ast_hash": "798f4ddf3576c208cb4626a406666bcf",
+    "mtime": 1796723473.0385647,
+    "seen": 1796727052.6068456,
+    "ast_hash": "57fcbe17b90f0005605f19613c8b0d6c",
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/tty-home-term-dumb.json": {
@@ -3366,9 +3366,9 @@
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/tty-home.json": {
-    "mtime": 1796720831.8664634,
-    "seen": 1796721224.908415,
-    "ast_hash": "19682c56dfbcf1fb7d6e9905727f253f",
+    "mtime": 1796723473.0323193,
+    "seen": 1796727052.6069047,
+    "ast_hash": "37e1964f55c53352e3d4b710d64cfa01",
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/tty-list-empty.json": {
@@ -4008,9 +4008,9 @@
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/tty-home-guest.json": {
-    "mtime": 1796722690.9487576,
-    "seen": 1796723182.76748,
-    "ast_hash": "9124d7a2606d507f753ce299b320308f",
+    "mtime": 1796723473.0365443,
+    "seen": 1796727052.6067886,
+    "ast_hash": "28d8fa42e848614dd1f5e7a6a416577e",
     "semantic_hash": ""
   },
   "packages/cli/parity/snapshots/tty-whoami-guest.json": {

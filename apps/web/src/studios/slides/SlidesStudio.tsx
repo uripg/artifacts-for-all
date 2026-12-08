@@ -1206,7 +1206,7 @@ export function SlidesStudio({
       className="flex h-full w-full overflow-hidden bg-muted/30"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <aside className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background">
+      <aside data-chrome className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background">
         <div className="flex items-center justify-between px-3 py-2.5">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Slides ({slides.length})
@@ -1360,7 +1360,7 @@ export function SlidesStudio({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2 text-xs">
+        <div data-chrome className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             {canEdit && (
               <>

@@ -435,7 +435,7 @@ export function DocStudio({
   return (
     <div className="flex h-full flex-col overflow-hidden bg-muted/30">
       {canEdit && (
-        <div className="print:hidden flex flex-wrap items-center gap-1 border-b border-border bg-background px-4 py-2">
+        <div data-chrome className="print:hidden flex flex-wrap items-center gap-1 border-b border-border bg-background px-4 py-2">
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
               <Plus data-icon="inline-start" className="text-primary" /> Insert

@@ -264,3 +264,18 @@ body,
     cursor: pointer;
   }
 }
+
+/* Toolbars marked data-chrome step aside while the pointer rests (useIdleChrome); moving it brings them back. */
+[data-chrome-idle] [data-chrome] {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-chrome] {
+    animation: chrome-in 160ms ease-out;
+  }
+}
+@keyframes chrome-in {
+  from {
+    opacity: 0;
+  }
+}

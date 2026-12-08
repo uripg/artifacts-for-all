@@ -322,6 +322,14 @@ const KEY_BRIDGE_JS = `
     if (k !== 'Escape' && k !== '?') ev.preventDefault();
     send({ kind: 'key', key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey, altKey: ev.altKey });
   });
+  // The host hides its toolbars while the pointer rests; it cannot see the pointer inside this frame.
+  var lastMove = 0;
+  window.addEventListener('pointermove', function() {
+    var now = Date.now();
+    if (now - lastMove < 250) return;
+    lastMove = now;
+    send({ kind: 'activity' });
+  }, { passive: true });
 `;
 
 // Page runtime (T-061..T-064): pokki.use(name), relayed through the host page, which scopes it to this
@@ -418,7 +426,7 @@ function withPicker(html: string): string {
   return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${PICKER_BRIDGE}\n</head>`) : `${PICKER_BRIDGE}\n${html}`;
 }
 
-function buildAppHtml(
+export function buildAppHtml(
   app: AppData,
   presetParam?: string | null,
   stamp: (html: string, file: string) => string = (h) => h,
@@ -509,14 +517,15 @@ ${KEY_BRIDGE_JS}
 </script>`;
 
   if (/<\/head>/i.test(assembled)) {
-    assembled = assembled.replace(/<\/head>/i, `${extraCss}\n${bridgeScript}\n</head>`);
+    // Function replacers: a replacement string would expand $' and $& found in the page's own code.
+    assembled = assembled.replace(/<\/head>/i, () => `${extraCss}\n${bridgeScript}\n</head>`);
   } else {
     assembled = `${extraCss}\n${bridgeScript}\n${assembled}`;
   }
 
   if (extraJs) {
     if (/<\/body>/i.test(assembled)) {
-      assembled = assembled.replace(/<\/body>/i, `${extraJs}\n</body>`);
+      assembled = assembled.replace(/<\/body>/i, () => `${extraJs}\n</body>`);
     } else {
       assembled = `${assembled}\n${extraJs}`;
     }

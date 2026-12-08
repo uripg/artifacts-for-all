@@ -141,7 +141,7 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex items-center gap-3 border-b border-border px-4 py-2">
+      <div data-chrome className="flex items-center gap-3 border-b border-border px-4 py-2">
         <span className="font-mono text-[12px] text-muted-foreground">
           used by {consumers?.count ?? 0} Pokki{consumers?.count === 1 ? '' : 's'}
         </span>
