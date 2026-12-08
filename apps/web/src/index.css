@@ -10,6 +10,9 @@
 @import "@fontsource-variable/doto";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Narrow and tall (phones held upright): panes stack. Phone landscape is narrow but short, so it keeps panes side by side. */
+@custom-variant stack (@media (max-width: 767px) and (min-height: 501px));
+@custom-variant short (@media (max-height: 500px));
 
 html,
 body,
@@ -290,6 +293,12 @@ body,
 /* Univer's sheet footer: on phones its zoom −/+ buttons squeeze the sheet tabs to a sliver; the zoom % menu stays. */
 @media (max-width: 639px) {
   footer section.univer-justify-end > div > button {
+    display: none;
+  }
+}
+/* Phone landscape: drop the Start/Formulas/View tab row (the Start tools stay) so more than two rows of cells show. */
+@media (max-height: 500px) {
+  [data-u-comp='ribbon-header-menu'] {
     display: none;
   }
 }

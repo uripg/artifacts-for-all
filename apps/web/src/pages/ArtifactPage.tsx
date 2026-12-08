@@ -621,7 +621,7 @@ export function ArtifactPage({
 
   if (error) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-background bg-dots p-6 text-foreground">
+      <div className="flex h-dvh flex-col items-center justify-center bg-background bg-dots p-6 text-foreground">
         <div className="flex w-full max-w-[440px] flex-col items-center gap-5 rounded-[28px] border border-border bg-background p-8 text-center dark:bg-card">
           <PokkiLogo className="size-14 text-foreground dark:text-cta" />
           <h1 className="font-display text-[34px] leading-none font-black">{needsSignIn ? 'SIGN IN TO VIEW' : "CAN'T OPEN THIS"}</h1>
@@ -647,7 +647,7 @@ export function ArtifactPage({
 
   if (!artifact) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-background bg-dots font-mono text-[12px] text-muted-foreground">
+      <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-background bg-dots font-mono text-[12px] text-muted-foreground">
         <PokkiLogo className="size-14 animate-pulse text-dot-on" />
         Opening your Pokki...
       </div>
@@ -865,7 +865,7 @@ export function ArtifactPage({
   return (
     <div
       data-chrome-idle={chromeIdle || undefined}
-      className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
+      className="relative flex h-dvh flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
     >
       {!embed && (
         <div data-chrome>

@@ -10,6 +10,16 @@ import { appHotkeys, loadCustomHotkeys, saveCustomHotkeys } from './lib/hotkeys.
 
 initObservability();
 
+// After a deploy, an open tab asks for lazy chunks that no longer exist (the SPA fallback answers them with HTML)
+// and the studio stays blank. Reload once to pick up the new build; the 30 s guard stops a loop if a chunk is truly broken.
+window.addEventListener('vite:preloadError', (event) => {
+  const last = Number(sessionStorage.getItem('afa:chunk-reload') || 0);
+  if (Date.now() - last < 30_000) return;
+  sessionStorage.setItem('afa:chunk-reload', String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 // Read once: the provider replaces its bindings whenever this value changes.
 const savedHotkeys = loadCustomHotkeys();
 

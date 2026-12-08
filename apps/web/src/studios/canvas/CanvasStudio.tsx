@@ -1612,7 +1612,8 @@ function CanvasInner({
           deleteKeyCode={null}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
-          <Controls />
+          {/* Below lg the bottom toolbar spans the width, so the zoom controls sit above it. */}
+          <Controls className="max-lg:!bottom-20" />
           <MiniMap pannable zoomable className="max-md:!hidden" />
           <RemoteCursors peers={peers} />
           {tool === 'hand' && (

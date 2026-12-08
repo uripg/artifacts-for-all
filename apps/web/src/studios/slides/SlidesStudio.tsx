@@ -1203,10 +1203,10 @@ export function SlidesStudio({
 
   return (
     <div
-      className="relative flex h-full w-full overflow-hidden bg-muted/30 max-md:flex-col"
+      className="relative flex h-full w-full overflow-hidden bg-muted/30 stack:flex-col"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <aside data-chrome="side" className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background max-md:w-full max-md:border-r-0 max-md:border-b">
+      <aside data-chrome="side" className="print:hidden flex w-56 shrink-0 flex-col border-r border-border bg-background stack:w-full stack:border-r-0 stack:border-b">
         <div className="flex items-center justify-between px-3 py-2.5">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Slides ({slides.length})
@@ -1239,9 +1239,9 @@ export function SlidesStudio({
 
         <Separator />
 
-        <ScrollArea className="min-h-0 flex-1 max-md:flex-none">
+        <ScrollArea className="min-h-0 flex-1 stack:flex-none">
           {/* Phones: the slide list is a strip of thumbnails above the slide. */}
-          <div className="flex flex-col gap-2.5 p-2.5 max-md:flex-row max-md:overflow-x-auto max-md:pt-0 max-md:[&>*]:w-32 max-md:[&>*]:shrink-0">
+          <div className="flex flex-col gap-2.5 p-2.5 stack:flex-row stack:overflow-x-auto stack:pt-0 stack:[&>*]:w-32 stack:[&>*]:shrink-0">
             {slides.map((s, idx) => {
               const active = idx === safeIdx;
               const t = THEMES[themeKey] || THEMES.dark;

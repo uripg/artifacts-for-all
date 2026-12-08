@@ -163,8 +163,8 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
       </div>
 
       {/* Below lg the code panel moves under the tokens; phones stack the nav on top too. */}
-      <div className="flex min-h-0 flex-1 max-lg:grid max-lg:grid-cols-[13rem_minmax(0,1fr)] max-lg:grid-rows-[minmax(0,1fr)_16rem] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)_14rem]">
-        <ScrollArea className="w-52 shrink-0 border-r border-border max-lg:row-span-2 max-lg:w-auto max-md:row-span-1 max-md:max-h-36 max-md:border-r-0 max-md:border-b">
+      <div className="flex min-h-0 flex-1 max-lg:grid max-lg:grid-cols-[13rem_minmax(0,1fr)] max-lg:grid-rows-[minmax(0,1fr)_16rem] short:grid-rows-[minmax(0,1fr)_7rem] stack:grid-cols-1 stack:grid-rows-[auto_minmax(0,1fr)_14rem]">
+        <ScrollArea className="w-52 shrink-0 border-r border-border max-lg:row-span-2 max-lg:w-auto stack:row-span-1 stack:max-h-36 stack:border-r-0 stack:border-b">
           <nav className="space-y-4 p-3">
             <div>
               <div className="px-2.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Foundations</div>

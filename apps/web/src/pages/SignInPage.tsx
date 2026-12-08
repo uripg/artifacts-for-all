@@ -95,7 +95,8 @@ export function SignInPage({ theme, onToggleTheme, onNavigate }: SignInPageProps
         <div className="font-mono text-[12px] text-foreground/70">pokki.me</div>
       </section>
 
-      <section className="relative flex min-w-0 flex-[1_1_520px] items-center justify-center px-6 py-14">
+      {/* Stacked (phones, tablets): the sign-in buttons come first, the pitch after. */}
+      <section className="relative flex min-w-0 flex-[1_1_520px] items-center justify-center px-6 py-14 max-lg:order-first">
         <div className="absolute top-6 right-6">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>

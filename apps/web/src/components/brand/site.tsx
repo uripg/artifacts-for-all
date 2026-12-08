@@ -39,7 +39,7 @@ export function SectionHead({
 
 export function CodeChip({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <code className={cn('inline-block rounded-xl bg-code px-3.5 py-2.5 font-mono text-[13px] leading-5 break-all text-code-foreground', className)}>
+    <code className={cn('inline-block rounded-xl bg-code px-3.5 py-2.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere] text-code-foreground', className)}>
       {children}
     </code>
   );

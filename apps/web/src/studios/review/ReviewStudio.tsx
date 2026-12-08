@@ -282,9 +282,9 @@ export function ReviewStudio({
   };
 
   return (
-    <div className="flex h-full bg-background text-foreground max-md:flex-col">
+    <div className="flex h-full bg-background text-foreground stack:flex-col">
       {/* Left Sidebar: Tour Steps & Files */}
-      <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-muted/20 max-md:max-h-[38%] max-md:w-full max-md:border-r-0 max-md:border-b">
+      <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-muted/20 stack:max-h-[38%] stack:w-full stack:border-r-0 stack:border-b">
         <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold">
             <GitBranchIcon className="size-3.5 text-primary" />
