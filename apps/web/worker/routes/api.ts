@@ -731,6 +731,18 @@ const VISIBLE_SQL = `(p.require_sign_in = 0 OR p.owner_id = ?1 OR EXISTS (
 // 50 cards (~38 tokens each with a full id) keep a page near 2,000 tokens, inside the default
 // 4,000-token read budget, so a page is never cut short of its "next" line.
 const OUTLINE_PAGE = 50;
+// Not deleted and not expired, even before the expiry alarm has run.
+const LIVE_SQL = `p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > CAST(strftime('%s', 'now') AS INTEGER) * 1000)`;
+// Everything under ?2 (depth 10) reached only through pokkis the caller ?1 can open: a sign-in-only
+// canvas hides its whole subtree, as the outline does. The root itself is checked by the caller.
+const TREE_CTE = `WITH RECURSIVE tree(id, d) AS (
+  SELECT ?2, 0
+  UNION
+  SELECT e.child_id, t.d + 1 FROM pokki_edges e
+  JOIN tree t ON e.parent_id = t.id
+  JOIN pokkis p ON p.id = e.child_id AND ${LIVE_SQL}
+  WHERE t.d < 10 AND ${VISIBLE_SQL}
+)`;
 
 interface CardRow {
   id: string;
@@ -774,9 +786,9 @@ async function visibleChildren(env: Env, parents: string[], caller: string): Pro
   if (!parents.length) return [];
   const res = await env.DB.prepare(
     `SELECT e.parent_id, ${CARD_COLS}
-     FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND p.deleted_at IS NULL
+     FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND ${LIVE_SQL}
      WHERE e.parent_id IN (SELECT value FROM json_each(?2)) AND ${VISIBLE_SQL}
-     ORDER BY e.created_at, p.title`,
+     ORDER BY e.created_at, p.title, p.id`,
   )
     .bind(caller, JSON.stringify(parents))
     .all<CardRow>();
@@ -787,7 +799,7 @@ async function childCounts(env: Env, parents: string[], caller: string): Promise
   if (!parents.length) return new Map();
   const res = await env.DB.prepare(
     `SELECT e.parent_id AS id, COUNT(*) AS n
-     FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND p.deleted_at IS NULL
+     FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND ${LIVE_SQL}
      WHERE e.parent_id IN (SELECT value FROM json_each(?2)) AND ${VISIBLE_SQL}
      GROUP BY e.parent_id`,
   )
@@ -805,7 +817,7 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
   }
   const params = new URL(request.url).searchParams;
   const caller = (await resolveAuthUserCached(request, env))?.user.id ?? '';
-  let root = await env.DB.prepare(`SELECT ${CARD_COLS} FROM pokkis p WHERE p.id = ? AND p.deleted_at IS NULL`)
+  let root = await env.DB.prepare(`SELECT ${CARD_COLS} FROM pokkis p WHERE p.id = ? AND ${LIVE_SQL}`)
     .bind(id)
     .first<CardRow>();
   if (!root) {
@@ -822,7 +834,7 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
   }
 
   const depth = Math.min(5, Math.max(1, Number(params.get('depth')) || 1));
-  const page = Math.max(1, Number(params.get('page')) || 1);
+  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
   const filter = params.get('filter') ?? '';
   const types = filter.match(/type=([\w,-]+)/)?.[1]?.split(',');
   const openOnly = /status=open/.test(filter);
@@ -865,6 +877,7 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
     lines.push(`… ${left} more. Next: pokki get ${id} --outline${depth > 1 ? ` --depth ${depth}` : ''} --page ${page + 1}${f}`);
   }
   if (!shown.length) lines.push(filter ? '(nothing matches the filter)' : '(no children you can open)');
+  else if (page > pages) lines.push(`(page ${page} is past the last page, ${pages})`);
   return markdown(`${lines.join('\n')}\n`);
 }
 
@@ -894,18 +907,16 @@ apiRouter.get('/search', async (c) => {
     : `(p.owner_id = ?1 OR EXISTS (SELECT 1 FROM pokki_grants g JOIN user u ON lower(u.email) = g.email
          WHERE g.pokki_id = p.id AND u.id = ?1 AND u.email_verified = 1))`;
   const res = await c.env.DB.prepare(
-    `WITH RECURSIVE tree(id, d) AS (
-       SELECT ?3, 0 UNION SELECT e.child_id, t.d + 1 FROM pokki_edges e JOIN tree t ON e.parent_id = t.id WHERE t.d < 10
-     )
+    `${TREE_CTE}
      SELECT n.pokki_id, n.address, n.version, p.type, p.title,
        snippet(pokki_search, 1, '[', ']', '…', 12) AS snip
      FROM pokki_search
      JOIN search_nodes n ON n.rowid = pokki_search.rowid
-     JOIN pokkis p ON p.id = n.pokki_id AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?4)
-     WHERE pokki_search MATCH ?2 AND ${scope} AND ${VISIBLE_SQL}
-     ORDER BY rank LIMIT ?5`,
+     JOIN pokkis p ON p.id = n.pokki_id AND ${LIVE_SQL}
+     WHERE pokki_search MATCH ?3 AND ${scope} AND ${VISIBLE_SQL}
+     ORDER BY rank LIMIT ?4`,
   )
-    .bind(caller, match, root ?? '', Date.now(), limit)
+    .bind(caller, root ?? '', match, limit)
     .all<{ pokki_id: string; address: string; version: number; type: string; title: string; snip: string }>();
   const rows = res.results ?? [];
   const lines = rows.map(
@@ -931,11 +942,9 @@ apiRouter.get('/changes', async (c) => {
   const limit = Math.min(200, Math.max(1, Number(c.req.query('limit')) || 50));
   const caller = (await resolveAuthUserCached(c.req.raw, c.env))?.user.id ?? '';
   const res = await c.env.DB.prepare(
-    `WITH RECURSIVE tree(id, d) AS (
-       SELECT ?2, 0 UNION SELECT e.child_id, t.d + 1 FROM pokki_edges e JOIN tree t ON e.parent_id = t.id WHERE t.d < 10
-     )
+    `${TREE_CTE}
      SELECT ev.cursor, ev.pokki_id, ev.node, ev.version, ev.author, ev.kind, ev.at, p.type, p.title
-     FROM pokki_events ev JOIN pokkis p ON p.id = ev.pokki_id AND p.deleted_at IS NULL
+     FROM pokki_events ev JOIN pokkis p ON p.id = ev.pokki_id AND ${LIVE_SQL}
      WHERE ev.pokki_id IN (SELECT id FROM tree) AND ev.cursor > ?3 AND ${VISIBLE_SQL}
      ORDER BY ev.cursor ${since === undefined ? 'DESC' : 'ASC'} LIMIT ?4`,
   )
@@ -1282,7 +1291,8 @@ apiRouter.post('/artifacts/:id/patch', async (c) => {
   return forwardToDo(stub, '/patch', 'POST', headers, parsed.data);
 });
 
-// One-off maintenance: mirror existing canvases into pokki_edges, 100 canvases per call.
+// One-off maintenance: rebuild the D1 mirrors (edges, card, search index) for existing pokkis,
+// 100 per call. Writes no change-feed events.
 // Off unless ADMIN_TOKEN is set; callers page with ?after=<id> until next is null.
 apiRouter.post('/internal/backfill-edges', async (c) => {
   const token = c.req.header('X-Admin-Token');
@@ -1291,7 +1301,7 @@ apiRouter.post('/internal/backfill-edges', async (c) => {
   if (!timingSafeEqualHex(a, b)) return c.json({ error: 'Not found' }, 404);
   const after = c.req.query('after') ?? '';
   const rows = await c.env.DB.prepare(
-    "SELECT id FROM pokkis WHERE type = 'canvas' AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT 100",
+    'SELECT id FROM pokkis WHERE deleted_at IS NULL AND id > ? ORDER BY id LIMIT 100',
   )
     .bind(after)
     .all<{ id: string }>();

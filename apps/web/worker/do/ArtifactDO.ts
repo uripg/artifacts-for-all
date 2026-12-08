@@ -1199,7 +1199,11 @@ export class ArtifactDO extends DurableObject<Env> {
         this.setMeta('edges_synced', '');
         await this.syncEdges(this.getCurrentState().data);
       }
-      // The same backfill fills the search index (and rebuilds it after an export).
+      // The same backfill refreshes the card and fills the search index (and rebuilds it after an
+      // export). It is not a change, so it must not write a feed event.
+      this.setMeta('card_synced', '');
+      this.syncCard();
+      this.setMeta('feed_version', this.getMeta('current_version') || '1');
       this.sql.exec('DELETE FROM search_hashes');
       await this.indexSearch();
       return Response.json({ ok: true });

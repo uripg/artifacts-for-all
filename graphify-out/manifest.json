@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796698322.572659,
-    "seen": 1796698407.2997193,
-    "ast_hash": "23a03756c9d9f48f8c71151d1ec87894",
+    "mtime": 1796699255.6406453,
+    "seen": 1796699372.647953,
+    "ast_hash": "b70bc076b6a5f158feaac0ff571d81f4",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796698678.8937998,
-    "seen": 1796698764.1670542,
-    "ast_hash": "3cdc523de8046f98ea0fcaef43508bf3",
+    "mtime": 1796699246.6396937,
+    "seen": 1796699372.6481898,
+    "ast_hash": "40a4456766bf5114fe9d2dfe70b5fe72",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796698679.044799,
-    "seen": 1796698764.167175,
-    "ast_hash": "5622b368a65891f0c713e633e3cf8574",
+    "mtime": 1796699272.3355553,
+    "seen": 1796699372.6482992,
+    "ast_hash": "f0b4250aecb26250044e3649df28b4fd",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
-    "mtime": 1796698992.3140714,
-    "seen": 1796699220.2351377,
-    "ast_hash": "66c25f87f9d28f9aa9f4dfb203a62341",
+    "mtime": 1796699255.8976438,
+    "seen": 1796699372.6485562,
+    "ast_hash": "aa4a57466b73544fc194c1aa4f452fe2",
     "semantic_hash": ""
   },
   "packages/shared/tsconfig.json": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/outline.test.ts": {
-    "mtime": 1796698679.014799,
-    "seen": 1796698764.1667218,
-    "ast_hash": "dd946be28bda83779a3f34fe8fddf2a3",
+    "mtime": 1796699272.549554,
+    "seen": 1796699372.6478333,
+    "ast_hash": "9ca17bd686503be7dbb80cd31fb8e8f8",
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/summary.test.ts": {
@@ -852,15 +852,15 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/search-api.test.ts": {
-    "mtime": 1796698165.641468,
-    "seen": 1796698225.9004872,
-    "ast_hash": "da32986a28ad2cbd7a64d62821a276ba",
+    "mtime": 1796699272.4315548,
+    "seen": 1796699372.647854,
+    "ast_hash": "383797b63a0f3e619d4ea281c2fefee2",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/changes.test.ts": {
-    "mtime": 1796698322.6290493,
-    "seen": 1796698407.299346,
-    "ast_hash": "4f704d9db9c3130f079bcf2af683bd11",
+    "mtime": 1796699337.852852,
+    "seen": 1796699372.647699,
+    "ast_hash": "54a444c03be5291199b119c3fd241657",
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/budget.test.ts": {

@@ -98,8 +98,6 @@ export function rowColToA1(row: number, col: number): string {
   return `${letters}${row + 1}`;
 }
 
-// One terminal line from untrusted text: line breaks and control characters (incl. ANSI/C1
-// escapes and Unicode line separators) become spaces, so a field can never start a forged line.
 // Cuts a read to about `budget` tokens (4 characters each) at a line end, and says what was
 // left out and how to get it instead of cutting silently.
 export function applyBudget(text: string, budget: number, hint: string): string {
@@ -122,6 +120,8 @@ export function parseLoc(loc: unknown): { filePath: string; lineStart: number; l
   return m ? { filePath: m[1]!, lineStart: Number(m[2]), lineEnd: Number(m[3]) } : null;
 }
 
+// One terminal line from untrusted text: line breaks and control characters (incl. ANSI/C1
+// escapes and Unicode line separators) become spaces, so a field can never start a forged line.
 export function flatLine(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');

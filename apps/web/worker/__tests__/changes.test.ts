@@ -68,6 +68,33 @@ describe('change feed', () => {
     expect(lines.at(-1)).toMatch(/^next: pokki changes \S+ --since \d+$/);
   });
 
+  it('never lists changes from behind a sign-in-only canvas', async () => {
+    const { env, d1 } = await tree();
+    const LOCKED = uid(3);
+    const BEHIND = uid(4);
+    const pokki = d1.db.prepare(
+      "INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, require_sign_in) VALUES (?, 'u1', ?, ?, 's', 1, 1, ?)",
+    );
+    pokki.run(LOCKED, 'canvas', 'Locked', 1);
+    pokki.run(BEHIND, 'doc', 'Behind', 0);
+    d1.db.prepare('INSERT INTO pokki_edges (parent_id, child_id, created_at) VALUES (?, ?, 1), (?, ?, 1)').run(ROOT, LOCKED, LOCKED, BEHIND);
+    d1.db.prepare("INSERT INTO pokki_events (pokki_id, node, version, author, kind, at) VALUES (?, '', 1, 'x', 'create', 1)").run(BEHIND);
+    expect((await changes(env, 'since=0')).text).not.toContain(BEHIND);
+    expect((await changes(env, 'since=0', 'owner')).text).toContain(BEHIND);
+  });
+
+  it('the backfill refreshes cards and the index without writing feed events', async () => {
+    const { d1, child } = await tree();
+    d1.db.prepare('UPDATE pokkis SET version = 0, title = ? WHERE id = ?').run('stale', CHILD);
+    d1.db.exec('DELETE FROM search_nodes');
+    const before = d1.db.prepare('SELECT COUNT(*) AS n FROM pokki_events').get();
+    await child.call('/edges/sync', 'POST');
+    await child.settle();
+    expect(d1.db.prepare('SELECT COUNT(*) AS n FROM pokki_events').get()).toEqual(before);
+    expect(d1.db.prepare('SELECT version, title FROM pokkis WHERE id = ?').get(CHILD)).toEqual({ version: 1, title: 'Test' });
+    expect(d1.db.prepare('SELECT COUNT(*) AS n FROM search_nodes WHERE pokki_id = ?').get(CHILD)).toEqual({ n: 3 }); // the pokki, its column and its card
+  });
+
   it('records no edit event when nothing was saved, and validates input', async () => {
     const { env, d1 } = await tree();
     expect(d1.db.prepare('SELECT COUNT(*) AS n FROM pokki_events').get()).toEqual({ n: 2 });

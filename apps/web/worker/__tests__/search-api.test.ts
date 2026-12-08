@@ -19,6 +19,9 @@ const GRANTED = uid(3);
 const DELETED = uid(4);
 const FOREIGN = uid(5);
 const GRANDCHILD = uid(6);
+const GATED_CANVAS = uid(7);
+const BEHIND = uid(8);
+const EXPIRED = uid(9);
 
 function seed() {
   const d1 = fakeD1(ALL_MIGRATIONS);
@@ -39,6 +42,13 @@ function seed() {
   pokki.run(DELETED, 'u1', 'doc', 'Gone plan', 0, 5);
   pokki.run(FOREIGN, 'u3', 'doc', 'Stranger plan', 0, null);
   pokki.run(GRANDCHILD, 'u1', 'sheet', 'Deep plan', 0, null);
+  pokki.run(GATED_CANVAS, 'u1', 'canvas', 'Locked canvas', 1, null);
+  pokki.run(BEHIND, 'u1', 'doc', 'Behind plan', 0, null); // open, but only reachable through the locked canvas
+  pokki.run(EXPIRED, 'u1', 'doc', 'Expired plan', 0, null);
+  db.prepare('UPDATE pokkis SET expires_at = 5 WHERE id = ?').run(EXPIRED);
+  edge.run(ROOT, GATED_CANVAS);
+  edge.run(GATED_CANVAS, BEHIND);
+  edge.run(ROOT, EXPIRED);
   for (const c of [OPEN, GATED, GRANTED, DELETED]) edge.run(ROOT, c);
   edge.run(OPEN, GRANDCHILD);
   edge.run(OPEN, ROOT); // a cycle
@@ -50,6 +60,8 @@ function seed() {
   node.run(DELETED, '', 'Gone plan', 'zebra gone');
   node.run(FOREIGN, '', 'Stranger plan', 'zebra stranger');
   node.run(GRANDCHILD, 'cell-B4', 'Deep plan', 'zebra deep cell');
+  node.run(BEHIND, '', 'Behind plan', 'zebra behind the lock');
+  node.run(EXPIRED, '', 'Expired plan', 'zebra expired');
   return { DB: d1 };
 }
 
@@ -68,7 +80,16 @@ describe('search', () => {
     expect(anon.text).toContain(`${GRANDCHILD}#cell-B4 [sheet] Deep plan · v1 — [zebra] deep cell`);
 
     expect(ids((await search(env, `q=zebra&root=${ROOT}`, 'guest')).text)).toEqual([ROOT, OPEN, GRANTED, GRANDCHILD].sort());
-    expect(ids((await search(env, `q=zebra&root=${ROOT}`, 'owner')).text)).toEqual([ROOT, OPEN, GATED, GRANTED, GRANDCHILD].sort());
+    expect(ids((await search(env, `q=zebra&root=${ROOT}`, 'owner')).text)).toEqual([ROOT, OPEN, GATED, GRANTED, GRANDCHILD, BEHIND].sort());
+  });
+
+  it('never reaches through a sign-in-only canvas, and skips expired pokkis', async () => {
+    const env = seed();
+    const anon = await search(env, `q=zebra&root=${ROOT}&limit=50`);
+    expect(anon.text).not.toContain(BEHIND);
+    expect(anon.text).not.toContain(EXPIRED);
+    expect(anon.text).not.toMatch(/Behind|Expired/);
+    expect((await search(env, `q=zebra&root=${ROOT}&limit=50`, 'guest')).text).not.toContain(BEHIND);
   });
 
   it('without a root: only your own and granted pokkis, never a stranger\'s open one', async () => {

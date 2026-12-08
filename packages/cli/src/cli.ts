@@ -168,7 +168,7 @@ async function apiJson(
       if (diff.length > shown.length) shown.push(`… ${diff.length - shown.length} more lines`);
       throw Object.assign(new Error([`conflict: ${data.error}`, ...shown].join('\n')), { keepLines: true });
     }
-    throw new Error(String(data.error || `HTTP ${res.status}: ${text}`));
+    throw Object.assign(new Error(String(data.error || `HTTP ${res.status}: ${text.trim()}`)), { status: res.status });
   }
   return { status: res.status, data };
 }
@@ -703,9 +703,12 @@ async function main() {
     return;
   }
 
-  if (cmd === 'watch' && rest.includes('--tree')) {
+  if (cmd === 'watch' && (rest.includes('--tree') || subcmd === '--tree')) {
     // Live tail of the change feed under a canvas: everything that moves anywhere in the tree.
+    if (!subcmd || subcmd.startsWith('-')) throw new Error('Usage: pokki watch <root> --tree [--since <cursor>] [--json]');
     const { flags } = parseFlags(rest);
+    const sinceFlag = strFlag(flags, 'since');
+    if (sinceFlag !== undefined && !/^\d+$/.test(sinceFlag)) throw new Error('--since takes a cursor number');
     const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
     let cursor: number | undefined = strFlag(flags, 'since') !== undefined ? Number(strFlag(flags, 'since')) : undefined;
     for (;;) {
@@ -725,6 +728,9 @@ async function main() {
         }
         cursor = body.cursor;
       } catch (err) {
+        // Bad input, no access or no such pokki (4xx) will not fix itself: stop instead of retrying.
+        const status = (err as { status?: number }).status ?? 0;
+        if (status >= 400 && status < 500) throw err;
         console.error(`changes: ${(err as Error).message}; retrying`);
       }
       await new Promise((r) => setTimeout(r, Number(strFlag(flags, 'interval') ?? 5) * 1000));

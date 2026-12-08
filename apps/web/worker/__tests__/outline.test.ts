@@ -79,6 +79,15 @@ describe('card and outline', () => {
     expect(Math.ceil(text.length / 4)).toBeLessThan(2500);
   });
 
+  it('floors fractional pages, says when a page is past the end, and hides expired children', async () => {
+    const env = tree(60);
+    const db = (env.DB as ReturnType<typeof fakeD1>).db;
+    expect((await get(env, 'format=outline&page=1.5')).text).toContain('page 1/2');
+    expect((await get(env, 'format=outline&page=9')).text).toContain('(page 9 is past the last page, 2)');
+    db.prepare('UPDATE pokkis SET expires_at = 5 WHERE id = ?').run(uid(3));
+    expect((await get(env, 'format=outline&page=1')).text).not.toContain(uid(3));
+  });
+
   it('refuses a sign-in-only root without access', async () => {
     const env = tree(2);
     (env.DB as ReturnType<typeof fakeD1>).db.prepare('UPDATE pokkis SET require_sign_in = 1 WHERE id = ?').run(ROOT);
