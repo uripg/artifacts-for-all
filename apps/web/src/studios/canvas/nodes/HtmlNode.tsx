@@ -4,7 +4,6 @@ import type { HtmlViewport } from '@afa/shared';
 import { withRenderToken } from '../../../lib/renderToken.js';
 import {
   Code2Icon,
-  GlobeIcon,
   Maximize2Icon,
   MonitorIcon,
   MousePointerClickIcon,
@@ -50,8 +49,8 @@ export function HtmlNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground',
-        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+        'flex h-full w-full flex-col overflow-hidden rounded-[16px] border-[1.5px] bg-background text-card-foreground dark:bg-card',
+        selected ? 'border-foreground ring-[3px] ring-dot-on ring-offset-2 ring-offset-background' : 'border-foreground/80 dark:border-border',
       )}
     >
       <NodeResizer
@@ -62,9 +61,11 @@ export function HtmlNode({ data, selected }: NodeProps) {
         handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
 
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 text-xs">
-        <div className="flex min-w-0 items-center gap-1.5 font-medium text-card-foreground">
-          <GlobeIcon className="size-3.5 shrink-0 text-primary" />
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-dotted border-border px-3 font-mono text-[11px] font-bold">
+        <div className="flex min-w-0 items-center gap-1.5 text-card-foreground">
+          <span className="size-2 shrink-0 rounded-full bg-warn-dot dark:bg-cta" aria-hidden="true" />
+          <span className="shrink-0 uppercase">HTML</span>
+          <span className="text-muted-foreground">·</span>
           <span className="truncate">{d.title}</span>
         </div>
 
@@ -118,7 +119,7 @@ export function HtmlNode({ data, selected }: NodeProps) {
               e.stopPropagation();
               setInteract((v) => !v);
             }}
-            className={cn('h-6 rounded-lg px-1.5 text-[11px]', interact && 'text-emerald-500')}
+            className={cn('h-6 rounded-lg px-1.5 text-[11px]', interact && 'text-foreground')}
             title={interact ? 'Switch to Move mode' : 'Switch to Interact mode'}
           >
             {interact ? (

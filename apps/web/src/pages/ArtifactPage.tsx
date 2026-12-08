@@ -22,6 +22,8 @@ import {
 import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DotIcon, PokkiLogo } from '@/components/brand/dots';
+import { ProviderButtons } from '@/components/brand/providers';
 import { type ExportOption, TopBar } from '../components/TopBar.js';
 import { ShareModal } from '../components/ShareModal.js';
 import { CommentsDrawer } from '../components/CommentsDrawer.js';
@@ -416,36 +418,35 @@ export function ArtifactPage({
 
   if (error) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-foreground">
-        <Alert variant="destructive" className="max-w-md">
-          <AlertCircleIcon />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-        {needsSignIn && (
-          <div className="flex flex-col items-center gap-2">
-            <p className="text-sm text-muted-foreground">Sign in with the email the owner invited.</p>
-            <div className="flex gap-2">
-              {(['google', 'github'] as const).map((provider) => (
-                <Button
-                  key={provider}
-                  variant="outline"
-                  onClick={() => void signInWith(provider, window.location.pathname)}
-                >
-                  Sign in with {provider === 'google' ? 'Google' : 'GitHub'}
-                </Button>
-              ))}
+      <div className="flex h-screen flex-col items-center justify-center bg-background bg-dots p-6 text-foreground">
+        <div className="flex w-full max-w-[440px] flex-col items-center gap-5 rounded-[28px] border border-border bg-background p-8 text-center dark:bg-card">
+          <PokkiLogo className="size-14 text-foreground dark:text-cta" />
+          <h1 className="font-display text-[34px] leading-none font-black">{needsSignIn ? 'SIGN IN TO VIEW' : "CAN'T OPEN THIS"}</h1>
+          <Alert variant="destructive" className="text-left">
+            <AlertCircleIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+          {needsSignIn && (
+            <div className="flex w-full flex-col gap-3">
+              <p className="text-[14px] text-muted-foreground">Sign in with the email the owner invited.</p>
+              <ProviderButtons
+                size="lg"
+                enabled={{ google: true, github: true }}
+                onPick={(provider) => void signInWith(provider, window.location.pathname)}
+              />
             </div>
-          </div>
-        )}
-        <Button onClick={onNavigateHome}>Back to Home</Button>
+          )}
+          <Button variant={needsSignIn ? 'ghost' : 'default'} onClick={onNavigateHome}>Back to home</Button>
+        </div>
       </div>
     );
   }
 
   if (!artifact) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Connecting to Durable Object...
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-background bg-dots font-mono text-[12px] text-muted-foreground">
+        <PokkiLogo className="size-14 animate-pulse text-dot-on" />
+        Opening your Pokki...
       </div>
     );
   }
@@ -680,8 +681,9 @@ export function ArtifactPage({
         <main className="min-w-0 flex-1 print:overflow-visible">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                Loading {artifact.type} studio...
+              <div className="flex h-full flex-col items-center justify-center gap-3 font-mono text-[12px] text-muted-foreground">
+                <DotIcon kind={artifact.type} grid className="size-10 animate-pulse text-dot-on" />
+                Loading {artifact.type} editor...
               </div>
             }
           >

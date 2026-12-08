@@ -255,7 +255,7 @@ export function CommentsDrawer({
                         aria-label={c.resolved ? 'Reopen comment' : 'Resolve comment'}
                       >
                         {c.resolved ? (
-                          <CheckCircle2Icon className="text-emerald-500" />
+                          <CheckCircle2Icon className="text-foreground" />
                         ) : (
                           <CircleIcon className="text-muted-foreground" />
                         )}

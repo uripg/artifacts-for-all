@@ -691,7 +691,7 @@ export function DashboardStudio({
                     <>
                       <CardHeader className="pb-1">
                         <CardDescription>{widget.title}</CardDescription>
-                        <CardTitle className="text-[28px] font-[510] tracking-[-0.02em] text-foreground tabular-nums">
+                        <CardTitle className="font-display text-[34px] leading-none font-black text-foreground tabular-nums">
                           {widget.value}
                         </CardTitle>
                       </CardHeader>
@@ -702,7 +702,7 @@ export function DashboardStudio({
                             className="gap-1 text-[11px]"
                           >
                             {widget.trend === 'up' ? (
-                              <TrendingUpIcon className="size-3 text-emerald-500" />
+                              <TrendingUpIcon className="size-3 text-foreground" />
                             ) : widget.trend === 'down' ? (
                               <TrendingDownIcon className="size-3" />
                             ) : (

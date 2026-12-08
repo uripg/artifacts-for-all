@@ -76,7 +76,7 @@ export function ShareModal({
           <Card size="sm">
             <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-1.5 text-xs font-medium">
-                <LockIcon className="size-3.5 text-emerald-500" />
+                <LockIcon className="size-3.5 text-foreground" />
                 View + Comment URL
                 <Badge variant="secondary">Public link</Badge>
               </CardTitle>

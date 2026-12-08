@@ -556,7 +556,7 @@ export function ReviewStudio({
                             onClick={(e) => handleLineClick(targetNum, line.text, e.shiftKey)}
                             className={cn(
                               'flex cursor-pointer items-stretch px-2 py-0.5 transition-colors hover:bg-muted/60',
-                              line.kind === 'add' && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+                              line.kind === 'add' && 'bg-cta/20 text-foreground dark:bg-cta/10 dark:text-cta',
                               line.kind === 'remove' && 'bg-destructive/10 text-destructive',
                               isSelected && 'bg-primary/15 ring-1 ring-inset ring-primary/50',
                             )}
@@ -612,7 +612,7 @@ export function ReviewStudio({
                               className={cn(
                                 'flex items-stretch px-2 py-0.5',
                                 line.kind === 'add' &&
-                                  'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+                                  'bg-cta/20 text-foreground dark:bg-cta/10 dark:text-cta',
                               )}
                             >
                               <span className="w-8 shrink-0 select-none pr-2 text-right text-[11px] text-muted-foreground">

@@ -168,7 +168,7 @@ export function DocStudio({
           '[&_ul[data-type=taskList]_li]:flex [&_ul[data-type=taskList]_li]:items-start [&_ul[data-type=taskList]_li]:gap-2 ' +
           '[&_ul[data-type=taskList]_li>label]:mt-1 ' +
           '[&_blockquote]:border-l-4 [&_blockquote]:border-primary [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-muted-foreground [&_blockquote]:my-3 ' +
-          '[&_pre]:rounded-xl [&_pre]:bg-zinc-900 [&_pre]:text-zinc-100 [&_pre]:p-4 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:font-mono [&_pre]:text-xs ' +
+          '[&_pre]:rounded-xl [&_pre]:bg-code [&_pre]:text-code-foreground [&_pre]:p-4 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:font-mono [&_pre]:text-xs ' +
           '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs ' +
           '[&_pre_code]:bg-transparent [&_pre_code]:p-0 ' +
           '[&_table]:w-full [&_table]:border-collapse [&_table]:my-4 ' +

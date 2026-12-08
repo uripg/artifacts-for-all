@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { FileTextIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { PencilIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -32,8 +32,8 @@ export function MarkdownNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground',
-        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+        'flex h-full w-full flex-col overflow-hidden rounded-[16px] border-[1.5px] bg-background text-card-foreground dark:bg-card',
+        selected ? 'border-foreground ring-[3px] ring-dot-on ring-offset-2 ring-offset-background' : 'border-foreground/80 dark:border-border',
       )}
       style={d.color ? { backgroundColor: d.color } : undefined}
     >
@@ -44,9 +44,11 @@ export function MarkdownNode({ data, selected }: NodeProps) {
         lineClassName="border-primary"
         handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-2.5 text-xs">
-        <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <FileTextIcon className="size-3.5 shrink-0 text-amber-500" />
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-dotted border-border px-3 font-mono text-[11px] font-bold">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="size-2 shrink-0 rounded-full bg-warn-dot dark:bg-cta" aria-hidden="true" />
+          <span className="shrink-0 uppercase">Markdown</span>
+          <span className="text-muted-foreground">·</span>
           <span className="truncate">{d.title || 'Note'}</span>
         </span>
         {d.canEdit && (

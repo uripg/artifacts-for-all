@@ -77,33 +77,33 @@ interface ColumnTheme {
 const COLUMN_THEMES: Record<ColumnKind, ColumnTheme> = {
   backlog: {
     kind: 'backlog',
-    accentHex: '#62666d',
-    barBgClass: 'bg-muted/80 dark:bg-[#161718] text-foreground',
-    barEdgeClass: 'bg-[#62666d]',
+    accentHex: 'var(--muted-foreground)',
+    barBgClass: 'bg-muted/80 dark:bg-secondary text-foreground',
+    barEdgeClass: 'bg-muted-foreground',
   },
   in_progress: {
     kind: 'in_progress',
-    accentHex: '#f59e0b',
-    barBgClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-200',
-    barEdgeClass: 'bg-[#f59e0b]',
+    accentHex: 'var(--dot-on)',
+    barBgClass: 'bg-accent text-foreground',
+    barEdgeClass: 'bg-dot-on',
   },
   review: {
     kind: 'review',
-    accentHex: '#6366f1',
-    barBgClass: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200',
-    barEdgeClass: 'bg-[#6366f1]',
+    accentHex: 'var(--muted-foreground)',
+    barBgClass: 'bg-accent text-foreground',
+    barEdgeClass: 'bg-foreground/50',
   },
   done: {
     kind: 'done',
-    accentHex: '#27a644',
-    barBgClass: 'bg-[#27a644]/15 text-emerald-700 dark:text-emerald-200',
-    barEdgeClass: 'bg-[#27a644]',
+    accentHex: 'var(--cta)',
+    barBgClass: 'bg-cta/35 text-foreground dark:bg-cta/15 dark:text-cta',
+    barEdgeClass: 'bg-cta',
   },
   custom: {
     kind: 'custom',
-    accentHex: '#8a8f98',
+    accentHex: 'var(--muted-foreground)',
     barBgClass: 'bg-muted text-foreground',
-    barEdgeClass: 'bg-[#8a8f98]',
+    barEdgeClass: 'bg-muted-foreground',
   },
 };
 
@@ -121,7 +121,7 @@ function ColumnStatusGlyph({ col }: { col: BoardColumn }) {
   if (kind === 'done') {
     return (
       <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6.5" fill="#27a644" />
+        <circle cx="8" cy="8" r="6.5" fill="var(--cta)" />
         <path
           d="M5.2 8.1L7.1 10L10.9 6.2"
           stroke="#08090a"
@@ -135,10 +135,10 @@ function ColumnStatusGlyph({ col }: { col: BoardColumn }) {
   if (kind === 'review') {
     return (
       <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="#6366f1" strokeWidth="1.5" opacity="0.35" />
+        <circle cx="8" cy="8" r="6" stroke="var(--dot-on)" strokeWidth="1.5" opacity="0.35" />
         <path
           d="M8 2 A6 6 0 1 1 2 8 L8 8 Z"
-          fill="#6366f1"
+          fill="var(--dot-on)"
         />
       </svg>
     );
@@ -146,8 +146,8 @@ function ColumnStatusGlyph({ col }: { col: BoardColumn }) {
   if (kind === 'in_progress') {
     return (
       <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="#f59e0b" strokeWidth="1.5" />
-        <path d="M8 2 A6 6 0 0 0 8 14 Z" fill="#f59e0b" />
+        <circle cx="8" cy="8" r="6" stroke="var(--dot-on)" strokeWidth="1.5" />
+        <path d="M8 2 A6 6 0 0 0 8 14 Z" fill="var(--dot-on)" />
       </svg>
     );
   }
@@ -158,7 +158,7 @@ function ColumnStatusGlyph({ col }: { col: BoardColumn }) {
           cx="8"
           cy="8"
           r="6"
-          stroke="#62666d"
+          stroke="var(--muted-foreground)"
           strokeWidth="1.5"
           strokeDasharray="2.5 2.5"
         />
@@ -167,7 +167,7 @@ function ColumnStatusGlyph({ col }: { col: BoardColumn }) {
   }
   return (
     <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="6" stroke="#8a8f98" strokeWidth="1.5" />
+      <circle cx="8" cy="8" r="6" stroke="var(--muted-foreground)" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -189,7 +189,7 @@ function PriorityGlyph({
   const icon =
     priority === 'urgent' ? (
       <span
-        className="inline-flex size-3.5 items-center justify-center rounded-[3px] bg-[#eb5757]/18 text-[9.5px] font-bold leading-none text-[#eb5757]"
+        className="inline-flex size-3.5 items-center justify-center rounded-[3px] bg-warn-dot/20 text-[9.5px] font-bold leading-none text-warn"
         title="Priority: Urgent"
       >
         !
@@ -207,7 +207,7 @@ function PriorityGlyph({
           width="2.5"
           height="4"
           rx="0.6"
-          fill={priority === 'high' ? '#f59e0b' : priority === 'medium' ? '#d0d6e0' : '#8a8f98'}
+          fill={priority === 'high' ? 'var(--warn-dot)' : priority === 'medium' ? 'var(--muted-foreground)' : 'var(--muted-foreground)'}
         />
         <rect
           x="5.75"
@@ -215,7 +215,7 @@ function PriorityGlyph({
           width="2.5"
           height="7"
           rx="0.6"
-          fill={priority === 'high' ? '#f59e0b' : priority === 'medium' ? '#d0d6e0' : 'currentColor'}
+          fill={priority === 'high' ? 'var(--warn-dot)' : priority === 'medium' ? 'var(--muted-foreground)' : 'currentColor'}
           opacity={priority === 'low' ? 0.25 : 1}
         />
         <rect
@@ -224,7 +224,7 @@ function PriorityGlyph({
           width="2.5"
           height="10.5"
           rx="0.6"
-          fill={priority === 'high' ? '#f59e0b' : 'currentColor'}
+          fill={priority === 'high' ? 'var(--warn-dot)' : 'currentColor'}
           opacity={priority === 'high' ? 1 : 0.25}
         />
       </svg>
@@ -248,7 +248,7 @@ function getIssueKey(card: BoardCard, allCards: BoardCard[]): string {
   return `AFA-${String(Math.max(1, idx + 1)).padStart(2, '0')}`;
 }
 
-const DOT_PALETTE = ['#6366f1', '#02b8cc', '#27a644', '#8b5cf6', '#eb5757', '#f59e0b'];
+const DOT_PALETTE = ['var(--dot-on)', 'var(--warn-dot)', 'var(--muted-foreground)'];
 
 function hashString(input: string): number {
   let h = 0;
@@ -269,11 +269,10 @@ function LabelPill({ label }: { label: string }) {
 }
 
 const AVATAR_TONES = [
-  'bg-indigo-500/20 text-indigo-300',
-  'bg-emerald-500/20 text-emerald-300',
-  'bg-amber-500/20 text-amber-300',
-  'bg-cyan-500/20 text-cyan-300',
-  'bg-violet-500/20 text-violet-300',
+  'bg-primary text-primary-foreground',
+  'bg-cta text-cta-foreground',
+  'bg-secondary text-secondary-foreground',
+  'bg-foreground/15 text-foreground',
 ];
 
 function AssigneeAvatar({ name, showName = false }: { name: string; showName?: boolean }) {
@@ -697,8 +696,8 @@ export function BoardStudio({
                 className={cn(
                   'flex w-[312px] shrink-0 flex-col rounded-[12px] border transition-colors',
                   isOver
-                    ? 'border-foreground/30 bg-muted/45 dark:border-white/25 dark:bg-[#121417]'
-                    : 'border-border/75 bg-muted/25 dark:bg-[#0c0d0e]',
+                    ? 'border-foreground/30 bg-muted/45 dark:border-white/25 dark:bg-secondary'
+                    : 'border-border/75 bg-muted/25 dark:bg-card/60',
                 )}
               >
                 {/* Column Header */}
@@ -711,7 +710,7 @@ export function BoardStudio({
                     <span
                       className={cn(
                         'font-mono text-[11px]',
-                        overLimit ? 'text-[#eb5757]' : 'text-muted-foreground',
+                        overLimit ? 'text-warn' : 'text-muted-foreground',
                       )}
                     >
                       {cards.length}
@@ -766,17 +765,17 @@ export function BoardStudio({
                             setContextMenu({ x: e.clientX, y: e.clientY, cardId: card.id });
                           }}
                           className={cn(
-                            'group relative cursor-pointer rounded-[10px] border bg-card p-3 text-left transition-all dark:bg-[#121315] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]',
+                            'group relative cursor-pointer rounded-[10px] border bg-card p-3 text-left transition-all dark:bg-card dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]',
                             selected
-                              ? 'border-foreground/45 ring-1 ring-foreground/15 dark:border-white/35 dark:bg-[#16181c]'
-                              : 'border-border/90 hover:border-foreground/25 dark:hover:border-[#383b3f] dark:hover:bg-[#16181b]',
+                              ? 'border-foreground/45 ring-1 ring-foreground/15 dark:border-white/35 dark:bg-secondary'
+                              : 'border-border/90 hover:border-foreground/25 dark:hover:border-muted-foreground/40 dark:hover:bg-secondary',
                             dragCardId === card.id && 'opacity-45',
                           )}
                         >
                           {card.priority === 'urgent' && (
                             <span
                               aria-hidden="true"
-                              className="absolute top-2.5 bottom-2.5 left-0 w-[2px] rounded-r bg-[#eb5757]"
+                              className="absolute top-2.5 bottom-2.5 left-0 w-[2px] rounded-r bg-warn-dot"
                             />
                           )}
 
@@ -820,7 +819,7 @@ export function BoardStudio({
                                       className={cn(
                                         'size-3',
                                         doneCount === totalCount
-                                          ? 'text-[#27a644]'
+                                          ? 'text-foreground'
                                           : 'text-muted-foreground',
                                       )}
                                     />
@@ -832,8 +831,8 @@ export function BoardStudio({
                                         className={cn(
                                           'block h-full rounded-full transition-all',
                                           doneCount === totalCount
-                                            ? 'bg-[#27a644]'
-                                            : 'bg-[#8a8f98]',
+                                            ? 'bg-dot-on'
+                                            : 'bg-muted-foreground',
                                         )}
                                         style={{ width: `${checkPct}%` }}
                                       />
@@ -880,7 +879,7 @@ export function BoardStudio({
                 {canEdit && (
                   <div className="border-t border-border/50 p-2">
                     {quickAddColId === col.id ? (
-                      <div className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-card p-2 dark:bg-[#121315]">
+                      <div className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-card p-2 dark:bg-card">
                         <Input
                           autoFocus
                           value={quickAddTitle}
@@ -949,9 +948,9 @@ export function BoardStudio({
               return (
                 <div
                   key={col.id}
-                  className="overflow-hidden rounded-[12px] border border-border bg-card dark:bg-[#0f1011]"
+                  className="overflow-hidden rounded-[12px] border border-border bg-card dark:bg-card"
                 >
-                  <div className="flex items-center justify-between border-b border-border bg-muted/35 px-3.5 py-2 dark:bg-[#131416]">
+                  <div className="flex items-center justify-between border-b border-border bg-muted/35 px-3.5 py-2 dark:bg-secondary">
                     <div className="flex items-center gap-2">
                       <ColumnStatusGlyph col={col} />
                       <span className="text-[13px] font-[510] tracking-[-0.01em] text-foreground">
@@ -1079,8 +1078,8 @@ export function BoardStudio({
       {view === 'timeline' && (
         <ScrollArea className="min-h-0 flex-1 bg-background">
           <div className="mx-auto max-w-6xl p-5">
-            <div className="overflow-hidden rounded-[12px] border border-border bg-card dark:bg-[#0f1011]">
-              <div className="flex items-center justify-between border-b border-border bg-muted/35 px-4 py-2.5 dark:bg-[#131416]">
+            <div className="overflow-hidden rounded-[12px] border border-border bg-card dark:bg-card">
+              <div className="flex items-center justify-between border-b border-border bg-muted/35 px-4 py-2.5 dark:bg-secondary">
                 <div className="flex items-center gap-2">
                   <GanttChartIcon className="size-3.5 text-muted-foreground" />
                   <span className="text-[13px] font-[510] tracking-[-0.01em] text-foreground">
@@ -1099,7 +1098,7 @@ export function BoardStudio({
               ) : (
                 <div>
                   {/* Date Axis Header */}
-                  <div className="grid grid-cols-12 items-center border-b border-border/80 bg-muted/20 px-4 py-2 text-[10.5px] text-muted-foreground dark:bg-[#111214]">
+                  <div className="grid grid-cols-12 items-center border-b border-border/80 bg-muted/20 px-4 py-2 text-[10.5px] text-muted-foreground dark:bg-secondary/60">
                     <div className="col-span-4 font-mono uppercase tracking-wider">Issue</div>
                     <div className="col-span-8 flex items-center justify-between font-mono">
                       {timelineBounds.ticks.map((tick, idx) => (
@@ -1151,7 +1150,7 @@ export function BoardStudio({
                             <PriorityGlyph priority={card.priority} />
                           </div>
 
-                          <div className="relative col-span-8 h-7 rounded-[6px] border border-border/50 bg-muted/25 dark:bg-[#0b0c0d]">
+                          <div className="relative col-span-8 h-7 rounded-[6px] border border-border/50 bg-muted/25 dark:bg-background">
                             {/* Subtle Quarter Gridlines */}
                             <span className="pointer-events-none absolute top-0 bottom-0 left-1/4 border-l border-border/35" />
                             <span className="pointer-events-none absolute top-0 bottom-0 left-1/2 border-l border-border/35" />

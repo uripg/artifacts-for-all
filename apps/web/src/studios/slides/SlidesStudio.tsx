@@ -539,10 +539,10 @@ function SlideStage({
                     })
                   }
                   onBlur={() => setEditingElId(null)}
-                  className="h-full w-full resize-none rounded-lg bg-zinc-950 p-3 font-mono text-xs text-zinc-100 outline-none"
+                  className="h-full w-full resize-none rounded-lg bg-code p-3 font-mono text-xs text-code-foreground outline-none"
                 />
               ) : (
-                <pre className="h-full w-full overflow-auto rounded-lg border border-zinc-700/70 bg-zinc-950 p-3 font-mono text-xs text-zinc-100">
+                <pre className="h-full w-full overflow-auto rounded-lg border border-white/10 bg-code p-3 font-mono text-xs text-code-foreground">
                   <code>{el.code}</code>
                 </pre>
               ))}
@@ -646,7 +646,7 @@ function SlideStage({
             )}
             {editable && selectedEl.kind === 'text' && (
               <SelectionActionButton
-                icon={<Pencil className="size-3 text-emerald-500" />}
+                icon={<Pencil className="size-3 text-foreground" />}
                 label="Edit"
                 onClick={() => setEditingElId(selectedEl.id)}
               />
@@ -937,7 +937,7 @@ export function SlidesStudio({
           { type: 'separator' },
           {
             label: 'Delete element',
-            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            icon: <Trash2 className="h-3.5 w-3.5 text-destructive" />,
             danger: true,
             onSelect: () => deleteElement(el.id),
           },
@@ -956,7 +956,7 @@ export function SlidesStudio({
         },
         {
           label: 'Present from here',
-          icon: <Play className="size-3.5 text-emerald-500" />,
+          icon: <Play className="size-3.5 text-foreground" />,
           onSelect: () => {
             setActiveIdx(idx);
             setPresenterGrid(false);
@@ -1005,7 +1005,7 @@ export function SlidesStudio({
       },
       {
         label: 'Present from here',
-        icon: <Play className="size-3.5 text-emerald-500" />,
+        icon: <Play className="size-3.5 text-foreground" />,
         onSelect: () => {
           setPresenterGrid(false);
           setPresenterOpen(true);
@@ -1032,7 +1032,7 @@ export function SlidesStudio({
         },
         {
           label: 'Add Bullets',
-          icon: <List className="h-3.5 w-3.5 text-emerald-500" />,
+          icon: <List className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () =>
             addElement({
               id: `el-${Date.now().toString(36)}`,
@@ -1046,7 +1046,7 @@ export function SlidesStudio({
         },
         {
           label: 'Add Code',
-          icon: <Code className="h-3.5 w-3.5 text-cyan-500" />,
+          icon: <Code className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () =>
             addElement({
               id: `el-${Date.now().toString(36)}`,
@@ -1061,7 +1061,7 @@ export function SlidesStudio({
         },
         {
           label: 'Add Table',
-          icon: <TableIcon className="h-3.5 w-3.5 text-amber-500" />,
+          icon: <TableIcon className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () =>
             addElement({
               id: `el-${Date.now().toString(36)}`,
@@ -1300,7 +1300,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <List data-icon="inline-start" className="text-emerald-500" /> Bullets
+                  <List data-icon="inline-start" className="text-foreground" /> Bullets
                 </Button>
                 <Button
                   type="button"
@@ -1319,7 +1319,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <Code data-icon="inline-start" className="text-cyan-500" /> Code
+                  <Code data-icon="inline-start" className="text-foreground" /> Code
                 </Button>
                 <Button
                   type="button"
@@ -1341,7 +1341,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <TableIcon data-icon="inline-start" className="text-amber-500" /> Table
+                  <TableIcon data-icon="inline-start" className="text-foreground" /> Table
                 </Button>
                 <Button
                   type="button"
@@ -1350,7 +1350,7 @@ export function SlidesStudio({
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <ImagePlus data-icon="inline-start" className="text-pink-500" />
+                  <ImagePlus data-icon="inline-start" className="text-foreground" />
                   {uploading ? 'Uploading...' : 'Media'}
                 </Button>
 
@@ -1435,7 +1435,7 @@ export function SlidesStudio({
                 setPresenterOpen(true);
               }}
             >
-              <Play data-icon="inline-start" className="text-emerald-500" /> Present
+              <Play data-icon="inline-start" className="text-foreground" /> Present
             </Button>
             {canEdit && (
               <Button
@@ -1579,7 +1579,7 @@ export function SlidesStudio({
                     }}
                     className={cn(
                       'rounded-xl border p-1 text-left transition',
-                      i === safeIdx ? 'border-primary ring-2 ring-primary/40' : 'border-zinc-800',
+                      i === safeIdx ? 'border-primary ring-2 ring-primary/40' : 'border-white/10',
                     )}
                   >
                     <SlideStage
@@ -1608,7 +1608,7 @@ export function SlidesStudio({
           </div>
 
           {presenterNotes && activeSlide.notes && (
-            <div className="mx-auto mt-3 max-w-4xl rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-2 text-xs text-zinc-200">
+            <div className="mx-auto mt-3 max-w-4xl rounded-xl border border-white/10 bg-[#141518]/90 px-4 py-2 text-xs text-[#f2f3f5]">
               {activeSlide.notes}
             </div>
           )}
@@ -1623,7 +1623,7 @@ export function SlidesStudio({
             >
               <ArrowLeft data-icon="inline-start" /> Prev
             </Button>
-            <div className="mx-6 h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
+            <div className="mx-6 h-1 flex-1 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full bg-primary transition-all"
                 style={{ width: `${((safeIdx + 1) / slides.length) * 100}%` }}

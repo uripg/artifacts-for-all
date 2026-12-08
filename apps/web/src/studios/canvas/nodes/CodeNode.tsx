@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
-import { CheckIcon, CodeIcon, CopyIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { CheckIcon, CopyIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,8 +32,8 @@ export function CodeNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-zinc-950 text-zinc-100',
-        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+        'flex h-full w-full flex-col overflow-hidden rounded-[16px] border-[1.5px] bg-background text-card-foreground dark:bg-card',
+        selected ? 'border-foreground ring-[3px] ring-dot-on ring-offset-2 ring-offset-background' : 'border-foreground/80 dark:border-border',
       )}
     >
       <NodeResizer
@@ -43,9 +43,11 @@ export function CodeNode({ data, selected }: NodeProps) {
         lineClassName="border-primary"
         handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-900 px-2.5 text-xs">
-        <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <CodeIcon className="size-3.5 shrink-0 text-cyan-400" />
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-dotted border-border px-3 font-mono text-[11px] font-bold">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="size-2 shrink-0 rounded-full bg-warn-dot dark:bg-cta" aria-hidden="true" />
+          <span className="shrink-0 uppercase">Code</span>
+          <span className="text-muted-foreground">·</span>
           <span className="truncate">{d.title || 'Code'}</span>
           <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
             {d.language}
@@ -63,9 +65,9 @@ export function CodeNode({ data, selected }: NodeProps) {
               setTimeout(() => setCopied(false), 1200);
             }}
             title="Copy code"
-            className="text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
+            className="text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            {copied ? <CheckIcon className="text-emerald-400" /> : <CopyIcon />}
+            {copied ? <CheckIcon className="text-foreground dark:text-cta" /> : <CopyIcon />}
           </Button>
           {d.canEdit && (
             <>
@@ -79,7 +81,7 @@ export function CodeNode({ data, selected }: NodeProps) {
                   setEditing((v) => !v);
                 }}
                 title="Edit code"
-                className="text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
+                className="text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <PencilIcon />
               </Button>
@@ -92,7 +94,7 @@ export function CodeNode({ data, selected }: NodeProps) {
                   d.onDeleteNode(d.nodeId);
                 }}
                 title="Delete code node"
-                className="text-zinc-300 hover:bg-zinc-800 hover:text-destructive"
+                className="text-muted-foreground hover:bg-accent hover:text-destructive"
               >
                 <Trash2Icon />
               </Button>
@@ -108,10 +110,10 @@ export function CodeNode({ data, selected }: NodeProps) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            className="h-full min-h-full w-full resize-none rounded-none border-0 bg-transparent p-0 font-mono text-xs text-zinc-100 shadow-none focus-visible:ring-0"
+            className="h-full min-h-full w-full resize-none rounded-none border-0 bg-transparent p-0 font-mono text-xs text-foreground shadow-none focus-visible:ring-0"
           />
         ) : (
-          <pre className="font-mono text-xs leading-relaxed text-zinc-200">
+          <pre className="font-mono text-xs leading-relaxed text-foreground">
             <code>{d.code}</code>
           </pre>
         )}

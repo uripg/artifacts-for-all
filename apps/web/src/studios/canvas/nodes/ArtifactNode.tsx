@@ -16,49 +16,37 @@ import type {
   SlidesData,
 } from '@afa/shared';
 import {
-  AppWindowIcon,
-  BarChart3Icon,
-  ClipboardListIcon,
   ExternalLinkIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FilmIcon,
-  GitPullRequestIcon,
-  KanbanIcon,
   LayersIcon,
   Maximize2Icon,
   MousePointerClickIcon,
   MoveIcon,
-  PresentationIcon,
   Trash2Icon,
-  WorkflowIcon,
-  type LucideIcon,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DotIcon } from '@/components/brand/dots';
 import { getArtifact } from '../../../lib/api.js';
 
 export interface ArtifactTypeMeta {
   type: ArtifactType;
   label: string;
   hint: string;
-  accentClass: string;
-  Icon: LucideIcon;
 }
 
 export const ARTIFACT_TYPE_CATALOG: ArtifactTypeMeta[] = [
-  { type: 'doc', label: 'Doc', hint: 'Structured markdown spec', accentClass: 'text-emerald-400', Icon: FileTextIcon },
-  { type: 'sheet', label: 'Sheet', hint: 'Formulas & live grid', accentClass: 'text-teal-400', Icon: FileSpreadsheetIcon },
-  { type: 'slides', label: 'Slides', hint: 'Visual deck & notes', accentClass: 'text-amber-400', Icon: PresentationIcon },
-  { type: 'app', label: 'App Prototype', hint: 'Sandboxed HTML/JS app', accentClass: 'text-cyan-400', Icon: AppWindowIcon },
-  { type: 'dashboard', label: 'Dashboard', hint: 'KPIs & SVG charts', accentClass: 'text-sky-400', Icon: BarChart3Icon },
-  { type: 'review', label: 'Code Review', hint: 'Diffs & inline critique', accentClass: 'text-violet-400', Icon: GitPullRequestIcon },
-  { type: 'diagram', label: 'Diagram', hint: 'Flow & architecture map', accentClass: 'text-indigo-400', Icon: WorkflowIcon },
-  { type: 'media', label: 'Media Room', hint: 'A/B frames & timeline', accentClass: 'text-pink-400', Icon: FilmIcon },
-  { type: 'board', label: 'Board', hint: 'Kanban & priority list', accentClass: 'text-orange-400', Icon: KanbanIcon },
-  { type: 'form', label: 'Form', hint: 'Intake & live responses', accentClass: 'text-lime-400', Icon: ClipboardListIcon },
-  { type: 'canvas', label: 'Canvas Link', hint: 'Portal to nested board', accentClass: 'text-zinc-300', Icon: LayersIcon },
+  { type: 'doc', label: 'Doc', hint: 'Structured markdown spec' },
+  { type: 'sheet', label: 'Sheet', hint: 'Formulas & live grid' },
+  { type: 'slides', label: 'Slides', hint: 'Visual deck & notes' },
+  { type: 'app', label: 'App Prototype', hint: 'Sandboxed HTML/JS app' },
+  { type: 'dashboard', label: 'Dashboard', hint: 'KPIs & SVG charts' },
+  { type: 'review', label: 'Code Review', hint: 'Diffs & inline critique' },
+  { type: 'diagram', label: 'Diagram', hint: 'Flow & architecture map' },
+  { type: 'media', label: 'Media Room', hint: 'A/B frames & timeline' },
+  { type: 'board', label: 'Board', hint: 'Kanban & priority list' },
+  { type: 'form', label: 'Form', hint: 'Intake & live responses' },
+  { type: 'canvas', label: 'Canvas Link', hint: 'Portal to nested board' },
 ];
 
 export const ARTIFACT_TYPE_MAP: Record<ArtifactType, ArtifactTypeMeta> = Object.fromEntries(
@@ -122,7 +110,7 @@ function renderSheetPreview(sheet: SheetData) {
   const cells = activeTab?.cells || {};
   return (
     <div className="flex h-full flex-col justify-between gap-2.5">
-      <div className="overflow-hidden rounded-[6px] border border-border bg-[#0b0c0d]">
+      <div className="overflow-hidden rounded-[6px] border border-border bg-secondary">
         <table className="w-full border-collapse text-[11px]">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-muted-foreground">
@@ -178,7 +166,7 @@ function renderSlidesPreview(deck: SlidesData) {
 
   return (
     <div className="flex h-full flex-col justify-between gap-2.5">
-      <div className="flex flex-1 flex-col justify-center rounded-[8px] border border-border bg-[#161718] p-4">
+      <div className="flex flex-1 flex-col justify-center rounded-[8px] border border-border bg-card p-4">
         <span className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
           Slide 01
         </span>
@@ -223,7 +211,7 @@ function renderAppPreview(app: AppData) {
           </Badge>
         ))}
       </div>
-      <pre className="min-h-0 flex-1 overflow-hidden rounded-[6px] border border-border bg-[#0b0c0d] p-2.5 font-mono text-[10.5px] leading-relaxed text-card-foreground/85">
+      <pre className="min-h-0 flex-1 overflow-hidden rounded-[6px] border border-border bg-secondary p-2.5 font-mono text-[10.5px] leading-relaxed text-card-foreground/85">
         {snippet}
       </pre>
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
@@ -245,14 +233,14 @@ function renderDashboardPreview(dash: DashboardData) {
           {kpis.map((w) => (
             <div
               key={w.id}
-              className="rounded-[8px] border border-border bg-[#161718] p-2.5"
+              className="rounded-[8px] border border-border bg-card p-2.5"
             >
               <div className="truncate text-[10.5px] text-muted-foreground">{w.title}</div>
               <div className="mt-1 truncate text-base font-[510] tracking-[-0.015em] text-foreground">
                 {w.kind === 'kpi' ? String(w.value ?? '—') : '—'}
               </div>
               {w.kind === 'kpi' && w.delta && (
-                <div className="mt-0.5 truncate font-mono text-[10px] text-emerald-400">
+                <div className="mt-0.5 truncate font-mono text-[10px] text-foreground">
                   {w.delta}
                 </div>
               )}
@@ -262,7 +250,7 @@ function renderDashboardPreview(dash: DashboardData) {
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {nonKpis.map((w) => (
-            <div key={w.id} className="rounded-[8px] border border-border bg-[#161718] p-2.5">
+            <div key={w.id} className="rounded-[8px] border border-border bg-card p-2.5">
               <div className="truncate text-xs font-[510] text-foreground">{w.title}</div>
               <div className="mt-0.5 font-mono text-[10px] uppercase text-muted-foreground">{w.kind}</div>
             </div>
@@ -279,10 +267,10 @@ function renderDashboardPreview(dash: DashboardData) {
 
 function renderReviewPreview(review: ReviewData) {
   const dotColor: Record<'added' | 'modified' | 'deleted' | 'renamed', string> = {
-    added: 'bg-emerald-500',
-    modified: 'bg-amber-400',
-    deleted: 'bg-rose-500',
-    renamed: 'bg-sky-400',
+    added: 'bg-dot-on',
+    modified: 'bg-muted-foreground',
+    deleted: 'bg-warn-dot',
+    renamed: 'bg-dot-off',
   };
   return (
     <div className="flex h-full flex-col justify-between gap-2.5">
@@ -297,7 +285,7 @@ function renderReviewPreview(review: ReviewData) {
           return (
             <div
               key={f.path}
-              className="flex items-center justify-between gap-2 rounded-[6px] border border-border bg-[#161718] px-2.5 py-1.5 text-xs"
+              className="flex items-center justify-between gap-2 rounded-[6px] border border-border bg-card px-2.5 py-1.5 text-xs"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span className={cn('size-2 shrink-0 rounded-full', dotColor[f.status])} />
@@ -345,7 +333,7 @@ function renderDiagramPreview(diagram: DiagramData) {
 
   return (
     <div className="flex h-full flex-col justify-between gap-2">
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[8px] border border-border bg-[#0b0c0d] p-2">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[8px] border border-border bg-secondary p-2">
         <svg viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`} className="h-full w-full">
           {diagram.edges.map((e) => {
             const s = nodeMap.get(e.source);
@@ -362,7 +350,7 @@ function renderDiagramPreview(diagram: DiagramData) {
                 y1={sy}
                 x2={tx}
                 y2={ty}
-                stroke="#383b3f"
+                stroke="var(--border)"
                 strokeWidth={2}
                 strokeDasharray={e.dashed ? '5 4' : undefined}
               />
@@ -379,15 +367,15 @@ function renderDiagramPreview(diagram: DiagramData) {
                   width={w}
                   height={h}
                   rx={8}
-                  fill="#161718"
-                  stroke="#383b3f"
+                  fill="var(--card)"
+                  stroke="var(--border)"
                   strokeWidth={1.5}
                 />
                 <text
                   x={n.x + w / 2}
                   y={n.y + h / 2 + 4}
                   textAnchor="middle"
-                  fill="#e5e5e6"
+                  fill="var(--foreground)"
                   fontSize="12"
                   fontFamily="Inter, system-ui, sans-serif"
                 >
@@ -436,10 +424,10 @@ function renderMediaPreview(artifactId: string, media: MediaData) {
 
 function renderBoardPreview(board: BoardData) {
   const priorityDot: Record<'low' | 'medium' | 'high' | 'urgent', string> = {
-    low: 'bg-zinc-400',
-    medium: 'bg-sky-400',
-    high: 'bg-amber-400',
-    urgent: 'bg-rose-500',
+    low: 'bg-dot-off',
+    medium: 'bg-muted-foreground',
+    high: 'bg-dot-on',
+    urgent: 'bg-warn-dot',
   };
   return (
     <div className="flex h-full flex-col justify-between gap-2.5">
@@ -447,7 +435,7 @@ function renderBoardPreview(board: BoardData) {
         {board.columns.slice(0, 3).map((col) => {
           const colCards = board.cards.filter((c) => c.columnId === col.id);
           return (
-            <div key={col.id} className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-[#161718] p-2">
+            <div key={col.id} className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-card p-2">
               <div className="flex items-center justify-between gap-1 text-[10.5px] font-[510] text-foreground">
                 <span className="truncate">{col.title}</span>
                 <span className="font-mono text-[10px] text-muted-foreground">{colCards.length}</span>
@@ -482,11 +470,11 @@ function renderFormPreview(form: FormData) {
         {form.fields.slice(0, 5).map((f) => (
           <div
             key={f.id}
-            className="flex items-center justify-between gap-2 rounded-[6px] border border-border bg-[#161718] px-2.5 py-1.5 text-xs"
+            className="flex items-center justify-between gap-2 rounded-[6px] border border-border bg-card px-2.5 py-1.5 text-xs"
           >
             <span className="truncate text-foreground">
               {f.label}
-              {f.required && <span className="ml-1 text-rose-400">*</span>}
+              {f.required && <span className="ml-1 text-warn">*</span>}
             </span>
             <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
               {f.kind}
@@ -506,8 +494,8 @@ function renderFormPreview(form: FormData) {
 
 function renderCanvasPortalPreview(canvas: CanvasData, standaloneUrl: string) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 rounded-[8px] border border-dashed border-border bg-[#161718] p-4 text-center">
-      <LayersIcon className="size-7 text-zinc-300" />
+    <div className="flex h-full flex-col items-center justify-center gap-3 rounded-[8px] border border-dashed border-border bg-card p-4 text-center">
+      <LayersIcon className="size-7 text-muted-foreground" />
       <div>
         <p className="text-xs font-[510] text-foreground">Nested Canvas Workspace</p>
         <p className="mt-1 font-mono text-[11px] text-muted-foreground">
@@ -530,7 +518,6 @@ function renderCanvasPortalPreview(canvas: CanvasData, standaloneUrl: string) {
 export function ArtifactNode({ data, selected }: NodeProps) {
   const d = data as ArtifactNodeData;
   const meta = ARTIFACT_TYPE_MAP[d.artifactType] || ARTIFACT_TYPE_MAP.doc;
-  const TypeIcon = meta.Icon;
   const isNestedCanvas = d.artifactType === 'canvas';
 
   const [interact, setInteract] = useState(false);
@@ -617,8 +604,8 @@ export function ArtifactNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground',
-        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+        'flex h-full w-full flex-col overflow-hidden rounded-[16px] border-[1.5px] bg-background text-card-foreground dark:bg-card',
+        selected ? 'border-foreground ring-[3px] ring-dot-on ring-offset-2 ring-offset-background' : 'border-foreground/80 dark:border-border',
       )}
     >
       <NodeResizer
@@ -629,9 +616,9 @@ export function ArtifactNode({ data, selected }: NodeProps) {
         handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
 
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 text-xs">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-dotted border-border px-3 text-xs">
         <div className="flex min-w-0 items-center gap-1.5 font-[510] text-card-foreground">
-          <TypeIcon className={cn('size-3.5 shrink-0', meta.accentClass)} />
+          <DotIcon kind={d.artifactType} className="size-4 shrink-0 text-dot-on" />
           <span className="truncate">{displayTitle}</span>
           <Badge variant="outline" className="shrink-0 font-mono text-[9.5px] uppercase">
             {d.artifactType}

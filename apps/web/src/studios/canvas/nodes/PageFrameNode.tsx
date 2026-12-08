@@ -18,8 +18,8 @@ export function PageFrameNode({ data, selected }: NodeProps) {
   return (
     <div
       className={cn(
-        'group relative h-full w-full rounded-[12px] border-2 border-dashed transition',
-        selected ? 'border-primary bg-primary/[0.03]' : 'border-border bg-muted/25',
+        'group relative h-full w-full rounded-[24px] border-[3px] border-dotted transition',
+        selected ? 'border-foreground bg-card/60' : 'border-border bg-card/40',
       )}
       style={d.background ? { background: d.background } : undefined}
     >
@@ -30,7 +30,9 @@ export function PageFrameNode({ data, selected }: NodeProps) {
         lineClassName="border-primary"
         handleClassName="size-2.5 rounded-full bg-primary border border-background"
       />
-      <div className="absolute -top-7 left-0 flex items-center gap-1.5 rounded-t-xl border border-b-0 border-border bg-card px-2.5 py-1 text-xs font-semibold text-card-foreground shadow-xs">
+      <div className="absolute -top-9 left-0 flex h-7 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-semibold text-primary-foreground">
+        <span className="font-mono text-[11px] font-bold uppercase">Page frame</span>
+        <span aria-hidden="true">·</span>
         <span>{d.title}</span>
         {d.canEdit && (
           <Button
@@ -41,7 +43,7 @@ export function PageFrameNode({ data, selected }: NodeProps) {
               e.stopPropagation();
               d.onDeletePage(d.pageId);
             }}
-            className="size-4 opacity-0 transition group-hover:opacity-100 hover:text-destructive"
+            className="size-4 border-0 text-primary-foreground opacity-0 transition group-hover:opacity-100 hover:bg-transparent hover:text-warn-dot"
             title="Remove page frame"
           >
             <Trash2Icon />

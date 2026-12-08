@@ -588,7 +588,7 @@ const SAMPLE_MEDIA_V1_SVG =
 const SAMPLE_MEDIA_V2_SVG =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#08090a"/><rect x="80" y="76" width="1120" height="568" rx="12" fill="#0f1011" stroke="#23252a" stroke-width="1"/><text x="140" y="152" fill="#27a644" font-family="system-ui,sans-serif" font-size="18" font-weight="600" letter-spacing="1.5">LINEAR SYSTEM · AFTER</text><text x="140" y="216" fill="#ffffff" font-family="system-ui,sans-serif" font-size="44" font-weight="500">Workspace Telemetry</text><rect x="140" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="172" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">API Latency (p95)</text><text x="172" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">142 ms</text><text x="172" y="446" fill="#27a644" font-family="system-ui,sans-serif" font-size="18" font-weight="500">-24% · 12ms saved</text><rect x="485" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="517" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Error Budget</text><text x="517" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">99.4%</text><text x="517" y="446" fill="#02b8cc" font-family="system-ui,sans-serif" font-size="18" font-weight="500">0 incidents blocking</text><rect x="830" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="862" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Release Gate</text><text x="862" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">Manual</text><text x="862" y="446" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Auto-checked · Ready</text><rect x="140" y="528" width="220" height="56" rx="6" fill="#e4f222"/><text x="182" y="563" fill="#08090a" font-family="system-ui,sans-serif" font-size="20" font-weight="600">Publish Release</text></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#08090a"/><rect x="80" y="76" width="1120" height="568" rx="12" fill="#0f1011" stroke="#23252a" stroke-width="1"/><text x="140" y="152" fill="#e4f222" font-family="system-ui,sans-serif" font-size="18" font-weight="600" letter-spacing="1.5">SIGNAL SYSTEM · AFTER</text><text x="140" y="216" fill="#ffffff" font-family="system-ui,sans-serif" font-size="44" font-weight="500">Workspace Telemetry</text><rect x="140" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="172" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">API Latency (p95)</text><text x="172" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">142 ms</text><text x="172" y="446" fill="#e4f222" font-family="system-ui,sans-serif" font-size="18" font-weight="500">-24% · 12ms saved</text><rect x="485" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="517" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Error Budget</text><text x="517" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">99.4%</text><text x="517" y="446" fill="#9aa0a8" font-family="system-ui,sans-serif" font-size="18" font-weight="500">0 incidents blocking</text><rect x="830" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="862" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Release Gate</text><text x="862" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">Manual</text><text x="862" y="446" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Auto-checked · Ready</text><rect x="140" y="528" width="220" height="56" rx="6" fill="#e4f222"/><text x="182" y="563" fill="#08090a" font-family="system-ui,sans-serif" font-size="20" font-weight="600">Publish Release</text></svg>',
   );
 
 export function defaultArtifactData(type: ArtifactType): ArtifactData {
@@ -608,7 +608,7 @@ export function defaultArtifactData(type: ArtifactType): ArtifactData {
           {
             id: 'slide-1',
             title: 'Title Slide',
-            subtitle: 'Built with Artifacts for All',
+            subtitle: 'Made with Pokki',
             layout: 'title',
             elements: [],
           },
@@ -694,34 +694,34 @@ export function defaultArtifactData(type: ArtifactType): ArtifactData {
             content: `* { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-  background: #09090b;
-  color: #fafafa;
+  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  background: #08090a;
+  color: #f2f3f5;
   padding: 28px;
 }
 .shell {
   max-width: 780px;
   margin: 0 auto;
-  background: #111114;
-  border: 1px solid #27272a;
+  background: #141518;
+  border: 1px solid #23252a;
   border-radius: 18px;
   padding: 24px;
 }
 .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.badge { background: #27272a; color: #e4e4e7; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; letter-spacing: .04em; }
-.env-chip { color: #a1a1aa; font-size: 12px; }
+.badge { background: #23252a; color: #e4f222; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; letter-spacing: .04em; }
+.env-chip { color: #9aa0a8; font-size: 12px; }
 h1 { margin: 8px 0; font-size: 24px; letter-spacing: -0.02em; }
-.banner { padding: 10px 14px; border-radius: 10px; background: #18181b; border: 1px solid #27272a; color: #d4d4d8; font-size: 13px; }
-.banner.error { border-color: #ef4444; background: rgba(239,68,68,.12); color: #fca5a5; }
+.banner { padding: 10px 14px; border-radius: 10px; background: #1d1f23; border: 1px solid #23252a; color: #f2f3f5; font-size: 13px; }
+.banner.error { border-color: #ff6a2a; background: rgba(255,106,42,.12); color: #ff7a3d; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
-.card { background: #18181b; border: 1px solid #27272a; border-radius: 14px; padding: 16px; }
-.label { font-size: 12px; color: #a1a1aa; }
+.card { background: #1d1f23; border: 1px solid #23252a; border-radius: 14px; padding: 16px; }
+.label { font-size: 12px; color: #9aa0a8; }
 .value { font-size: 32px; font-weight: 700; margin: 8px 0; }
-.sub { font-size: 12px; color: #a1a1aa; }
+.sub { font-size: 12px; color: #9aa0a8; }
 .actions { display: flex; gap: 8px; margin-top: 10px; }
-.btn { border: 1px solid #3f3f46; border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
-.btn.primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
-.btn.secondary { background: #27272a; color: #fafafa; }
+.btn { border: 1px solid #3a3d44; border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.btn.primary { background: #e4f222; color: #08090a; border-color: #e4f222; }
+.btn.secondary { background: #23252a; color: #f2f3f5; }
 .btn.lg { width: 100%; padding: 11px 16px; font-size: 13px; }`,
           },
           {
@@ -982,7 +982,7 @@ export function checkSlidingWindow(
             id: 'item-1',
             title: 'Workspace Telemetry — Before vs After Polish',
             kind: 'image',
-            version: 'After (Linear)',
+            version: 'After (Signal)',
             url: SAMPLE_MEDIA_V2_SVG,
             compareUrl: SAMPLE_MEDIA_V1_SVG,
             compareLabel: 'Before (Legacy)',
@@ -1091,7 +1091,7 @@ export function checkSlidingWindow(
           {
             id: 'f-confidence',
             kind: 'rating',
-            label: 'How confident are you shipping with Artifacts for All?',
+            label: 'How confident are you shipping with Pokki?',
             required: true,
           },
           {

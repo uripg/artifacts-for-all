@@ -296,7 +296,7 @@ export function FormStudio({
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               {submittedOk && (
                 <Alert>
-                  <CheckCircle2Icon className="text-emerald-500" />
+                  <CheckCircle2Icon className="text-foreground" />
                   <AlertDescription className="flex items-center justify-between gap-2">
                     <span>Your response was saved cleanly in the artifact Durable Object.</span>
                     <Button

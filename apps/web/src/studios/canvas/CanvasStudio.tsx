@@ -80,6 +80,7 @@ import { VideoNode } from './nodes/VideoNode.js';
 import { MarkdownNode } from './nodes/MarkdownNode.js';
 import { CodeNode } from './nodes/CodeNode.js';
 import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
+import { DotIcon } from '@/components/brand/dots';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -796,9 +797,9 @@ function CanvasInner({
 <html>
 <head>
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; background: linear-gradient(135deg, #1e1b4b, #312e81); color: #fff; }
+    body { margin: 0; font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; background: #08090a; color: #f2f3f5; }
     .card { padding: 2rem; border-radius: 1rem; background: rgba(255,255,255,0.08); backdrop-filter: blur(8px); text-align: center; }
-    button { margin-top: 1rem; padding: 0.5rem 1rem; border-radius: 0.5rem; border: 0; background: #6366f1; color: #fff; font-weight: 600; cursor: pointer; }
+    button { margin-top: 1rem; padding: 0.5rem 1rem; border-radius: 999px; border: 0; background: #e4f222; color: #08090a; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -1052,7 +1053,7 @@ function CanvasInner({
           { type: 'separator' },
           {
             label: 'Delete page frame',
-            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            icon: <Trash2 className="h-3.5 w-3.5 text-destructive" />,
             danger: true,
             onSelect: () => handleDeletePage(page.id),
           },
@@ -1120,7 +1121,7 @@ function CanvasInner({
         if (node.kind === 'html') {
           items.push({
             label: 'Edit HTML',
-            icon: <Pencil className="size-3.5 text-emerald-500" />,
+            icon: <Pencil className="size-3.5 text-foreground" />,
             onSelect: () => handleEditHtml(node.id),
           });
         }
@@ -1138,7 +1139,7 @@ function CanvasInner({
           { type: 'separator' },
           {
             label: 'Delete',
-            icon: <Trash2 className="h-3.5 w-3.5 text-red-500" />,
+            icon: <Trash2 className="h-3.5 w-3.5 text-destructive" />,
             danger: true,
             onSelect: () => handleDeleteNode(node.id),
           },
@@ -1170,17 +1171,17 @@ function CanvasInner({
         },
         {
           label: 'Add HTML frame here',
-          icon: <Globe className="h-3.5 w-3.5 text-emerald-500" />,
+          icon: <Globe className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () => addHtmlFrame(pos),
         },
         {
           label: 'Add Markdown note here',
-          icon: <FileText className="h-3.5 w-3.5 text-amber-500" />,
+          icon: <FileText className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () => addMarkdownNote(pos),
         },
         {
           label: 'Add Code snippet here',
-          icon: <Code className="h-3.5 w-3.5 text-cyan-500" />,
+          icon: <Code className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () => addCodeCard(pos),
         },
         {
@@ -1415,7 +1416,7 @@ function CanvasInner({
                 />
                 {canEdit && selectedNode?.kind === 'html' && (
                   <SelectionActionButton
-                    icon={<Pencil className="size-3 text-emerald-500" />}
+                    icon={<Pencil className="size-3 text-foreground" />}
                     label="Edit HTML"
                     onClick={() => handleEditHtml(selectedNode.id)}
                   />
@@ -1469,13 +1470,13 @@ function CanvasInner({
                   <Frame data-icon="inline-start" className="text-primary" /> Page
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => addHtmlFrame()}>
-                  <Globe data-icon="inline-start" className="text-emerald-500" /> HTML
+                  <Globe data-icon="inline-start" className="text-foreground" /> HTML
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => addMarkdownNote()}>
-                  <FileText data-icon="inline-start" className="text-amber-500" /> Note
+                  <FileText data-icon="inline-start" className="text-foreground" /> Note
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => addCodeCard()}>
-                  <Code data-icon="inline-start" className="text-cyan-500" /> Code
+                  <Code data-icon="inline-start" className="text-foreground" /> Code
                 </Button>
                 <Button
                   variant="ghost"
@@ -1483,11 +1484,11 @@ function CanvasInner({
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <ImagePlus data-icon="inline-start" className="text-pink-500" />
+                  <ImagePlus data-icon="inline-start" className="text-foreground" />
                   {uploading ? 'Uploading...' : 'Media'}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => openAddSubArtifact()}>
-                  <Layers data-icon="inline-start" className="text-indigo-400" /> Sub-Artifact
+                  <Layers data-icon="inline-start" className="text-foreground" /> Sub-Artifact
                 </Button>
                 <Separator orientation="vertical" className="mx-1 h-4" />
                 <Button
@@ -1617,7 +1618,6 @@ function CanvasInner({
             <div className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-1.5">
                 {ARTIFACT_TYPE_CATALOG.map((item) => {
-                  const Icon = item.Icon;
                   const active = draftSubType === item.type;
                   return (
                     <button
@@ -1625,13 +1625,13 @@ function CanvasInner({
                       type="button"
                       onClick={() => setDraftSubType(item.type)}
                       className={cn(
-                        'flex items-start gap-2.5 rounded-[8px] border px-2.5 py-2 text-left transition-colors',
+                        'flex items-start gap-2.5 rounded-[12px] border-[1.5px] px-2.5 py-2 text-left transition-colors',
                         active
-                          ? 'border-foreground/50 bg-[#161718]'
+                          ? 'border-foreground bg-accent'
                           : 'border-border bg-card hover:bg-accent/50',
                       )}
                     >
-                      <Icon className={cn('mt-0.5 size-4 shrink-0', item.accentClass)} />
+                      <DotIcon kind={item.type} grid className="size-6 shrink-0 text-dot-on" />
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-[510] text-foreground">
                           {item.label}

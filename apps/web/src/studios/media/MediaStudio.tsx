@@ -642,7 +642,7 @@ export function MediaStudio({
                       }}
                       className={cn(
                         'absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-md transition hover:scale-110',
-                        c.resolved ? 'bg-emerald-500' : 'bg-primary',
+                        c.resolved ? 'bg-dot-on' : 'bg-primary',
                       )}
                       style={{ left: `${c.anchor.x}%`, top: `${c.anchor.y}%` }}
                     >

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getStoredTheme, setStoredTheme } from './lib/storage.js';
 import { HomePage } from './pages/HomePage.js';
 import { ArtifactPage } from './pages/ArtifactPage.js';
 import { CliAuthPage } from './pages/CliAuthPage.js';
+import { DashboardPage } from './pages/DashboardPage.js';
+import { SignInPage } from './pages/SignInPage.js';
 
 export function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
@@ -28,10 +30,11 @@ export function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const navigate = (to: string) => {
+  const navigate = useCallback((to: string) => {
     window.history.pushState(null, '', to);
     setPathname(new URL(to, window.location.origin).pathname);
-  };
+    window.scrollTo(0, 0);
+  }, []);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
@@ -40,7 +43,15 @@ export function App() {
     new URLSearchParams(window.location.search).get('embed') === '1';
 
   if (pathname === '/cli-auth' || pathname === '/cli-auth/') {
-    return <CliAuthPage onNavigateHome={() => navigate('/')} />;
+    return <CliAuthPage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
+  }
+
+  if (pathname === '/sign-in' || pathname === '/sign-in/') {
+    return <SignInPage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
+  }
+
+  if (pathname === '/dashboard' || pathname === '/dashboard/') {
+    return <DashboardPage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
   }
 
   const pokkiMatch = /^\/[pa]\/([0-9a-f-]{36})\/?$/i.exec(pathname);

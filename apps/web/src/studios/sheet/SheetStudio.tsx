@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LocaleType, createUniver, mergeLocales } from '@univerjs/presets';
+import { LocaleType, createUniver, defaultTheme, mergeLocales } from '@univerjs/presets';
+
+// Signal palette for Univer: ink accents on light, lime accents on dark.
+const SIGNAL_PRIMARY_LIGHT = { 50: '#f5f6f1', 100: '#eceee6', 200: '#d5d7d0', 300: '#9aa0a8', 400: '#55595f', 500: '#08090a', 600: '#08090a', 700: '#08090a', 800: '#08090a', 900: '#08090a' };
+const SIGNAL_PRIMARY_DARK = { 50: '#2a2c18', 100: '#3b3f14', 200: '#5c6416', 300: '#a4ae1c', 400: '#d1de20', 500: '#e4f222', 600: '#e4f222', 700: '#eef77a', 800: '#f6fbb8', 900: '#fbfde0' };
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import UniverPresetSheetsCoreEnUS from '@univerjs/preset-sheets-core/locales/en-US';
 import '@univerjs/preset-sheets-core/lib/index.css';
@@ -382,7 +386,11 @@ export function SheetStudio({
     const el = containerRef.current;
     if (!el) return;
 
+    // shortcut: theme is read once at mount, so toggling light/dark recolours the grid only after reopening the sheet.
+    const dark = document.documentElement.classList.contains('dark');
     const { univer, univerAPI } = createUniver({
+      theme: { ...defaultTheme, primary: dark ? SIGNAL_PRIMARY_DARK : SIGNAL_PRIMARY_LIGHT },
+      darkMode: dark,
       locale: LocaleType.EN_US,
       locales: {
         [LocaleType.EN_US]: mergeLocales(UniverPresetSheetsCoreEnUS),

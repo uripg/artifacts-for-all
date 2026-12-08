@@ -615,7 +615,7 @@ export function AppStudio({
               >
                 <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-3 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1.5 font-mono">
-                    <span className="size-2 rounded-full bg-emerald-500" />
+                    <span className="size-2 rounded-full bg-dot-on" />
                     {sandboxOrigin}/render/{artifactId.slice(0, 8)}
                   </span>
                   <span>
@@ -661,7 +661,7 @@ export function AppStudio({
                           className={cn(
                             'flex items-start gap-2 rounded-md px-2 py-0.5',
                             entry.level === 'error' && 'bg-destructive/10 text-destructive',
-                            entry.level === 'warn' && 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+                            entry.level === 'warn' && 'bg-warn-dot/10 text-warn',
                           )}
                         >
                           <span className="shrink-0 uppercase opacity-60">[{entry.level}]</span>

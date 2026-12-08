@@ -1,31 +1,19 @@
 import { useState } from 'react';
 import type { ArtifactType, PeerPresence } from '@afa/shared';
 import {
-  AppWindowIcon,
-  BarChart3Icon,
   CheckIcon,
-  ClipboardListIcon,
-  ClockIcon,
   DownloadIcon,
   EyeIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FilmIcon,
-  GitPullRequestIcon,
   HistoryIcon,
-  HomeIcon,
-  KanbanIcon,
-  LayersIcon,
   MessageSquareIcon,
   MoonIcon,
   PencilIcon,
-  PresentationIcon,
   Share2Icon,
   SunIcon,
-  WifiIcon,
-  WifiOffIcon,
-  WorkflowIcon,
 } from 'lucide-react';
+import { cn } from 'cn';
+import { DotIcon, PokkiLogo } from '@/components/brand/dots';
+import { KIND_MAP } from '../lib/kinds.js';
 import { Avatar, AvatarFallback, AvatarGroup } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -85,20 +73,6 @@ export function TopBar({
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
 
-  const TYPE_ICON: Record<ArtifactType, typeof LayersIcon> = {
-    canvas: LayersIcon,
-    doc: FileTextIcon,
-    sheet: FileSpreadsheetIcon,
-    slides: PresentationIcon,
-    app: AppWindowIcon,
-    dashboard: BarChart3Icon,
-    review: GitPullRequestIcon,
-    diagram: WorkflowIcon,
-    media: FilmIcon,
-    board: KanbanIcon,
-    form: ClipboardListIcon,
-  };
-  const TypeIcon = TYPE_ICON[type] || LayersIcon;
 
   const commitTitle = () => {
     setEditingTitle(false);
@@ -109,28 +83,28 @@ export function TopBar({
   };
 
   return (
-    <header className="print:hidden relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-border bg-card/95 px-3 backdrop-blur-md">
+    <header className="print:hidden relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-3 backdrop-blur-md">
       <div className="flex min-w-0 items-center gap-2">
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 onClick={onNavigateHome}
                 aria-label="Home"
               />
             }
           >
-            <HomeIcon />
+            <PokkiLogo className="size-6" />
           </TooltipTrigger>
           <TooltipContent>Home</TooltipContent>
         </Tooltip>
 
-        <Badge variant="secondary" className="font-mono uppercase">
-          <TypeIcon data-icon="inline-start" />
-          {type}
-        </Badge>
+        <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-secondary py-0 pr-3 pl-1.5 text-[12px] font-semibold">
+          <DotIcon kind={type} className="size-5 text-dot-on" />
+          {KIND_MAP[type]?.short ?? type}
+        </span>
 
         {editingTitle && canEdit ? (
           <div className="flex items-center gap-1">
@@ -177,10 +151,10 @@ export function TopBar({
         {expiresAt && (
           <Badge
             variant="outline"
-            className="hidden gap-1 font-mono text-[10.5px] text-amber-400 md:inline-flex"
+            className="hidden gap-1.5 border-warn-dot font-mono text-[11px] text-warn md:inline-flex"
             title="Free tier Pokkis auto-expire after 14 days"
           >
-            <ClockIcon className="size-3" />
+            <span className="size-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
             {Math.max(0, Math.ceil((expiresAt - Date.now()) / 86_400_000))}d left
           </Badge>
         )}
@@ -204,11 +178,10 @@ export function TopBar({
               />
             }
           >
-            {connected ? (
-              <WifiIcon className="size-3.5 text-emerald-500" />
-            ) : (
-              <WifiOffIcon className="size-3.5 text-amber-500" />
-            )}
+            <span
+              className={cn('size-2 rounded-full', connected ? 'bg-dot-on' : 'animate-pulse bg-warn-dot')}
+              aria-label={connected ? 'Live' : 'Reconnecting'}
+            />
             <span>{peers.length + 1}</span>
             {peers.length > 0 && (
               <AvatarGroup className="ml-0.5">

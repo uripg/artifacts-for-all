@@ -1,30 +1,21 @@
 import { useEffect, useState } from 'react';
-import {
-  CheckCircle2Icon,
-  ShieldCheckIcon,
-  TerminalIcon,
-} from 'lucide-react';
+import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  approveDeviceCode,
-  getMe,
-  signInWith,
-  type AuthMeResponse,
-} from '../lib/api.js';
+import { DotIcon, PokkiWordmark } from '@/components/brand/dots';
+import { ProviderButtons } from '@/components/brand/providers';
+import { CodeChip, ThemeToggle, initials } from '@/components/brand/site';
+import { approveDeviceCode, getMe, signInWith, type AuthMeResponse } from '../lib/api.js';
 
 interface CliAuthPageProps {
-  onNavigateHome: () => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  onNavigate: (path: string) => void;
 }
 
-export function CliAuthPage({ onNavigateHome }: CliAuthPageProps) {
-  const initialCode =
-    typeof window !== 'undefined'
-      ? (new URLSearchParams(window.location.search).get('code') || '').toUpperCase()
-      : '';
+export function CliAuthPage({ theme, onToggleTheme, onNavigate }: CliAuthPageProps) {
+  const initialCode = (new URLSearchParams(window.location.search).get('code') || '').toUpperCase();
 
   const [code, setCode] = useState(initialCode);
   const [label, setLabel] = useState('Pokki CLI');
@@ -56,147 +47,134 @@ export function CliAuthPage({ onNavigateHome }: CliAuthPageProps) {
     }
   };
 
+  const user = authState?.user;
+
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-foreground">
-      <div className="w-full max-w-md rounded-[12px] border border-border bg-card p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
-        <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-muted/40">
-              <TerminalIcon className="size-4 text-cta" />
+    <div className="flex min-h-screen flex-col bg-background bg-dots text-foreground">
+      <nav className="flex items-center justify-between px-6 py-5 sm:px-10">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/');
+          }}
+          aria-label="Pokki home"
+        >
+          <PokkiWordmark />
+        </a>
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </nav>
+
+      <main className="flex flex-1 items-center justify-center px-5 pb-16">
+        <div className="flex w-full max-w-[460px] flex-col gap-6 rounded-[28px] border border-border bg-card p-9">
+          {loading ? (
+            <div className="py-12 text-center font-mono text-[12px] text-muted-foreground">Checking your session...</div>
+          ) : approved ? (
+            <div className="flex flex-col gap-5">
+              <DotIcon kind="check" grid className="size-14 text-dot-on" label="Linked" />
+              <h1 className="text-[30px] leading-[1.1] font-semibold tracking-[-0.02em]">CLI linked</h1>
+              <p className="text-[15px] leading-[23px] text-muted-foreground">
+                Signed in as {user?.email} on {label || 'this device'}. Close this tab and go back to your terminal.
+              </p>
+              <CodeChip className="w-full">$ pokki create doc --title "Spec"</CodeChip>
+              <a
+                href="/dashboard"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/dashboard');
+                }}
+                className="w-fit text-[14px] font-semibold underline underline-offset-4"
+              >
+                Go to your dashboard →
+              </a>
             </div>
-            <div>
-              <h1 className="text-[15px] font-[510] tracking-[-0.011em] text-foreground">
-                Authorize Pokki CLI
-              </h1>
-              <p className="font-mono text-[11px] text-muted-foreground">pokki.me · Device Flow</p>
-            </div>
-          </div>
-          <Button type="button" variant="ghost" size="xs" onClick={onNavigateHome}>
-            Home
-          </Button>
-        </div>
-
-        {loading ? (
-          <div className="py-10 text-center text-xs text-muted-foreground">
-            Checking session...
-          </div>
-        ) : approved ? (
-          <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <CheckCircle2Icon className="size-10 text-[#27a644]" />
-            <div className="text-sm font-[510] text-foreground">CLI Authorized</div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Your terminal has been linked to{' '}
-              <span className="font-mono text-foreground">{authState?.user?.email}</span>. You can
-              close this tab and return to your terminal.
-            </p>
-            <Button type="button" variant="outline" size="sm" onClick={onNavigateHome}>
-              Open Pokki Dashboard
-            </Button>
-          </div>
-        ) : !authState?.user ? (
-          <div className="flex flex-col gap-4">
-            {code && (
-              <div className="rounded-[8px] border border-border bg-muted/30 p-3 text-center">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Device Code
+          ) : (
+            <>
+              <div className="flex flex-col gap-2.5">
+                <div className="font-display text-[20px] font-black tracking-[0.04em] dark:text-cta">
+                  {user ? 'STEP 2 OF 2' : 'STEP 1 OF 2'}
                 </div>
-                <div className="mt-1 font-mono text-xl font-[510] tracking-widest text-foreground">
-                  {code}
-                </div>
-              </div>
-            )}
-
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Sign in to link the <code className="text-foreground">pokki</code> CLI to your
-              account. Free accounts include 15 active Pokkis with 14-day auto-expiry.
-            </p>
-
-            <div className="flex flex-col gap-2">
-              <Button
-                type="button"
-                disabled={!authState?.providers.google}
-                onClick={() => void signInWith('google', returnTo)}
-                className="h-9 w-full bg-[#ffffff] text-[13px] font-[510] text-[#08090a] hover:bg-[#e5e5e6]"
-              >
-                Continue with Google
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!authState?.providers.github}
-                onClick={() => void signInWith('github', returnTo)}
-                className="h-9 w-full text-[13px] font-[510]"
-              >
-                Continue with GitHub
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!authState?.providers.cloudflare}
-                onClick={() => void signInWith('cloudflare', returnTo)}
-                className="h-9 w-full text-[13px] font-[510]"
-              >
-                Continue with Cloudflare
-              </Button>
-              {!authState?.providers.google && !authState?.providers.github && !authState?.providers.cloudflare && (
-                <p className="text-center font-mono text-[11px] text-muted-foreground">
-                  Configure Google, GitHub or Cloudflare OAuth to enable sign-in.
+                <h1 className="text-[30px] leading-[1.1] font-semibold tracking-[-0.02em]">Link the pokki CLI</h1>
+                <p className="text-[15px] leading-[23px] text-muted-foreground">
+                  {user
+                    ? 'Your terminal showed a code after you ran pokki login. Enter it here.'
+                    : 'Sign in first. Your code will be waiting on the next step.'}
                 </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleApprove} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between rounded-[8px] border border-border bg-muted/25 px-3 py-2 text-xs">
-              <div className="min-w-0">
-                <div className="truncate font-[510] text-foreground">{authState.user.name}</div>
-                <div className="truncate font-mono text-[11px] text-muted-foreground">
-                  {authState.user.email}
-                </div>
               </div>
-              <Badge variant="secondary" className="font-mono uppercase">
-                {authState.user.plan}
-              </Badge>
-            </div>
 
-            <Field>
-              <FieldLabel>Device Verification Code</FieldLabel>
-              <Input
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="XXXX-XXXX"
-                className="text-center font-mono text-base tracking-widest uppercase"
-                required
-              />
-            </Field>
+              {!user ? (
+                <>
+                  {code && <CodeDisplay code={code} />}
+                  <ProviderButtons
+                    size="lg"
+                    enabled={authState?.providers ?? null}
+                    onPick={(p) => void signInWith(p, returnTo)}
+                  />
+                  {!authState?.providers.google && !authState?.providers.github && !authState?.providers.cloudflare && (
+                    <p className="text-center font-mono text-[12px] text-muted-foreground">
+                      No sign-in provider is set up. Add Google, GitHub or Cloudflare OAuth secrets to the worker.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <form onSubmit={handleApprove} className="flex flex-col gap-5">
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="cli-code" className="font-mono text-[12px] font-bold text-muted-foreground">DEVICE CODE</label>
+                    <input
+                      id="cli-code"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.toUpperCase())}
+                      placeholder="XXXX-XXXX"
+                      autoComplete="one-time-code"
+                      spellCheck={false}
+                      className="h-[70px] w-full rounded-[16px] border-2 border-foreground bg-background text-center font-display text-[40px] font-black tracking-[0.12em] uppercase outline-none placeholder:text-muted-foreground/40 focus-visible:ring-4 focus-visible:ring-cta/60"
+                      required
+                    />
+                  </div>
 
-            <Field>
-              <FieldLabel>Device Label</FieldLabel>
-              <Input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="MacBook Pro / CI Runner"
-              />
-            </Field>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="cli-label" className="font-mono text-[12px] font-bold text-muted-foreground">DEVICE NAME</label>
+                    <Input id="cli-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="MacBook Pro / CI Runner" className="h-12" />
+                  </div>
 
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+                  <div className="flex items-center gap-3 rounded-[16px] border-[1.5px] border-dashed border-border px-4 py-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-[13px] font-semibold text-primary-foreground">
+                      {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="size-full object-cover" /> : initials(user.name, user.email)}
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-[14px] font-semibold">{user.name}</span>
+                      <span className="truncate font-mono text-[12px] text-muted-foreground">
+                        {user.email} · <span className="capitalize">{user.plan}</span>
+                      </span>
+                    </span>
+                  </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="flex items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
-                <ShieldCheckIcon className="size-3.5 text-[#27a644]" />
-                Scoped API Token
-              </span>
-              <Button type="submit" variant="cta" disabled={submitting}>
-                {submitting ? 'Authorizing...' : 'Authorize CLI'}
-              </Button>
-            </div>
-          </form>
-        )}
-      </div>
+                  {error && (
+                    <Alert variant="destructive">
+                      <AlertCircleIcon />
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Button type="submit" size="xl" disabled={submitting}>
+                    {submitting ? 'Linking...' : 'Link this device'}
+                  </Button>
+                  <p className="text-[13px] text-muted-foreground">You can unlink this device any time from your dashboard.</p>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function CodeDisplay({ code }: { code: string }) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 rounded-[18px] bg-code px-4 py-4">
+      <span className="font-mono text-[11px] font-bold tracking-[0.06em] text-[#9aa0a8]">CODE FROM YOUR TERMINAL</span>
+      <span className="font-mono text-[26px] font-bold tracking-[0.2em] text-code-foreground">{code}</span>
     </div>
   );
 }
