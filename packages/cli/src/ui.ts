@@ -4,6 +4,12 @@
 
 type Stream = { isTTY?: boolean };
 
+/** Destructive commands: --yes goes ahead; a person at a terminal is asked; anything else is refused. */
+export function confirmMode(flags: Record<string, string | boolean>, stdin: Stream): 'go' | 'ask' | 'refuse' {
+  if (flags.yes === true) return 'go';
+  return stdin.isTTY ? 'ask' : 'refuse';
+}
+
 export function isStyled(stream: Stream = process.stdout, argv: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(stream.isTTY) && !argv.includes('--json') && !env.NO_COLOR && env.TERM !== 'dumb' && !env.CI;
 }

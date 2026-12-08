@@ -374,6 +374,19 @@ async function linkDesign(cfg: PokkiConfig, id: string, dsId: string, flags: Rec
   return res;
 }
 
+/** Asks before a destructive action: --yes, or the pokki's title typed at a terminal. */
+async function confirmDestructive(cfg: PokkiConfig, id: string, action: string, flags: Record<string, string | boolean>): Promise<void> {
+  const mode = ui.confirmMode(flags, process.stdin);
+  if (mode === 'go') return;
+  if (mode === 'refuse') throw new Error(`${action} ${id} needs --yes (agents: ask the user first)`);
+  const title = await getRaw(cfg, id).then((p) => p.title).catch(() => id);
+  const { createInterface } = await import('node:readline/promises');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const typed = await rl.question(`${action} "${title}"? Type its title to confirm: `);
+  rl.close();
+  if (typed.trim() !== title.trim()) throw new Error('Cancelled: the title did not match');
+}
+
 function printHelp() {
   console.log(`pokki — Interactive Pokki Workspaces CLI
 
@@ -422,8 +435,8 @@ Usage:
   pokki live-secret set <id> <datasetId> [--header Authorization]   (secret on stdin; dataset "live": {"url": ...})
   pokki live-secret remove <id> <datasetId>
   pokki access <id> [--require-sign-in on|off] [--ai on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
-  pokki rotate <id>              (owner: new edit link, old one stops working)
-  pokki delete <id>
+  pokki rotate <id> [--yes]      (owner: new edit link, old one stops working)
+  pokki delete <id> [--yes]      (asks for the title at a terminal; agents must pass --yes, after asking the user)
   pokki upload <id> <filePath> [--add-node] [--title <title>] [--page <pageId>] [--x N] [--y N]
   pokki canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
   pokki canvas add-html <id> --file <htmlPath> --title <title> [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--viewport desktop|tablet|mobile|custom]
@@ -1895,6 +1908,7 @@ async function main() {
       await apiJson(base, { method: 'POST', headers, body: JSON.stringify({ email: grant, role: strFlag(flags, 'role') || 'viewer' }) });
     }
     const revoke = strFlag(flags, 'revoke');
+    if (revoke) await confirmDestructive(cfg, id, `Revoke ${revoke} from`, flags);
     if (revoke) await apiJson(`${base}?email=${encodeURIComponent(revoke)}`, { method: 'DELETE', headers });
     const editorsMayAsk = strFlag(flags, 'editors-may-ask');
     if (editorsMayAsk) {
@@ -1954,7 +1968,8 @@ async function main() {
 
   if (cmd === 'rotate') {
     const id = subcmd;
-    if (!id) throw new Error('Usage: pokki rotate <id>');
+    if (!id) throw new Error('Usage: pokki rotate <id> [--yes]');
+    await confirmDestructive(cfg, id, 'Rotate the edit link of', parseFlags(rest).flags);
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/secrets/rotate`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${requireAuthToken(cfg)}` },
@@ -1972,6 +1987,7 @@ async function main() {
     if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
     const headers = authWriteHeaders(cfg, id, flags, false);
+    await confirmDestructive(cfg, id, 'Delete', flags);
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, {
       method: 'DELETE',
       headers,

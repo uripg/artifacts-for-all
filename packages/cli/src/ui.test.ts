@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bytesPair, errorScreen, isStyled, meter, width } from './ui.ts';
+import { bytesPair, confirmMode, errorScreen, isStyled, meter, width } from './ui.ts';
+
+test('destructive commands need --yes without a terminal', () => {
+  assert.equal(confirmMode({ yes: true }, { isTTY: false }), 'go');
+  assert.equal(confirmMode({}, { isTTY: false }), 'refuse');
+  assert.equal(confirmMode({ yes: 'no' }, { isTTY: false }), 'refuse');
+  assert.equal(confirmMode({}, { isTTY: true }), 'ask');
+});
 
 test('styled only for a person at a terminal', () => {
   assert.equal(isStyled({ isTTY: true }, ['node', 'pokki'], {}), true);

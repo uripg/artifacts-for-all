@@ -26,13 +26,13 @@ All commands accept `--json` for structured JSON output.
   `pokki list [--json]`
   `pokki get <id> [--json] [--files a.html,b.css]` (agent view as Markdown; `--files` limits which app files are printed)
   `pokki push <id> --file <jsonOrMdPath> [--title "<title>"]`
-  `pokki delete <id>`
+  `pokki delete <id> --yes` (ask the user before you pass `--yes`; without it the command refuses outside a terminal; `rotate` and `access --revoke` work the same way)
   `pokki patch <id> --find "<exact text>" --replace "<text>" [--all] [--file <appFile>]` (small edit to a doc's markdown or an app file without resending it; fails on 0 matches, or 2+ without `--all`; write `--find="--color-primary: #2f5bea;"` when the text starts with `--`)
   `pokki comments --all [--unresolved]` (comments across every pokki you own)
   `pokki watch <id> [--json]` (stream new comments and edits as they happen; leave it running while a human reviews)
   `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` events to your endpoint)
   `pokki access <id> --require-sign-in on --grant <email> --role editor` (owner: only signed-in people with a granted, verified email can open it; no email is sent)
-  `pokki rotate <id>` (owner only: mint a new edit link, old edit links stop working)
+  `pokki rotate <id> --yes` (owner only: mint a new edit link, old edit links stop working; ask the user first)
 - **Assemble Multi-Artifact Workspaces on a Canvas**:
   `pokki canvas add-page <canvasId> --title "<page>" [--x N] [--y N] [--width N] [--height N]`
   `pokki canvas add-artifact <canvasId> --type <type> --title "<title>" [--file <jsonOrMd>] [--page <pageId>] [--x N] [--y N] [--json]`
