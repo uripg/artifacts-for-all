@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/main.tsx": {
-    "mtime": 1796704488.7812974,
-    "seen": 1796704655.6467764,
-    "ast_hash": "17d200e24d747393ba90268286f1725a",
+    "mtime": 1796705203.0295959,
+    "seen": 1796705361.9658792,
+    "ast_hash": "dda4ce1b3df73f9bedb4378b581253d5",
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/hotkeys.ts": {
-    "mtime": 1796704912.1505482,
-    "seen": 1796705146.9368432,
-    "ast_hash": "8c8c101b10e2f245189fa8dd802ab93d",
+    "mtime": 1796705202.9665964,
+    "seen": 1796705361.9656568,
+    "ast_hash": "e9e0cd7a13a23d506345f81f30e39de9",
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/keyBridge.test.ts": {
@@ -1122,15 +1122,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/CommandCenter.tsx": {
-    "mtime": 1796704590.6038225,
-    "seen": 1796704655.6457567,
-    "ast_hash": "430a414b52914996a8041cbeb8e05020",
+    "mtime": 1796705307.7919376,
+    "seen": 1796705361.9644322,
+    "ast_hash": "8b6772ec5c5d0136b7b29ffa1f76cc3d",
     "semantic_hash": ""
   },
   "apps/web/src/components/__tests__/CommandCenter.test.tsx": {
-    "mtime": 1796704535.1037412,
-    "seen": 1796704655.6458359,
-    "ast_hash": "8b95eae9c7f2385bfa3663e4849c31cb",
+    "mtime": 1796705219.2724926,
+    "seen": 1796705361.9645796,
+    "ast_hash": "576b4957947803677e6292b6f020bc17",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

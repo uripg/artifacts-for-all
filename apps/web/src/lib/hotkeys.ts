@@ -79,6 +79,42 @@ export type AppHotkeyId = keyof typeof appHotkeys;
 // Chords the browser keeps for itself: never bind them.
 export const RESERVED_CHORDS = ['Mod+W', 'Mod+T', 'Mod+N', 'Mod+L', 'Mod+R', 'Mod+Q'];
 
+/** True for a binding the browser keeps (physical or not: Mod+[KeyW] is Mod+W). */
+export function isReservedChord(hotkey: string | readonly string[]): boolean {
+  const label = displayHotkey(hotkey);
+  return RESERVED_CHORDS.some((r) => displayHotkey(r) === label);
+}
+
+// The user's own bindings (T-054), saved in this browser; only differences from the defaults.
+const CUSTOM_KEY = 'pokki.hotkeys';
+type Custom = Record<string, string | string[] | null>;
+
+/** Saved bindings, dropping anything that is not a known command or a binding (stored data is untrusted). */
+export function loadCustomHotkeys(storage: Pick<Storage, 'getItem'> = localStorage): Custom {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(storage.getItem(CUSTOM_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Custom = {};
+  for (const [id, v] of Object.entries(raw)) {
+    if (!(id in definitions)) continue;
+    const ok = v === null || (typeof v === 'string' && v.length < 64) || (Array.isArray(v) && v.length <= 4 && v.every((s) => typeof s === 'string' && s.length < 64));
+    if (ok) out[id] = v as Custom[string];
+  }
+  return out;
+}
+
+export function saveCustomHotkeys(custom: object, storage: Pick<Storage, 'setItem'> = localStorage): void {
+  try {
+    storage.setItem(CUSTOM_KEY, JSON.stringify(custom));
+  } catch {
+    // storage full or blocked: the change still applies for this session
+  }
+}
+
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** The aria-keyshortcuts value for a hotkey ("Meta+K", "Control+Shift+Z", sequences space-separated). */

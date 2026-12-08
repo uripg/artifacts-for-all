@@ -1,9 +1,17 @@
 import { useMemo, useState } from 'react';
-import { useAppHotkeyList, useAppHotkeys, useHotkey, useHotkeyHint } from '@tanstack/react-hotkeys';
+import {
+  useAppHotkeyList,
+  useAppHotkeys,
+  useCustomHotkeys,
+  useHotkey,
+  useHotkeyHint,
+  useHotkeyRecorder,
+} from '@tanstack/react-hotkeys';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from 'cn';
-import { displayHotkey, runHotkey, type AppHotkeyId } from '../lib/hotkeys.js';
+import { displayHotkey, isReservedChord, runHotkey, type AppHotkeyId } from '../lib/hotkeys.js';
 
 // The command palette (Mod+K) and the shortcut cheat sheet (?), both read from the app hotkey
 // registry, so they list every command with the binding the user has now (T-051).
@@ -15,8 +23,66 @@ const groupOf = (it: Item) => String((it.appHotkey.meta as { group?: string } | 
 const usableNow = (it: Item) => it.status === 'active' || it.status === 'suspended';
 const bindingOf = (it: Item) => (it.appHotkey.hotkey ? displayHotkey(it.appHotkey.hotkey as string | string[]) : 'Unassigned');
 
+// One command in the cheat sheet, with Change (record a new chord) and Reset (T-054).
+function ShortcutRow({ it }: { it: Item }) {
+  const id = it.appHotkey.id as AppHotkeyId;
+  const { setCustomHotkey, resetCustomHotkey, findConflicts } = useCustomHotkeys();
+  const [error, setError] = useState<string | null>(null);
+  const recorder = useHotkeyRecorder({
+    validate: (hotkey, context) => {
+      if (isReservedChord(hotkey as string)) return `${displayHotkey(hotkey as string)} belongs to the browser.`;
+      const clash = findConflicts(id, hotkey, context);
+      return clash.length === 0 || `${displayHotkey(hotkey as string)} is already used for "${String((clash[0]?.meta as { name?: string } | undefined)?.name ?? clash[0]?.id)}".`;
+    },
+    onRecord: (hotkey, context) => {
+      setCustomHotkey(id, hotkey, context);
+      setError(null);
+    },
+    onReject: (r) => setError(r.message ?? 'That shortcut cannot be used.'),
+  });
+  return (
+    <li data-id={id} className="grid gap-0.5">
+      <div className="flex items-center justify-between gap-3">
+        <span>{nameOf(it)}</span>
+        <span className="flex items-center gap-1.5">
+          {it.isCustom && <span className="text-[10px] text-muted-foreground">custom</span>}
+          <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+            {recorder.isRecording ? 'Press keys…' : bindingOf(it)}
+          </kbd>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={`Change the shortcut for ${nameOf(it)}`}
+            onClick={() => {
+              // After a refused chord the recorder keeps listening, so the next press is another try.
+              setError(null);
+              if (recorder.isRecording) recorder.cancelRecording();
+              else recorder.startRecording();
+            }}
+          >
+            {recorder.isRecording ? 'Cancel' : 'Change'}
+          </Button>
+          {it.isCustom && (
+            <Button type="button" variant="ghost" size="xs" aria-label={`Reset the shortcut for ${nameOf(it)}`} onClick={() => resetCustomHotkey(id)}>
+              Reset
+            </Button>
+          )}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
 export function CheatSheetList() {
   const items = useAppHotkeyList();
+  const { resetCustomHotkeys } = useCustomHotkeys();
+  const anyCustom = items.some((it) => it.isCustom);
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();
     for (const it of items) m.set(groupOf(it), [...(m.get(groupOf(it)) ?? []), it]);
@@ -24,18 +90,17 @@ export function CheatSheetList() {
   }, [items]);
   return (
     <div className="grid max-h-[65vh] gap-4 overflow-y-auto pr-1">
+      {anyCustom && (
+        <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => resetCustomHotkeys()}>
+          Reset all shortcuts
+        </Button>
+      )}
       {groups.map(([group, list]) => (
         <section key={group} aria-label={group}>
           <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{group}</h3>
           <ul className="grid gap-1">
             {list.map((it) => (
-              <li key={it.appHotkey.id} data-id={it.appHotkey.id} className="flex items-center justify-between gap-3">
-                <span>{nameOf(it)}</span>
-                <span className="flex items-center gap-1.5">
-                  {it.isCustom && <span className="text-[10px] text-muted-foreground">custom</span>}
-                  <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px]">{bindingOf(it)}</kbd>
-                </span>
-              </li>
+              <ShortcutRow key={it.appHotkey.id} it={it} />
             ))}
           </ul>
         </section>
