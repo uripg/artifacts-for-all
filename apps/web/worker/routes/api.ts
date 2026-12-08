@@ -25,6 +25,11 @@ import {
   UpdateCommentRequestSchema,
   buildArtifactUrls,
   isValidUuid,
+  ArtifactTypeSchema,
+  BUILTIN_TEMPLATES,
+  TEMPLATE_NAME_RE,
+  TEMPLATE_MAX_BYTES,
+  parseArtifactData,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
@@ -429,6 +434,93 @@ apiRouter.get('/me/pokkis', async (c) => {
     };
   });
   return c.json({ pokkis, usage });
+});
+
+// Pokki types: built-ins from code plus the caller's private types.
+apiRouter.get('/types', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  const mine = auth
+    ? (
+        await c.env.DB.prepare(
+          'SELECT name, base_type, description FROM pokki_types WHERE owner_id = ? ORDER BY name',
+        )
+          .bind(auth.user.id)
+          .all<{ name: string; base_type: string; description: string }>()
+      ).results
+    : [];
+  return c.json({
+    types: [
+      ...BUILTIN_TEMPLATES.map((t) => ({ name: t.name, baseType: t.baseType, description: t.description, builtin: true })),
+      ...mine.map((t) => ({ name: t.name, baseType: t.base_type, description: t.description, builtin: false })),
+    ],
+  });
+});
+
+apiRouter.get('/types/:name', async (c) => {
+  const name = c.req.param('name');
+  const builtin = BUILTIN_TEMPLATES.find((t) => t.name === name);
+  if (builtin) return c.json({ ...builtin, builtin: true });
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  const row = auth
+    ? await c.env.DB.prepare(
+        'SELECT name, base_type, description, data_json FROM pokki_types WHERE owner_id = ? AND name = ?',
+      )
+        .bind(auth.user.id, name)
+        .first<{ name: string; base_type: string; description: string; data_json: string }>()
+    : null;
+  if (!row) return c.json({ error: `Unknown type "${name}". Run \`pokki types\` to list them.` }, 404);
+  return c.json({
+    name: row.name,
+    baseType: row.base_type,
+    description: row.description,
+    title: row.name,
+    data: JSON.parse(row.data_json),
+    builtin: false,
+  });
+});
+
+apiRouter.put('/types/:name', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required. Run `pokki login`.' }, 401);
+  const name = c.req.param('name');
+  if (!TEMPLATE_NAME_RE.test(name) || BUILTIN_TEMPLATES.some((t) => t.name === name)) {
+    return c.json({ error: 'Type names are 2-40 chars of a-z, 0-9 and "-", and cannot reuse a built-in name' }, 400);
+  }
+  const body = (await c.req.json().catch(() => null)) as
+    | { baseType?: unknown; description?: unknown; data?: unknown }
+    | null;
+  const baseType = ArtifactTypeSchema.safeParse(body?.baseType);
+  if (!baseType.success) return c.json({ error: 'Invalid baseType' }, 400);
+  let dataJson: string;
+  try {
+    dataJson = JSON.stringify(parseArtifactData(baseType.data, body?.data));
+  } catch {
+    return c.json({ error: `data is not valid ${baseType.data} data` }, 400);
+  }
+  if (dataJson.length > TEMPLATE_MAX_BYTES) {
+    return c.json({ error: `Type data is over ${TEMPLATE_MAX_BYTES / 1024} KB` }, 413);
+  }
+  const description = typeof body?.description === 'string' ? body.description.slice(0, 300) : '';
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO pokki_types (owner_id, name, base_type, description, data_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(owner_id, name) DO UPDATE SET base_type = excluded.base_type,
+       description = excluded.description, data_json = excluded.data_json, updated_at = excluded.updated_at`,
+  )
+    .bind(auth.user.id, name, baseType.data, description, dataJson, now, now)
+    .run();
+  return c.json({ name, baseType: baseType.data, description });
+});
+
+apiRouter.delete('/types/:name', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required. Run `pokki login`.' }, 401);
+  const res = await c.env.DB.prepare('DELETE FROM pokki_types WHERE owner_id = ? AND name = ?')
+    .bind(auth.user.id, c.req.param('name'))
+    .run();
+  if (!res.meta.changes) return c.json({ error: 'No such type' }, 404);
+  return c.json({ ok: true });
 });
 
 apiRouter.post('/artifacts', async (c) => {

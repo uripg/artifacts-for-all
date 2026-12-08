@@ -196,6 +196,8 @@ Usage:
   pokki upgrade [maker|pro] [--yearly]
   pokki skill
   pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
+  pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
+  pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   pokki get <id> [--json]
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
@@ -435,12 +437,27 @@ async function main() {
   }
 
   if (cmd === 'create') {
-    const type = ArtifactTypeSchema.parse(subcmd) as ArtifactType;
-    const { flags } = parseFlags(rest);
-    const title = strFlag(flags, 'title') || `Untitled ${type}`;
-    const filePath = strFlag(flags, 'file');
-    const data = filePath ? await readArtifactDataFile(type, filePath) : undefined;
+    const { flags } = parseFlags(subcmd?.startsWith('--') ? [subcmd, ...rest] : rest);
     const token = requireAuthToken(cfg);
+    const fromType = strFlag(flags, 'from');
+    let type: ArtifactType;
+    let data: unknown;
+    let defaultTitle: string;
+    if (fromType) {
+      const tpl = await apiJson(`${cfg.url}/api/v1/types/${encodeURIComponent(fromType)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      type = ArtifactTypeSchema.parse(tpl.data.baseType) as ArtifactType;
+      data = tpl.data.data;
+      defaultTitle = String(tpl.data.title || fromType);
+    } else {
+      type = ArtifactTypeSchema.parse(subcmd) as ArtifactType;
+      const filePath = strFlag(flags, 'file');
+      data = filePath ? await readArtifactDataFile(type, filePath) : undefined;
+      defaultTitle = `Untitled ${type}`;
+    }
+    const title = strFlag(flags, 'title') || defaultTitle;
 
     const res = await apiJson(`${cfg.url}/api/v1/artifacts`, {
       method: 'POST',
@@ -1203,6 +1220,43 @@ async function main() {
     const grants = (res.data.grants as Array<{ email: string; role: string }>) || [];
     for (const g of grants) console.log(`  ${g.email}  ${g.role}`);
     if (!grants.length) console.log('  (no grants)');
+    return;
+  }
+
+  if (cmd === 'types') {
+    const token = requireAuthToken(cfg);
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    if (subcmd === 'save') {
+      const name = rest[0];
+      const { flags } = parseFlags(rest.slice(1));
+      const from = strFlag(flags, 'from');
+      if (!name || !from) throw new Error('Usage: pokki types save <name> --from <pokkiId> [--description <text>]');
+      const src = await apiJson(`${cfg.url}/api/v1/artifacts/${from}`, { method: 'GET', headers });
+      await apiJson(`${cfg.url}/api/v1/types/${encodeURIComponent(name)}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ baseType: src.data.type, description: strFlag(flags, 'description') || '', data: src.data.data }),
+      });
+      console.log(`Saved type "${name}" (${src.data.type}). Create one with: pokki create --from ${name}`);
+      return;
+    }
+    if (subcmd === 'rm') {
+      if (!rest[0]) throw new Error('Usage: pokki types rm <name>');
+      await apiJson(`${cfg.url}/api/v1/types/${encodeURIComponent(rest[0])}`, { method: 'DELETE', headers });
+      console.log(`Removed type "${rest[0]}".`);
+      return;
+    }
+    const res = await apiJson(`${cfg.url}/api/v1/types`, { method: 'GET', headers });
+    const types = (res.data.types as Array<{ name: string; baseType: string; description: string; builtin: boolean }>) || [];
+    if (rest.includes('--json') || subcmd === '--json') {
+      console.log(JSON.stringify(types, null, 2));
+      return;
+    }
+    console.log('Base types: canvas doc sheet slides app dashboard review diagram media board form');
+    for (const t of types) {
+      console.log(`  ${t.name.padEnd(20)} ${t.baseType.padEnd(10)} ${t.builtin ? 'built-in' : 'yours   '}  ${t.description}`);
+    }
+    if (!types.length) console.log('  (no saved types yet)');
     return;
   }
 

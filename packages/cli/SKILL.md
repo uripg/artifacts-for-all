@@ -16,6 +16,8 @@ All commands accept `--json` for structured JSON output.
 
 - **Create any Pokki**:
   `pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title "<title>" [--file <jsonOrMdPath>] [--json]`
+  `pokki create --from <type> [--title "<title>"]` (start from a built-in or saved type; list them with `pokki types`)
+  `pokki types save <name> --from <pokkiId> [--description "<text>"]` (save a pokki as your own private type; `pokki types rm <name>` removes it)
 - **Read / List / Delete**:
   `pokki list [--json]`
   `pokki get <id> [--json]`
