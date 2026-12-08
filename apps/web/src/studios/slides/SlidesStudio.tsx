@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlideElementSchema } from '@afa/shared';
 import { freshCopies, readClip, shiftOrder, writeClip } from '../../lib/clipboard.js';
 import { useSelectionCommands } from '../../lib/selectionKeys.js';
+import { KeyHint } from '../../components/CommandCenter.js';
 import type {
   CommentAnchor,
   PeerPresence,
@@ -1520,6 +1521,7 @@ export function SlidesStudio({
               }}
             >
               <Play data-icon="inline-start" className="text-foreground" /> Present
+              <KeyHint id="slides.presentAlt" />
             </Button>
             {canEdit && (
               <Button

@@ -4,6 +4,8 @@ import { defineAppHotkeys, formatForDisplay, useAppHotkeys } from '@tanstack/rea
 // [Code] keys only where position matters. Later tickets add commands here; the cheat sheet,
 // palette and rebinding read this list.
 const definitions = {
+  'app.palette': { hotkey: 'Mod+K', meta: { name: 'Open the command palette', group: 'General' } },
+  'app.cheatsheet': { hotkey: '?', meta: { name: 'Show keyboard shortcuts', group: 'General' } },
   'menu.close': { hotkey: 'Escape', meta: { name: 'Close the menu', group: 'General' } },
   'doc.dismiss': { hotkey: 'Escape', meta: { name: 'Hide the selection toolbar', group: 'General' } },
   'present.next': { hotkey: 'ArrowRight', meta: { name: 'Next slide', group: 'View' } },
@@ -68,10 +70,53 @@ export function ariaKeys(hotkey: string | readonly string[], mac = isMac()): str
   return typeof hotkey === 'string' ? one(hotkey) : hotkey.map(one).join(' ');
 }
 
+/** A binding as people read it ("⌘ K", "G then H"). */
+export function displayHotkey(hotkey: string | readonly string[]): string {
+  const label = formatForDisplay(hotkey as never) as string | string[];
+  return Array.isArray(label) ? label.flat().join(' then ') : label;
+}
+
 /** The current binding of an app hotkey as a label and as aria-keyshortcuts, for the button it triggers. */
 export function useHotkeyLabel(id: AppHotkeyId): { label: string; aria: string } | null {
   const hotkey = useAppHotkeys()[id]?.hotkey as string | string[] | null | undefined;
   if (!hotkey) return null;
-  const label = formatForDisplay(hotkey as never);
-  return { label: Array.isArray(label) ? label.flat().join(' ') : label, aria: ariaKeys(hotkey) };
+  return { label: displayHotkey(hotkey), aria: ariaKeys(hotkey) };
+}
+
+const CODE_CHARS: Record<string, string> = { Equal: '=', Minus: '-', BracketLeft: '[', BracketRight: ']', Slash: '/', Period: '.', Comma: ',' };
+const SHIFTED_DIGITS = ')!@#$%^&*(';
+
+/** The keydown a binding step stands for, so a command can be run by replaying its keys. */
+export function chordEvent(chord: string, mac = isMac()): KeyboardEventInit {
+  const parts = chord.split('+');
+  const last = parts.pop() || '+';
+  const mods = new Set(parts);
+  const shift = mods.has('Shift');
+  const phys = /^\[(.+)\]$/.exec(last)?.[1];
+  let key = last;
+  let code = phys;
+  if (phys) {
+    const digit = /^Digit(\d)$/.exec(phys)?.[1];
+    key = /^Key(.)$/.exec(phys)?.[1]?.toLowerCase() ?? (digit !== undefined ? (shift ? SHIFTED_DIGITS[+digit]! : digit) : CODE_CHARS[phys] ?? phys);
+  } else if (key.length === 1) {
+    key = shift ? key.toUpperCase() : key.toLowerCase();
+    if (/^[a-z]$/i.test(key)) code = `Key${key.toUpperCase()}`;
+  }
+  return {
+    key,
+    code: code ?? key,
+    ctrlKey: mods.has('Control') || (mods.has('Mod') && !mac),
+    metaKey: mods.has('Meta') || (mods.has('Mod') && mac),
+    shiftKey: shift || key === '?',
+    altKey: mods.has('Alt'),
+    bubbles: true,
+    cancelable: true,
+  };
+}
+
+/** Runs a command by replaying its binding on the page (each step of a sequence in turn). */
+export function runHotkey(hotkey: string | readonly string[]): void {
+  for (const step of typeof hotkey === 'string' ? [hotkey] : hotkey) {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', chordEvent(step)));
+  }
 }

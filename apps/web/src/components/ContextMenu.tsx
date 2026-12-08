@@ -136,6 +136,8 @@ interface SelectionActionButtonProps {
   title?: string;
   active?: boolean;
   danger?: boolean;
+  /** A key badge (KeyHint) shown while its modifier is held. */
+  hint?: React.ReactNode;
   onClick: () => void;
 }
 
@@ -145,6 +147,7 @@ export function SelectionActionButton({
   title,
   active,
   danger,
+  hint,
   onClick,
 }: SelectionActionButtonProps) {
   return (
@@ -161,6 +164,7 @@ export function SelectionActionButton({
     >
       {icon}
       {label && <span>{label}</span>}
+      {hint}
     </Button>
   );
 }

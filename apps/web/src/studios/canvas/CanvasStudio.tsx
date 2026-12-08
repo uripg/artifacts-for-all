@@ -86,6 +86,7 @@ import { editSource, pickedAnchor, type InPlaceMessage, type Picked } from '../.
 import { freshCopies, readClip, shiftOrder, writeClip } from '../../lib/clipboard.js';
 import { useSelectionCommands } from '../../lib/selectionKeys.js';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
+import { KeyHint } from '../../components/CommandCenter.js';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -1592,6 +1593,7 @@ function CanvasInner({
                   <SelectionActionButton
                     icon={<Copy className="size-3 text-muted-foreground" />}
                     label="Duplicate"
+                    hint={<KeyHint id="sel.duplicate" />}
                     onClick={() => duplicateNode(selectedNode.id)}
                   />
                 )}

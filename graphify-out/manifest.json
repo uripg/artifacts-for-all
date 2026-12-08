@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/ContextMenu.tsx": {
-    "mtime": 1796702766.7964065,
-    "seen": 1796702945.071171,
-    "ast_hash": "017d23892c652b06ba4e918afd989f35",
+    "mtime": 1796704510.2948697,
+    "seen": 1796704655.6457787,
+    "ast_hash": "80379913d9bfcf7ddd2ca29e4b1cc5a4",
     "semantic_hash": ""
   },
   "apps/web/src/components/ShareModal.tsx": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/main.tsx": {
-    "mtime": 1796702742.401549,
-    "seen": 1796702945.0721858,
-    "ast_hash": "5d359194ff05b997866d5dfea0e10910",
+    "mtime": 1796704488.7812974,
+    "seen": 1796704655.6467764,
+    "ast_hash": "17d200e24d747393ba90268286f1725a",
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/CanvasStudio.tsx": {
-    "mtime": 1796704329.0750878,
-    "seen": 1796704428.557151,
-    "ast_hash": "a0cac682185631f9368c9ae8c3a0454b",
+    "mtime": 1796704510.4138691,
+    "seen": 1796704655.6469536,
+    "ast_hash": "adde372179302f9eeb8ffbf9dd688a27",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/CodeNode.tsx": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/SlidesStudio.tsx": {
-    "mtime": 1796704329.1048098,
-    "seen": 1796704428.5575333,
-    "ast_hash": "d33c246aa03c925bcb99b7c21b896f9f",
+    "mtime": 1796704510.5740297,
+    "seen": 1796704655.6473567,
+    "ast_hash": "25316f3c033e6c20b17c394f49b34cef",
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/exportPptx.ts": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/hotkeys.ts": {
-    "mtime": 1796704328.829811,
-    "seen": 1796704428.5568397,
-    "ast_hash": "fcbcc63dcf6bb35fada8c941563923d3",
+    "mtime": 1796704488.630982,
+    "seen": 1796704655.6465979,
+    "ast_hash": "665c8a6041d27a83dd5802072336e230",
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/keyBridge.test.ts": {
@@ -1119,6 +1119,18 @@
     "mtime": 1796703977.183647,
     "seen": 1796704258.8532522,
     "ast_hash": "395e8063cdbbe69be382be2d062e5049",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/CommandCenter.tsx": {
+    "mtime": 1796704590.6038225,
+    "seen": 1796704655.6457567,
+    "ast_hash": "430a414b52914996a8041cbeb8e05020",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/__tests__/CommandCenter.test.tsx": {
+    "mtime": 1796704535.1037412,
+    "seen": 1796704655.6458359,
+    "ast_hash": "8b95eae9c7f2385bfa3663e4849c31cb",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
