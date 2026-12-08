@@ -5,10 +5,12 @@ import { ArtifactPage } from './pages/ArtifactPage.js';
 import { CliAuthPage } from './pages/CliAuthPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { SignInPage } from './pages/SignInPage.js';
+import { useSandboxKeyBridge } from './lib/keyBridge.js';
 
 export function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => getStoredTheme());
+  useSandboxKeyBridge();
 
   useEffect(() => {
     setStoredTheme(theme);

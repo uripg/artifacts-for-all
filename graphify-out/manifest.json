@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/App.tsx": {
-    "mtime": 1796691912.3953543,
-    "seen": 1796692510.350618,
-    "ast_hash": "f9388c071fd4bccae4f7d7644716af31",
+    "mtime": 1796703008.8699389,
+    "seen": 1796703137.903303,
+    "ast_hash": "74084f991e92bbaeb791fa4ee15e25f4",
     "semantic_hash": ""
   },
   "apps/web/src/components/CommentsDrawer.tsx": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
-    "mtime": 1796702110.511668,
-    "seen": 1796702325.1674383,
-    "ast_hash": "638fd29ce823a91fca4c5574be85b853",
+    "mtime": 1796703029.1398203,
+    "seen": 1796703137.9069266,
+    "ast_hash": "52517af25fd3f535225d786717dfdc52",
     "semantic_hash": ""
   },
   "apps/web/worker/types.ts": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/index.ts": {
-    "mtime": 1796701078.00649,
-    "seen": 1796701391.0823224,
-    "ast_hash": "eb2b4a7b37894e92a8cc8ac141d9f02f",
+    "mtime": 1796702993.8150272,
+    "seen": 1796703137.9074337,
+    "ast_hash": "9ba7a06167d265e171daed30801bac23",
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
@@ -1065,6 +1065,30 @@
     "mtime": 1796702793.8822367,
     "seen": 1796702945.072018,
     "ast_hash": "0e13ab923a8cb6f0391247bc3e44437e",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/__tests__/keyBridge.test.ts": {
+    "mtime": 1796703055.7206657,
+    "seen": 1796703137.904373,
+    "ast_hash": "b298b33a9fce9d0af88c75c57f535858",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/keyBridge.ts": {
+    "mtime": 1796702993.9450266,
+    "seen": 1796703137.9044626,
+    "ast_hash": "56f2c717d573b633ae0299a9556ab626",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/__tests__/keyBridge.test.ts": {
+    "mtime": 1796703008.9099386,
+    "seen": 1796703137.9072263,
+    "ast_hash": "f1554c669eb2bd21905d501d48ac3a43",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/keyBridge.ts": {
+    "mtime": 1796702993.7230277,
+    "seen": 1796703137.9074352,
+    "ast_hash": "9675178e6720d0d0d74a8b56bfa41f1d",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

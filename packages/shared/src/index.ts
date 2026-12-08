@@ -6,3 +6,4 @@ export * from './diff.js';
 export * from './address.js';
 export * from './inPlace.js';
 export * from './plans.js';
+export * from './keyBridge.js';

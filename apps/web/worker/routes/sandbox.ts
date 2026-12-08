@@ -5,6 +5,7 @@ import {
   type CanvasData,
   type SlidesData,
   rewriteAssetUrls,
+  forwardableKey,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getArtifactStub } from './api.js';
@@ -242,6 +243,19 @@ const EDIT_JS = `
   send({ kind: 'ready' });
 `;
 
+
+const KEY_BRIDGE_JS = `
+  var forwardableKey = ${forwardableKey.toString()};
+  window.addEventListener('keydown', function(ev) {
+    if (ev.defaultPrevented || ev.isComposing) return;
+    var t = ev.target;
+    var editable = !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')));
+    if (!forwardableKey(ev, editable, picking)) return;
+    ev.preventDefault();
+    send({ kind: 'key', key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey, altKey: ev.altKey });
+  });
+`;
+
 // Canvas HTML nodes and HTML slides get only the picker and editing (no console or page runtime).
 const PICKER_BRIDGE = `<script>
 (function() {
@@ -250,6 +264,7 @@ const PICKER_BRIDGE = `<script>
   }
 ${PICKER_JS}
 ${EDIT_JS}
+${KEY_BRIDGE_JS}
 })();
 </script>`;
 
@@ -389,6 +404,7 @@ function buildAppHtml(
 
 ${PICKER_JS}
 ${EDIT_JS}
+${KEY_BRIDGE_JS}
 })();
 </script>`;
 
