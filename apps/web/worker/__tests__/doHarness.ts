@@ -52,8 +52,12 @@ export async function makeDO(type: string, data?: unknown) {
   });
   if (!init.ok) throw new Error(`init failed: ${await init.text()}`);
   const get = async () => (await (await call('/get')).json()) as { version: number; viewRev: number; title: string; data: Record<string, unknown> };
-  // An editor's socket, for live-edit messages.
-  const socket = { deserializeAttachment: () => ({ role: 'editor', name: 'Ana', clientId: 'c1' }), send: () => {} };
+  // An editor's socket, for live-edit messages; what the DO sends it lands in `sent`.
+  const sent: Record<string, unknown>[] = [];
+  const socket = {
+    deserializeAttachment: () => ({ role: 'editor', name: 'Ana', clientId: 'c1' }),
+    send: (m: string) => sent.push(JSON.parse(m) as Record<string, unknown>),
+  };
   const live = (msg: unknown) => instance.webSocketMessage(socket as never, JSON.stringify(msg));
-  return { instance, id, call, write, get, live };
+  return { instance, id, call, write, get, live, sent };
 }

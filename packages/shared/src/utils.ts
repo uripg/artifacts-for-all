@@ -187,11 +187,7 @@ function applyOne(root: { v: unknown }, op: EditOp, textPointer?: string): void 
   if (pointer === undefined) throw new Error('replace needs a pointer on this type');
   const tokens = parsePointer(pointer);
   if ((op.op === 'set' || op.op === 'insert') && op.value === undefined) throw new Error('value is required');
-  if (!tokens.length) {
-    if (op.op !== 'set') throw new Error(`${op.op} needs a pointer below the root`);
-    root.v = op.value;
-    return;
-  }
+  if (!tokens.length) throw new Error(`${op.op} needs a pointer below the root (use pokki push to replace everything)`);
   const parent = walk(root.v, tokens.slice(0, -1), pointer);
   const key = tokens[tokens.length - 1]!;
   if (Array.isArray(parent)) {
@@ -230,12 +226,34 @@ function replaceText(value: unknown, op: Extract<EditOp, { op: 'replace' }>, poi
   return res.text;
 }
 
+// Element ids must stay unique within each array, or addresses and id pointers become ambiguous.
+function duplicateId(value: unknown, path = ''): string | null {
+  if (Array.isArray(value)) {
+    const seen = new Set<unknown>();
+    for (const [i, el] of value.entries()) {
+      const id = isContainer(el) && !Array.isArray(el) ? el.id : undefined;
+      if (typeof id === 'string') {
+        if (seen.has(id)) return `duplicate id "${id}" in ${path || '/'}`;
+        seen.add(id);
+      }
+      const inner = duplicateId(el, `${path}/${i}`);
+      if (inner) return inner;
+    }
+  } else if (isContainer(value)) {
+    for (const [k, v] of Object.entries(value)) {
+      const inner = duplicateId(v, `${path}/${k}`);
+      if (inner) return inner;
+    }
+  }
+  return null;
+}
+
 // Applies every op to a copy, or none: the first failing op is reported by index.
 export function applyEditOps(
   data: unknown,
   ops: EditOp[],
   textPointer?: string,
-): { ok: true; data: unknown } | { ok: false; index: number; error: string } {
+): { ok: true; data: unknown } | { ok: false; index: number | null; error: string } {
   const root = { v: structuredClone(data) };
   for (let i = 0; i < ops.length; i++) {
     try {
@@ -244,5 +262,7 @@ export function applyEditOps(
       return { ok: false, index: i, error: err instanceof Error ? err.message : String(err) };
     }
   }
+  const dup = duplicateId(root.v);
+  if (dup) return { ok: false, index: null, error: dup };
   return { ok: true, data: root.v };
 }

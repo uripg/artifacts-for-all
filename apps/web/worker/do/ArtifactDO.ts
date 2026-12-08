@@ -185,24 +185,39 @@ export class ArtifactDO extends DurableObject<Env> {
     );
   }
 
+  // Saves live browser edits that are not in a version yet; returns the current version.
+  private saveLiveEdits(): number {
+    const current = Number(this.getMeta('current_version') || '1');
+    const live = this.sql.exec<{ data: string }>('SELECT data FROM state_json WHERE id = 1').toArray()[0]?.data;
+    if (live === undefined || live === this.versionState(current)) return current;
+    const { version, updatedAt } = this.persistNextVersion(
+      JSON.parse(live) as ArtifactData,
+      'live edits',
+      'Saved live edits',
+      Date.now(),
+      true,
+    );
+    this.broadcastJson({ type: 'version', version, updatedAt });
+    return version;
+  }
+
+  private versionState(v: number): string | undefined {
+    return this.sql.exec<{ state_json: string }>('SELECT state_json FROM versions WHERE version = ?', v).toArray()[0]
+      ?.state_json;
+  }
+
   // Optimistic concurrency for writes that name the version they were based on. Live browser
   // edits not yet in a version count as newer: they are saved as a version first, so a stale write
   // can never overwrite them and the caller can re-read and retry.
   private staleBase(baseVersion: number | undefined): Response | null {
     if (baseVersion === undefined) return null;
-    let current = Number(this.getMeta('current_version') || '1');
-    const stateOf = (v: number) =>
-      this.sql.exec<{ state_json: string }>('SELECT state_json FROM versions WHERE version = ?', v).toArray()[0]
-        ?.state_json;
-    const liveRaw = this.sql.exec<{ data: string }>('SELECT data FROM state_json WHERE id = 1').toArray()[0]?.data;
-    if (liveRaw !== undefined && liveRaw !== stateOf(current)) {
-      current = this.persistNextVersion(JSON.parse(liveRaw) as ArtifactData, 'live edits', 'Saved live edits').version;
-    }
+    const current = this.saveLiveEdits();
     if (baseVersion === current) return null;
-    const before = stateOf(baseVersion);
+    const before = this.versionState(baseVersion);
+    const now = this.versionState(current);
     const changedSince =
-      before && liveRaw !== undefined
-        ? describeChanges(this.getMeta('type') as ArtifactType, JSON.parse(before), JSON.parse(liveRaw))
+      before && now
+        ? describeChanges(this.getMeta('type') as ArtifactType, JSON.parse(before), JSON.parse(now))
         : null;
     return Response.json(
       {
@@ -339,6 +354,7 @@ export class ArtifactDO extends DurableObject<Env> {
     author: string,
     message: string,
     now = Date.now(),
+    live = false,
   ): { version: number; updatedAt: number } {
     const currentVersion = Number(this.getMeta('current_version') || '1');
     const nextVersion = currentVersion + 1;
@@ -358,6 +374,8 @@ export class ArtifactDO extends DurableObject<Env> {
       now,
     );
     this.setMeta('current_version', String(nextVersion));
+    // Live browser edits are refused when based on a version older than the last API write.
+    if (!live) this.setMeta('api_version', String(nextVersion));
     return { version: nextVersion, updatedAt: now };
   }
 
@@ -528,6 +546,22 @@ export class ArtifactDO extends DurableObject<Env> {
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket' || path === '/ws') {
       return this.handleWebSocketUpgrade(request);
+    }
+
+    if (path !== '/init' && this.isInitializedAndActive()) {
+      // --base on any write (X-Base-Version): refuse if the pokki moved past that version.
+      const baseHeader = request.headers.get('X-Base-Version');
+      if (baseHeader !== null && request.method !== 'GET' && (await this.canEditRequest(request))) {
+        if (!/^\d+$/.test(baseHeader)) {
+          return Response.json({ error: 'X-Base-Version must be a version number' }, { status: 400 });
+        }
+        const stale = this.staleBase(Number(baseHeader));
+        if (stale) return stale;
+      }
+      // Agent reads save pending live edits first, so the version they see includes them.
+      if (path === '/get' && url.searchParams.get('saveLive') === '1' && (await this.canEditRequest(request))) {
+        this.saveLiveEdits();
+      }
     }
 
     if (path === '/init' && request.method === 'POST') {
@@ -895,11 +929,8 @@ export class ArtifactDO extends DurableObject<Env> {
         type === 'doc' ? '/markdown' : type === 'app' ? `/files/${escapeToken((current as AppData).entryFile)}/content` : undefined;
       const applied = applyEditOps(current, parsed.data.ops, textPointer);
       if (!applied.ok) {
-        const op = parsed.data.ops[applied.index]!;
-        return Response.json(
-          { error: `op ${applied.index} (${op.op}): ${applied.error}`, opIndex: applied.index },
-          { status: 400 },
-        );
+        const at = applied.index === null ? '' : `op ${applied.index} (${parsed.data.ops[applied.index]!.op}): `;
+        return Response.json({ error: `${at}${applied.error}`, opIndex: applied.index }, { status: 400 });
       }
       let next: ArtifactData;
       try {
@@ -1404,6 +1435,10 @@ export class ArtifactDO extends DurableObject<Env> {
     }
 
     if (path.startsWith('/versions/') && request.method === 'GET') {
+      // Old versions can hold content that was since removed: only editors may read them.
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Reading old versions needs edit rights' }, { status: 403 });
+      }
       const v = Number(path.slice('/versions/'.length));
       const row = Number.isInteger(v)
         ? this.sql.exec<{ state_json: string }>('SELECT state_json FROM versions WHERE version = ?', v).toArray()[0]
@@ -1847,6 +1882,29 @@ export class ArtifactDO extends DurableObject<Env> {
         ws.send(JSON.stringify({ type: 'error', error: 'Read-only viewer cannot mutate state' }));
         return;
       }
+      // An agent or API write landed after this edit's base: refuse it rather than overwrite that
+      // write, and re-sync the sender. shortcut: the person's last unsent keystrokes are dropped
+      // (an 80 ms window); merge them instead if that proves too lossy.
+      if (typeof msg.baseVersion === 'number' && msg.baseVersion < Number(this.getMeta('api_version') || '0')) {
+        const current = this.getCurrentState();
+        ws.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'VERSION_CONFLICT',
+            error: 'This Pokki changed while you were editing; your last change was not saved.',
+          }),
+        );
+        ws.send(
+          JSON.stringify({
+            type: 'state_sync',
+            title: this.getMeta('title'),
+            data: current.data,
+            version: Number(this.getMeta('current_version') || '1'),
+            updatedAt: current.updatedAt,
+          }),
+        );
+        return;
+      }
 
       const artifactType = this.getMeta('type') as ArtifactType;
       let nextTitle = this.getMeta('title') || 'Untitled';
@@ -1882,8 +1940,10 @@ export class ArtifactDO extends DurableObject<Env> {
             ? msg.message.trim().slice(0, 200)
             : 'Saved checkpoint',
           now,
+          true,
         );
         version = res.version;
+        ws.send(JSON.stringify({ type: 'version', version, updatedAt: now }));
       } else {
         this.sql.exec(
           'INSERT INTO state_json (id, data, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',

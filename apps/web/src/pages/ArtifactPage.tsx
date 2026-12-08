@@ -260,6 +260,10 @@ export function ArtifactPage({
                 }
               : prev,
           );
+        } else if (msg.type === 'version') {
+          setArtifact((prev) =>
+            prev ? { ...prev, version: Number(msg.version), updatedAt: Number(msg.updatedAt || Date.now()) } : prev,
+          );
         } else if (msg.type === 'auth_ok') {
           setArtifact((prev) => (prev ? { ...prev, canEdit: true } : prev));
         } else if (msg.type === 'auth_error') {
@@ -323,9 +327,16 @@ export function ArtifactPage({
     };
   }, [artifactId, editSecret]);
 
+  // The version a live edit was based on: the server refuses it if an agent wrote after that.
+  const versionRef = useRef(0);
+  useEffect(() => {
+    versionRef.current = artifact?.version ?? 0;
+  }, [artifact?.version]);
+
   const handleDataChange = useCallback(
     (nextData: ArtifactData, opts?: { checkpoint?: boolean; message?: string }) => {
       setArtifact((prev) => (prev ? { ...prev, data: nextData } : prev));
+      const baseVersion = versionRef.current;
 
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -334,6 +345,7 @@ export function ArtifactPage({
             JSON.stringify({
               type: 'state_patch',
               data: nextData,
+              baseVersion,
               checkpoint: true,
               message: opts.message || 'Updated canvas',
             }),
@@ -345,7 +357,7 @@ export function ArtifactPage({
         }
         pendingPatchTimerRef.current = window.setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'state_patch', data: nextData }));
+            ws.send(JSON.stringify({ type: 'state_patch', data: nextData, baseVersion }));
           }
         }, 80);
       } else {

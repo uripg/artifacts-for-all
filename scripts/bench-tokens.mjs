@@ -3,7 +3,7 @@
 // (one-line answers, agent view, small edits). Tokens ~ (command + output bytes) / 4.
 // Usage: POKKI_URL=... POKKI_TOKEN=... node scripts/bench-tokens.mjs [outDir]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,5 +121,6 @@ Median edit round trip: **${editRoundTrip} tokens** (target under 100: ${editRou
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'results.md'), report);
 writeFileSync(join(outDir, 'results.json'), JSON.stringify({ runs: RUNS, results, rows, editRoundTrip }, null, 2));
+rmSync(work, { recursive: true, force: true });
 console.log(report);
 process.exit(editRoundTrip < 100 ? 0 : 1);

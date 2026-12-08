@@ -92,6 +92,8 @@ function forwardAuthHeaders(headers: Headers): Headers {
   if (auth) out.set('Authorization', auth);
   const editSecret = headers.get('X-Edit-Secret');
   if (editSecret) out.set('X-Edit-Secret', editSecret);
+  const baseVersion = headers.get('X-Base-Version');
+  if (baseVersion) out.set('X-Base-Version', baseVersion);
   const verified = trustedHeaders.has(headers) ? headers.get(VERIFIED_USER_HEADER) : null;
   if (verified) out.set(VERIFIED_USER_HEADER, verified);
   return out;
@@ -642,19 +644,22 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
     return markdown('This Pokki requires sign-in with an invited account. Run `pokki login`, then `pokki get <id>`.\n', 401);
   }
   const headers = await withOwnerHeaders(env, request, id);
-  const res = await forwardToDo(stub, '/get', 'GET', headers);
+  const params = new URL(request.url).searchParams;
+  const since = params.get('since');
+  if (since !== null && !/^\d+$/.test(since)) return markdown('--since takes a version number.\n', 400);
+  if (since !== null && params.has('path')) return markdown('Use --path or --since, not both.\n', 400);
+  const res = await forwardToDo(stub, '/get?saveLive=1', 'GET', headers);
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
     return markdown(`${err.error ?? 'Could not load this Pokki'}\n`, res.status);
   }
   const view = (await res.json()) as ArtifactView;
-  const params = new URL(request.url).searchParams;
   const files = params.get('files')?.split(',').filter(Boolean);
 
   // ?since=<v>: only what changed from that version to now.
-  const since = params.get('since');
   if (since !== null) {
-    const old = await forwardToDo(stub, `/versions/${encodeURIComponent(since)}`, 'GET', headers);
+    const old = await forwardToDo(stub, `/versions/${since}`, 'GET', headers);
+    if (old.status === 403) return markdown('Reading changes needs edit rights on this Pokki.\n', 403);
     if (!old.ok) return markdown(`No version ${since} of this Pokki.\n`, 404);
     const before = ((await old.json()) as { data: unknown }).data;
     const diff = describeChanges(view.type, before, view.data, 200);

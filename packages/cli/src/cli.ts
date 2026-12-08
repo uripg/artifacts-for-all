@@ -264,6 +264,8 @@ function authWriteHeaders(
   const savedWriteToken = explicit || cfg.tokens[id]?.writeToken;
   if (savedWriteToken) headers['X-Write-Token'] = savedWriteToken;
   if (cfg.accessToken) headers.Authorization = `Bearer ${cfg.accessToken}`;
+  const base = baseVersion(flags);
+  if (base !== undefined) headers['X-Base-Version'] = String(base);
   if (!savedWriteToken && !cfg.accessToken) {
     throw new Error(`No credentials found. Run \`pokki login\` or pass --token <writeToken>.`);
   }
@@ -285,7 +287,8 @@ Usage:
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
-  (every command answers in one line; --json prints compact JSON, --json --pretty indents it)
+  (every command answers in one line; --json prints compact JSON, --json --pretty indents it;
+ --base <version> on any write refuses it if the pokki changed since that version)
   pokki get <id> [--json] [--files <a.html,b.css>] [--path <pointer|address>] [--since <version>]
       (agent view: Markdown with {#addresses} and open comments; --path one part, e.g. card-c2 or /cards/c2;
        --since what changed from that version; --json for raw data)
