@@ -75,6 +75,7 @@ import {
   flatLine,
   renderAgentBody,
   searchSections,
+  anchorAddress,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -219,6 +220,28 @@ export class ArtifactDO extends DurableObject<Env> {
     );
   }
 
+  // One change-feed row; about 1 write in 100 also prunes rows older than 90 days.
+  private eventStatements(kind: string, node: string, author: string, version: number): D1PreparedStatement[] {
+    const db = this.env.DB;
+    const now = Date.now();
+    return [
+      db
+        .prepare('INSERT INTO pokki_events (pokki_id, node, version, author, kind, at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(this.getMeta('id'), node, version, flatLine(author).slice(0, 80), kind, now),
+      ...(Math.random() < 0.01 ? [db.prepare('DELETE FROM pokki_events WHERE at < ?').bind(now - 90 * 86_400_000)] : []),
+    ];
+  }
+
+  private logEvent(kind: string, node: string, author: string): void {
+    if (!this.env.DB || !this.getMeta('owner_id')) return;
+    const version = Number(this.getMeta('current_version') || '1');
+    this.ctx.waitUntil(
+      this.env.DB.batch(this.eventStatements(kind, node, author, version)).catch((err: unknown) =>
+        console.error('change feed write failed', err),
+      ),
+    );
+  }
+
   // Re-indexes only the nodes whose text changed since the last index, after the save returns.
   // Chained so two quick versions never write out of order.
   private searchChain: Promise<void> = Promise.resolve();
@@ -249,10 +272,17 @@ export class ArtifactDO extends DurableObject<Env> {
       const changed = sections.filter((s) => old.get(s.address) !== s.hash);
       const keep = new Set(sections.map((s) => s.address));
       const gone = [...old.keys()].filter((a) => !keep.has(a));
-      if (!changed.length && !gone.length) return;
       const db = this.env.DB;
+      const fresh = version > Number(this.getMeta('feed_version') || '0');
+      if (!changed.length && !gone.length && !fresh) return;
+      // A new pokki touched everything; listing every node says nothing.
+      const touched = version === 1 ? [] : [...changed.map((s) => s.address), ...gone].filter(Boolean);
+      const node = touched.slice(0, 5).join(',') + (touched.length > 5 ? ` +${touched.length - 5}` : '');
+      const author =
+        this.sql.exec<{ author: string }>('SELECT author FROM versions WHERE version = ?', version).toArray()[0]?.author ?? 'unknown';
       try {
         await db.batch([
+          ...(fresh ? this.eventStatements(version === 1 ? 'create' : 'edit', node, author, version) : []),
           ...(gone.length
             ? [db.prepare('DELETE FROM search_nodes WHERE pokki_id = ? AND address IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(gone))]
             : []),
@@ -265,6 +295,7 @@ export class ArtifactDO extends DurableObject<Env> {
               .bind(id, s.address, title, s.text, version),
           ),
         ]);
+        if (fresh) this.setMeta('feed_version', String(version));
         for (const a of gone) this.sql.exec('DELETE FROM search_hashes WHERE address = ?', a);
         for (const s of changed) this.sql.exec('INSERT OR REPLACE INTO search_hashes (address, hash) VALUES (?, ?)', s.address, s.hash);
       } catch (err) {
@@ -1852,6 +1883,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.bumpViewRev();
       this.broadcastJson({ type: 'comments_sync', comments });
       this.fireWebhook('comment.created', { comment: created });
+      this.logEvent(parsed.parentId ? 'reply' : 'comment', anchorAddress(parsed.anchor) ?? '', identity.author);
       return Response.json({ comment: created }, { status: 201 });
     }
 

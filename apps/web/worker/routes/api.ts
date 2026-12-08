@@ -907,6 +907,45 @@ apiRouter.get('/search', async (c) => {
   return markdown(`${lines.join('\n')}\n`);
 });
 
+// Change feed under a root: saved versions and new comments anywhere in the tree the caller can
+// open, oldest first after ?since=<cursor>; without since, the latest ones.
+apiRouter.get('/changes', async (c) => {
+  const root = c.req.query('root') ?? '';
+  if (!isValidUuid(root)) return markdown('changes needs a root pokki id.\n', 400);
+  const since = c.req.query('since');
+  if (since !== undefined && !/^\d+$/.test(since)) return markdown('--since takes a cursor number.\n', 400);
+  const access = await resolveAccess(c.env, c.req.raw, root);
+  if (!access.exists) return markdown('No such Pokki.\n', 404);
+  if (access.gated && !roleAllows(access.role, 'viewer')) {
+    return markdown('This Pokki requires sign-in with an invited account. Run `pokki login` first.\n', 401);
+  }
+  const limit = Math.min(200, Math.max(1, Number(c.req.query('limit')) || 50));
+  const caller = (await resolveAuthUserCached(c.req.raw, c.env))?.user.id ?? '';
+  const res = await c.env.DB.prepare(
+    `WITH RECURSIVE tree(id, d) AS (
+       SELECT ?2, 0 UNION SELECT e.child_id, t.d + 1 FROM pokki_edges e JOIN tree t ON e.parent_id = t.id WHERE t.d < 10
+     )
+     SELECT ev.cursor, ev.pokki_id, ev.node, ev.version, ev.author, ev.kind, ev.at, p.type, p.title
+     FROM pokki_events ev JOIN pokkis p ON p.id = ev.pokki_id AND p.deleted_at IS NULL
+     WHERE ev.pokki_id IN (SELECT id FROM tree) AND ev.cursor > ?3 AND ${VISIBLE_SQL}
+     ORDER BY ev.cursor ${since === undefined ? 'DESC' : 'ASC'} LIMIT ?4`,
+  )
+    .bind(caller, root, Number(since ?? 0), limit)
+    .all<{ cursor: number; pokki_id: string; node: string; version: number; author: string; kind: string; at: number; type: string; title: string }>();
+  const events = res.results ?? [];
+  if (since === undefined) events.reverse();
+  // An empty tree has no history to replay, so a tail can start at 0.
+  const cursor = events.at(-1)?.cursor ?? Number(since ?? 0);
+  if (c.req.query('format') === 'json') return c.json({ events, cursor });
+  const lines = events.map((e) => {
+    const one = e.node && !/[, ]/.test(e.node); // one node: an address; several: listed after
+    return `#${e.cursor} ${new Date(e.at).toISOString().slice(0, 16)}Z ${e.pokki_id}${one ? `#${e.node}` : ''} [${e.type}] ${flatLine(e.title)} · v${e.version} ${e.kind} by "${flatLine(e.author)}"${e.node && !one ? ` (${e.node})` : ''}`;
+  });
+  if (!lines.length) lines.push('(no changes)');
+  lines.push(`next: pokki changes ${root} --since ${cursor}`);
+  return markdown(`${lines.join('\n')}\n`);
+});
+
 apiRouter.get('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
   const format = c.req.query('format');

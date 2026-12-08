@@ -226,6 +226,7 @@ function parseDuration(v: string): number {
 }
 
 const ID_COMMANDS = new Set([
+  'changes',
   'get', 'push', 'patch', 'edit', 'set', 'listen', 'say', 'watch', 'comments', 'reply', 'access', 'delete',
 ]);
 
@@ -346,6 +347,8 @@ Usage:
        --since what changed from that version; --json for raw data)
   pokki search [root] "<words>" [--limit N]   (ranked lines: address, type, title, version, snippet;
       without a root: your own and shared-with-you pokkis)
+  pokki changes <root> [--since <cursor>]   (saves and comments anywhere under a canvas; prints the next command)
+  pokki watch <root> --tree [--since <cursor>] [--json]   (live tail of that feed, every 5s)
   pokki get <id> --card     (one line: id, type, title, version, children, open comments)
   pokki get <id> --outline [--depth 1-5] [--page N] [--filter "type=doc,sheet status=open"]
       (the pokkis under a canvas, 100 per page)
@@ -672,6 +675,47 @@ async function main() {
   }
 
   if (cmd === 'search') return searchCommand(cfg, subcmd, rest);
+
+  if (cmd === 'changes') {
+    if (!subcmd) throw new Error('Usage: pokki changes <root> [--since <cursor>] [--limit N]');
+    const { flags } = parseFlags(rest);
+    const params = new URLSearchParams({ root: subcmd });
+    for (const k of ['since', 'limit']) {
+      const v = strFlag(flags, k);
+      if (v !== undefined) params.set(k, v);
+    }
+    const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
+    process.stdout.write(await apiText(`${cfg.url}/api/v1/changes?${params}`, { headers }));
+    return;
+  }
+
+  if (cmd === 'watch' && rest.includes('--tree')) {
+    // Live tail of the change feed under a canvas: everything that moves anywhere in the tree.
+    const { flags } = parseFlags(rest);
+    const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
+    let cursor: number | undefined = strFlag(flags, 'since') !== undefined ? Number(strFlag(flags, 'since')) : undefined;
+    for (;;) {
+      const q = new URLSearchParams({ root: subcmd!, format: 'json', ...(cursor === undefined ? { limit: '1' } : { since: String(cursor) }) });
+      try {
+        const res = await apiJson(`${cfg.url}/api/v1/changes?${q}`, { headers });
+        const body = res.data as { events: Array<Record<string, unknown>>; cursor: number };
+        // The first call only finds where "now" is; later calls print what is new.
+        if (cursor !== undefined) {
+          for (const e of body.events) {
+            console.log(
+              flags.json
+                ? JSON.stringify(e)
+                : `#${e.cursor} ${e.pokki_id}${e.node ? ` ${flatLine(String(e.node))}` : ''} [${e.type}] ${flatLine(String(e.title))} v${e.version} ${e.kind} by "${flatLine(String(e.author))}"`,
+            );
+          }
+        }
+        cursor = body.cursor;
+      } catch (err) {
+        console.error(`changes: ${(err as Error).message}; retrying`);
+      }
+      await new Promise((r) => setTimeout(r, Number(strFlag(flags, 'interval') ?? 5) * 1000));
+    }
+  }
 
   if (cmd === 'push') {
     const id = subcmd;
