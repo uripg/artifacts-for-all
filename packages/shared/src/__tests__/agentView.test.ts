@@ -217,3 +217,41 @@ describe('agent view: dashboard, form, canvas, app', () => {
     expect(some).not.toContain('console.log(1)');
   });
 });
+
+describe('agent view: open comments', () => {
+  const at = (id: string, anchor: Record<string, unknown> | undefined, extra: Record<string, unknown> = {}) => ({
+    id, author: 'Uri', role: 'human' as const, body: `note ${id}`, anchor, resolved: false, createdAt: 1, ...extra,
+  });
+  it('places anchored comments under their node and unanchored ones at the end', () => {
+    const md = toAgentMarkdown({
+      ...fixtures.board,
+      comments: [
+        at('c7', { cardId: 'c2' }),
+        at('c8', undefined, { body: 'Overall:\nlooks "good"' }),
+        at('c9', { cardId: 'c1' }, { resolved: true }),
+        at('r1', undefined, { parentId: 'c7', author: 'Agent', role: 'agent', body: 'on it' }),
+        at('c10', { cardId: 'gone' }),
+      ],
+    });
+    expect(md).toContain('comments: 3 open');
+    // c2 has a description and a checklist; the comment comes after the whole card.
+    expect(md).toContain('  - [ ] patch\n> 💬 c7 · Uri (human): "note c7"\n>   ↳ r1 · Agent (agent): "on it"');
+    expect(md).not.toContain('c9');
+    expect(md).toMatch(/## Open comments\n> 💬 c8 · Uri \(human\): "Overall: looks \\"good\\""\n> 💬 c10/);
+  });
+
+  it('puts a comment after a fenced node and labels file lines', () => {
+    const md = toAgentMarkdown({
+      id: ID, type: 'app', title: 'A', version: 1,
+      data: { files: [{ path: 'index.html', language: 'html', content: '<h1>Hi</h1>' }] },
+      comments: [at('c1', { filePath: 'index.html', lineStart: 12, selector: '<h1>' })],
+    });
+    expect(md).toContain('<h1>Hi</h1>\n```\n> 💬 c1 · Uri (human) on `index.html:L12 <h1>`: "note c1"');
+  });
+
+  it('anchors doc comments by their quote and leaves the header alone without comments', () => {
+    const md = toAgentMarkdown({ ...fixtures.doc, comments: [at('c1', { quote: 'Record the demo' })] });
+    expect(md).toContain('- Record the demo\n> 💬 c1 · Uri (human) on `"Record the demo"`: "note c1"');
+    expect(toAgentMarkdown(fixtures.doc)).not.toContain('comments:');
+  });
+});

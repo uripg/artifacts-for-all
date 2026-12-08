@@ -726,15 +726,15 @@
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/agentView.test.ts": {
-    "mtime": 1796693082.4873707,
-    "seen": 1796693125.9315352,
-    "ast_hash": "4b8275859077affd2a1a460c20ce955d",
+    "mtime": 1796693154.100938,
+    "seen": 1796693191.0149283,
+    "ast_hash": "e49f2d8975cb83cd4c9f1847d18bdf34",
     "semantic_hash": ""
   },
   "packages/shared/src/agentView.ts": {
-    "mtime": 1796693066.0264704,
-    "seen": 1796693125.9315565,
-    "ast_hash": "e8ff36bddc3ef1d35cda3b4346de4ae1",
+    "mtime": 1796693160.9058971,
+    "seen": 1796693191.014953,
+    "ast_hash": "5967d80211dcf9f81bcdf624f12c3b7f",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
