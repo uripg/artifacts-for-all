@@ -287,6 +287,13 @@ body,
   }
 }
 
+/* Univer's sheet footer: on phones its zoom −/+ buttons squeeze the sheet tabs to a sliver; the zoom % menu stays. */
+@media (max-width: 639px) {
+  footer section.univer-justify-end > div > button {
+    display: none;
+  }
+}
+
 /* Where it can hide, chrome floats over the pokki so showing it never moves the content. Its positioned parent
    carries --chrome-top (the top bar's height) so studio toolbars sit under the page's top bar. */
 @media (hover: hover) and (pointer: fine) {
