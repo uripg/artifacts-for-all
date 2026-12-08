@@ -1,5 +1,38 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { applyInPlaceEdit, parseLoc, type CommentAnchor } from '@afa/shared';
+import { runHotkey } from './hotkeys.js';
+
+export type PickDir = 'parent' | 'child' | 'prev' | 'next';
+
+/**
+ * Picker keys (T-053) for the picker that has focus: P toggles it, Escape leaves it, Alt+arrows walk
+ * the DOM, Enter asks the agent about the pick, E edits it in place. C (comment on the selection)
+ * is the app's comments key; a pick is the selection. The frame forwards these keys while it picks.
+ */
+export function usePickerKeys(o: {
+  enabled: boolean;
+  active: boolean;
+  hasPick: boolean;
+  setPicking: (on: boolean) => void;
+  move: (dir: PickDir) => void;
+  onEdit?: () => void;
+}) {
+  const keys = useAppHotkeys();
+  const ask = keys['agent.ask']?.hotkey as string | string[] | null | undefined;
+  const live = { enabled: o.enabled && (o.active || o.hasPick), ignoreInputs: true } as const;
+  useHotkey(keys['picker.toggle'], () => o.setPicking(!o.active), { enabled: o.enabled });
+  useHotkey(keys['picker.exit'], () => o.setPicking(false), live);
+  useHotkey(keys['picker.parent'], () => o.move('parent'), live);
+  useHotkey(keys['picker.child'], () => o.move('child'), live);
+  useHotkey(keys['picker.prev'], () => o.move('prev'), live);
+  useHotkey(keys['picker.next'], () => o.move('next'), live);
+  useHotkey(keys['picker.ask'], () => ask && runHotkey(ask), { enabled: o.enabled && o.hasPick && Boolean(ask), ignoreInputs: true });
+  useHotkey(keys['picker.edit'], () => o.onEdit?.(), { enabled: o.enabled && o.hasPick && Boolean(o.onEdit) });
+}
+
+export const postToFrame = (frame: HTMLIFrameElement | null | undefined, msg: Record<string, unknown>) =>
+  frame?.contentWindow?.postMessage({ source: 'afa-app-host', ...msg }, '*');
 
 export interface Picked {
   selector: string;
@@ -9,14 +42,20 @@ export interface Picked {
 }
 
 // The sandbox element picker for one iframe: toggle it, get the picked element back.
-export function usePicker(iframeRef: RefObject<HTMLIFrameElement | null>, onPicked: (p: Picked) => void) {
+export function usePicker(
+  iframeRef: RefObject<HTMLIFrameElement | null>,
+  onPicked: (p: Picked) => void,
+  opts: { keys?: boolean; onEdit?: () => void; onPickingChange?: (on: boolean) => void } = {},
+) {
   const [active, setActive] = useState(false);
+  const [hasPick, setHasPick] = useState(false);
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
       if (ev.source !== iframeRef.current?.contentWindow) return;
       const m = ev.data;
       if (!m || typeof m !== 'object' || m.source !== 'afa-app-sandbox' || m.kind !== 'picked') return;
       setActive(false);
+      setHasPick(true);
       onPicked({
         selector: String(m.selector || 'body'),
         tag: String(m.tag || 'el'),
@@ -30,10 +69,22 @@ export function usePicker(iframeRef: RefObject<HTMLIFrameElement | null>, onPick
   const setPicking = useCallback(
     (enabled: boolean) => {
       setActive(enabled);
+      setHasPick(false);
       iframeRef.current?.contentWindow?.postMessage({ source: 'afa-app-host', kind: 'set-picker', enabled }, '*');
     },
     [iframeRef],
   );
+  usePickerKeys({
+    enabled: Boolean(opts.keys),
+    active,
+    hasPick,
+    setPicking: (on) => {
+      opts.onPickingChange?.(on);
+      setPicking(on);
+    },
+    move: (dir) => postToFrame(iframeRef.current, { kind: 'pick-move', dir }),
+    onEdit: opts.onEdit,
+  });
   return { active, setPicking };
 }
 
@@ -87,7 +138,12 @@ export function useEditInPlace(
     },
     [iframeRef],
   );
-  return { active, setEditing };
+  // E on a pick: turn editing on and open the picked element's editor.
+  const editPicked = useCallback(() => {
+    setActive(true);
+    postToFrame(iframeRef.current, { kind: 'edit-picked' });
+  }, [iframeRef]);
+  return { active, setEditing, editPicked };
 }
 
 // Applies an in-place edit to the source it came from; file must match the stamp's file.

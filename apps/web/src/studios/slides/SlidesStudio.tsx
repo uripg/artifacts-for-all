@@ -249,10 +249,13 @@ function SlideStage({
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const htmlFrameRef = useRef<HTMLIFrameElement>(null);
-  const onPicked = useCallback((p: Picked) => onPickElement?.(p), [onPickElement]);
-  const picker = usePicker(htmlFrameRef, onPicked);
   const onInPlace = useCallback((m: InPlaceMessage) => onEditInPlace?.(m) ?? 'Editing is off.', [onEditInPlace]);
   const inPlace = useEditInPlace(htmlFrameRef, onInPlace);
+  const onPicked = useCallback((p: Picked) => onPickElement?.(p), [onPickElement]);
+  const picker = usePicker(htmlFrameRef, onPicked, {
+    keys: Boolean(onPickElement),
+    onEdit: editable && onEditInPlace ? inPlace.editPicked : undefined,
+  });
   const [editingElId, setEditingElId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
 

@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/app/AppStudio.tsx": {
-    "mtime": 1796702122.3856099,
-    "seen": 1796702325.1656861,
-    "ast_hash": "d9d9057cfdd52394b64fec7274e3ee4f",
+    "mtime": 1796704972.6591234,
+    "seen": 1796705146.9372396,
+    "ast_hash": "1f4d97aae322dba9636a4b4511c8055a",
     "semantic_hash": ""
   },
   "apps/web/src/studios/board/BoardStudio.tsx": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/HtmlNode.tsx": {
-    "mtime": 1796699744.5620294,
-    "seen": 1796699964.6781409,
-    "ast_hash": "11566c393f29faaff15c22eefce86377",
+    "mtime": 1796705030.798007,
+    "seen": 1796705146.9373708,
+    "ast_hash": "c366c3c1aa231173f459f8db0ae123bd",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/ImageNode.tsx": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/SlidesStudio.tsx": {
-    "mtime": 1796704510.5740297,
-    "seen": 1796704655.6473567,
-    "ast_hash": "25316f3c033e6c20b17c394f49b34cef",
+    "mtime": 1796704912.2205477,
+    "seen": 1796705146.9378655,
+    "ast_hash": "4ec6a311757a7cdeb93de242d5f2ec2e",
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/exportPptx.ts": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
-    "mtime": 1796703029.1398203,
-    "seen": 1796703137.9069266,
-    "ast_hash": "52517af25fd3f535225d786717dfdc52",
+    "mtime": 1796704967.3331604,
+    "seen": 1796705146.9393783,
+    "ast_hash": "d89ef0f3df231a8a8e2570cd3ac686d1",
     "semantic_hash": ""
   },
   "apps/web/worker/types.ts": {
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/picker.ts": {
-    "mtime": 1796700415.8394666,
-    "seen": 1796700489.8037252,
-    "ast_hash": "5b579231ea090926a2a7bc56d84d691e",
+    "mtime": 1796705030.7732282,
+    "seen": 1796705146.936931,
+    "ast_hash": "c02f0633931f5287796068168bd1448b",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/patch-range.test.ts": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/hotkeys.ts": {
-    "mtime": 1796704693.1329236,
-    "seen": 1796704815.3286335,
-    "ast_hash": "44e59730c212da7bb2c0a41ae6aa4f5b",
+    "mtime": 1796704912.1505482,
+    "seen": 1796705146.9368432,
+    "ast_hash": "8c8c101b10e2f245189fa8dd802ab93d",
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/keyBridge.test.ts": {

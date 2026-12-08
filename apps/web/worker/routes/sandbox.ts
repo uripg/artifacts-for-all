@@ -27,6 +27,9 @@ function safeInlineStyle(css: string): string {
 const PICKER_JS = `
   var picking = false;
   var hoverBox = null;
+  // The picked element stays outlined so Alt+arrows can walk from it (T-053).
+  var pickedEl = null;
+  var hoverEl = null;
   function ensureBox() {
     if (hoverBox) return hoverBox;
     hoverBox = document.createElement('div');
@@ -60,37 +63,88 @@ const PICKER_JS = `
     }
     return parts.join(' > ') || el.tagName.toLowerCase();
   }
+  function boxAt(el) {
+    var rect = el.getBoundingClientRect();
+    var box = ensureBox();
+    // A tag on the outline names the element and its source lines.
+    var tag = box.firstChild;
+    if (!tag) {
+      tag = document.createElement('div');
+      tag.style.cssText = 'position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:1px 6px;border-radius:4px;background:#6366f1;color:#fff;font:11px/1.5 ui-monospace,monospace;white-space:nowrap';
+      box.appendChild(tag);
+    }
+    var stamped = el.closest ? el.closest('[data-pk-loc]') : null;
+    tag.textContent = el.tagName.toLowerCase() + (stamped ? ' · ' + stamped.getAttribute('data-pk-loc') : '');
+    box.style.display = 'block';
+    box.style.left = rect.left + 'px';
+    box.style.top = rect.top + 'px';
+    box.style.width = rect.width + 'px';
+    box.style.height = rect.height + 'px';
+  }
+  function clearPick() {
+    pickedEl = null;
+    hoverEl = null;
+    if (hoverBox) hoverBox.style.display = 'none';
+  }
+  function ours(el) { return el && el.getAttribute && el.getAttribute('data-afa-picker'); }
+  function walk(el, dir) {
+    var n = null;
+    if (dir === 'parent') n = el.parentElement && el.parentElement !== document.documentElement ? el.parentElement : null;
+    else if (dir === 'child') n = el.firstElementChild;
+    else if (dir === 'prev') n = el.previousElementSibling;
+    else if (dir === 'next') n = el.nextElementSibling;
+    var back = dir === 'prev';
+    while (n && (ours(n) || /^(SCRIPT|STYLE|TEMPLATE)$/.test(n.tagName))) n = back ? n.previousElementSibling : n.nextElementSibling;
+    return n;
+  }
+  function move(dir) {
+    var from = pickedEl || hoverEl;
+    var n = from && walk(from, dir);
+    if (!n) return;
+    boxAt(n);
+    if (pickedEl) { pickedEl = n; sendPicked(n); } else hoverEl = n;
+  }
   window.addEventListener('message', function(ev) {
     var d = ev && ev.data;
     if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
     if (d.kind === 'set-picker') {
       picking = Boolean(d.enabled);
-      if (!picking && hoverBox) hoverBox.style.display = 'none';
+      clearPick();
       document.documentElement.style.cursor = picking ? 'crosshair' : '';
+    } else if (d.kind === 'pick-move') {
+      move(String(d.dir));
     }
   });
   document.addEventListener('mousemove', function(ev) {
     if (!picking) return;
     var t = ev.target;
     if (!t || (hoverBox && t === hoverBox)) return;
-    var rect = t.getBoundingClientRect();
-    var box = ensureBox();
-    box.style.display = 'block';
-    box.style.left = rect.left + 'px';
-    box.style.top = rect.top + 'px';
-    box.style.width = rect.width + 'px';
-    box.style.height = rect.height + 'px';
+    hoverEl = t;
+    boxAt(t);
+  }, true);
+  // Alt+arrows walk the DOM; Enter picks the element walked to. Handled here, so not forwarded.
+  document.addEventListener('keydown', function(ev) {
+    if ((!picking && !pickedEl) || ev.ctrlKey || ev.metaKey) return;
+    var dirs = { ArrowUp: 'parent', ArrowDown: 'child', ArrowLeft: 'prev', ArrowRight: 'next' };
+    if (ev.altKey && dirs[ev.key]) { ev.preventDefault(); move(dirs[ev.key]); }
+    else if (picking && hoverEl && ev.key === 'Enter' && !ev.altKey) { ev.preventDefault(); pick(hoverEl); }
   }, true);
   document.addEventListener('click', function(ev) {
     if (!picking) return;
     ev.preventDefault();
     ev.stopPropagation();
-    var t = ev.target;
+    pick(ev.target);
+  }, true);
+  function pick(t) {
+    picking = false;
+    document.documentElement.style.cursor = '';
+    pickedEl = t;
+    boxAt(t);
+    sendPicked(t);
+  }
+  function sendPicked(t) {
     var selector = computeSelector(t);
     var labelText = (t && t.textContent ? t.textContent.trim().replace(/\\s+/g, ' ').slice(0, 32) : '') || selector;
-    picking = false;
-    if (hoverBox) hoverBox.style.display = 'none';
-    document.documentElement.style.cursor = '';
     // Source lines from the nearest element written in the source (data-pk-loc); script-made
     // elements fall back to their closest stamped ancestor, and the selector stays as a fallback.
     var stamped = t && t.closest ? t.closest('[data-pk-loc]') : null;
@@ -101,7 +155,7 @@ const PICKER_JS = `
       text: labelText,
       loc: stamped ? stamped.getAttribute('data-pk-loc') : undefined,
     });
-  }, true);
+  }
 `;
 
 const EDIT_JS = `
@@ -205,6 +259,14 @@ const EDIT_JS = `
       editing = Boolean(d.enabled);
       if (!editing) { finish(true); if (hoverBox) hoverBox.style.display = 'none'; }
       document.documentElement.style.cursor = editing ? 'text' : '';
+    } else if (d.kind === 'edit-picked') {
+      // E on a picked element: edit it (or its nearest source element) in place.
+      var target = pickedEl && pickedEl.closest ? pickedEl.closest('[data-pk-loc]') : null;
+      editing = true;
+      document.documentElement.style.cursor = 'text';
+      clearPick();
+      if (target) openEditor(target);
+      else note('This element is not in the source, so it cannot be edited here.');
     } else if (d.kind === 'edit-result' && !d.ok) {
       note(String(d.error || 'Could not save that edit.'));
     }
@@ -250,7 +312,7 @@ const KEY_BRIDGE_JS = `
     if (ev.defaultPrevented || ev.isComposing) return;
     var t = ev.target;
     var editable = !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')));
-    if (!forwardableKey(ev, editable, picking)) return;
+    if (!forwardableKey(ev, editable, picking || pickedEl !== null)) return;
     ev.preventDefault();
     send({ kind: 'key', key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey, altKey: ev.altKey });
   });

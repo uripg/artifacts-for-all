@@ -46,10 +46,15 @@ export function HtmlNode({ data, selected }: NodeProps) {
   const d = data as HtmlNodeData;
   const [interact, setInteract] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const onPicked = useCallback((p: Picked) => d.onPick?.(d.nodeId, p), [d]);
-  const picker = usePicker(iframeRef, onPicked);
   const onInPlace = useCallback((m: InPlaceMessage) => d.onEditInPlace?.(d.nodeId, m) ?? 'Editing is off.', [d]);
   const inPlace = useEditInPlace(iframeRef, onInPlace);
+  const onPicked = useCallback((p: Picked) => d.onPick?.(d.nodeId, p), [d]);
+  // Picker keys go to the selected HTML node only.
+  const picker = usePicker(iframeRef, onPicked, {
+    keys: Boolean(selected && d.onPick),
+    onPickingChange: (on) => on && setInteract(true), // picking needs clicks to reach the page
+    onEdit: d.canEdit && d.onEditInPlace ? inPlace.editPicked : undefined,
+  });
 
   const iframeSrc = withRenderToken(
     `${d.sandboxOrigin}/render/${d.artifactId}/${encodeURIComponent(d.nodeId)}?h=${hashString(d.html)}`,

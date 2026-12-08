@@ -6,7 +6,7 @@ import type {
   CommentAnchor,
   PeerPresence,
 } from '@afa/shared';
-import { editSource, pickedAnchor, useEditInPlace, type InPlaceMessage } from '../../lib/picker.js';
+import { editSource, pickedAnchor, postToFrame, useEditInPlace, usePickerKeys, type InPlaceMessage } from '../../lib/picker.js';
 import {
   Code2Icon,
   CopyIcon,
@@ -116,6 +116,7 @@ export function AppStudio({
   );
   const [viewMode, setViewMode] = useState<'preview' | 'split' | 'code'>('preview');
   const [pickerActive, setPickerActive] = useState(false);
+  const [hasPick, setHasPick] = useState(false);
   const [pickedSelector, setPickedSelector] = useState<{
     selector: string;
     label: string;
@@ -169,6 +170,7 @@ export function AppStudio({
         ]);
       } else if (msg.kind === 'picked') {
         setPickerActive(false);
+        setHasPick(true);
         const anchor = pickedAnchor({
           selector: String(msg.selector || 'body'),
           tag: String(msg.tag || 'el'),
@@ -265,11 +267,21 @@ export function AppStudio({
 
   const sendPickerToIframe = useCallback((enabled: boolean) => {
     setPickerActive(enabled);
+    setHasPick(false);
     iframeRef.current?.contentWindow?.postMessage(
       { source: 'afa-app-host', kind: 'set-picker', enabled },
       '*',
     );
   }, []);
+
+  usePickerKeys({
+    enabled: true,
+    active: pickerActive,
+    hasPick,
+    setPicking: sendPickerToIframe,
+    move: (dir) => postToFrame(iframeRef.current, { kind: 'pick-move', dir }),
+    onEdit: canEdit ? inPlace.editPicked : undefined,
+  });
 
   useEffect(() => {
     if (!jumpAnchor?.seq) return;
@@ -614,8 +626,8 @@ export function AppStudio({
             {pickedSelector && (
               <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2">
                 <SelectionActionBar className="afa-app-selection-actions">
-                  <Badge variant="secondary" className="max-w-52 justify-start font-mono text-[11px]">
-                    <span className="truncate">{pickedSelector.selector}</span>
+                  <Badge variant="secondary" className="max-w-80 justify-start font-mono text-[11px]" title={pickedSelector.selector}>
+                    <span className="truncate">{pickedSelector.label}</span>
                   </Badge>
                   <SelectionActionButton
                     icon={<MessageSquareIcon className="size-3 text-primary" />}
