@@ -10,6 +10,7 @@ import type { Env } from '../types.js';
 import { getArtifactStub } from './api.js';
 import { isLocalHost, resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
 import { verifyRenderToken } from '../lib/access.js';
+import { stampCached } from '../lib/sourceLoc.js';
 
 export const sandboxRouter = new Hono<{ Bindings: Env }>();
 
@@ -21,14 +22,18 @@ function safeInlineStyle(css: string): string {
   return css.replace(/<\/style>/gi, '<\\/style>');
 }
 
-function buildAppHtml(app: AppData, presetParam?: string | null): string {
+function buildAppHtml(
+  app: AppData,
+  presetParam?: string | null,
+  stamp: (html: string, file: string) => string = (h) => h,
+): string {
   const entry =
     app.files.find((f) => f.path === app.entryFile) ||
     app.files.find((f) => f.path.endsWith('.html')) ||
     app.files[0];
 
   const baseHtml =
-    entry?.content ||
+    (entry?.content && stamp(entry.content, entry.path)) ||
     '<!doctype html><html><body><p style="font-family:system-ui;padding:24px;color:#888">Empty prototype (no index.html)</p></body></html>';
 
   const preset =
@@ -278,24 +283,27 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
   const artifact = (await res.json()) as {
     type: ArtifactType;
     data: unknown;
+    version: number;
   };
+  // Source lines on every written element (data-pk-loc), so a pick knows where it lives.
+  const stamp = (html: string, file: string) => stampCached(`${id}@v${artifact.version}/${file}`, html, file);
 
   let rawHtml: string | null = null;
   if (artifact.type === 'canvas') {
     const canvas = artifact.data as CanvasData;
     const node = canvas.nodes.find((n) => n.id === nodeId && n.kind === 'html');
     if (node && node.kind === 'html') {
-      rawHtml = node.html;
+      rawHtml = stamp(node.html, `node-${node.id}`);
     }
   } else if (artifact.type === 'slides') {
     const slides = artifact.data as SlidesData;
     const slide = slides.slides.find((s) => s.id === nodeId && typeof s.html === 'string');
     if (slide?.html) {
-      rawHtml = slide.html;
+      rawHtml = stamp(slide.html, `slide-${slide.id}`);
     }
   } else if (artifact.type === 'app') {
     const presetParam = c.req.query('preset');
-    rawHtml = buildAppHtml(artifact.data as AppData, presetParam);
+    rawHtml = buildAppHtml(artifact.data as AppData, presetParam, stamp);
   }
 
   if (rawHtml === null) {

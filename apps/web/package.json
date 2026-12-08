@@ -40,6 +40,7 @@
     "exceljs": "^4.4.0",
     "hono": "^4.7.4",
     "lucide-react": "^0.487.0",
+    "parse5": "^8.1.1",
     "pptxgenjs": "^4.0.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
