@@ -361,7 +361,7 @@ Usage:
   Every text read (get, search, changes) takes --budget <tokens> (default 4000) and says what it cut.
   pokki get <id> --card     (one line: id, type, title, version, children, open comments)
   pokki get <id> --outline [--depth 1-5] [--page N] [--filter "type=doc,sheet status=open"]
-      (the pokkis under a canvas, 100 per page)
+      (the pokkis under a canvas, 50 per page)
   pokki push <id> --file <path> [--title <title>] [--summary "one line"] [--message <msg>] [--base <version>]
   pokki push <id> --summary "one line"   (set only the summary shown on cards; no new version)
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)

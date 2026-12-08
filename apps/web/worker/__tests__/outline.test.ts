@@ -48,19 +48,19 @@ describe('card and outline', () => {
     expect(text).toBe(`${ROOT} [canvas] Launch board · v7 · 2 children\n`);
   });
 
-  it('pages 100 lines with a next command, hiding sign-in-only children from those who cannot open them', async () => {
+  it('pages 50 lines with a next command, hiding sign-in-only children from those who cannot open them', async () => {
     const env = tree(150);
     const anon = await get(env, 'format=outline');
     const lines = anon.text.trim().split('\n');
     expect(lines[0]).toContain('outline ' + ROOT);
-    expect(lines[0]).toContain('page 1/2');
-    expect(lines.filter((l) => l.startsWith('- '))).toHaveLength(100);
-    expect(lines.at(-1)).toBe(`… 49 more. Next: pokki get ${ROOT} --outline --page 2`);
+    expect(lines[0]).toContain('page 1/3');
+    expect(lines.filter((l) => l.startsWith('- '))).toHaveLength(50);
+    expect(lines.at(-1)).toBe(`… 99 more. Next: pokki get ${ROOT} --outline --page 2`);
     expect(anon.text).not.toContain(uid(2));
     expect(anon.text).toContain(`- ${uid(5)} [doc] Child number 5 · v2 · 3 open`);
     expect((await get(env, 'format=outline', 'owner')).text).toContain(uid(2));
-    const page2 = await get(env, 'format=outline&page=2');
-    expect(page2.text.trim().split('\n').filter((l) => l.startsWith('- '))).toHaveLength(49);
+    const page3 = await get(env, 'format=outline&page=3');
+    expect(page3.text.trim().split('\n').filter((l) => l.startsWith('- '))).toHaveLength(49);
   });
 
   it('follows depth without looping on a cycle, and filters', async () => {
@@ -97,6 +97,10 @@ describe('summaries on cards', () => {
     const out = (await get(env, 'format=outline')).text;
     expect(out).toContain('Child number 3 · v9 · — summary from v1: Old words');
     expect(out).toContain('Child number 1 · v2 · 2 children · — Intro: Hello.');
+    db.prepare("UPDATE pokkis SET derived_summary = ? WHERE id = ?").run(`Child number 2: ${'word '.repeat(30)}`, uid(2));
+    const line = (await get(env, 'format=outline', 'owner')).text.split('\n').find((l) => l.includes(uid(2)))!;
+    expect(line).toMatch(/· — word word .{40,}…$/);
+    expect(line.split('— ')[1]!.length).toBe(60);
   });
 });
 

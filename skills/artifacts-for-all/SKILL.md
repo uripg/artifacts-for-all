@@ -30,7 +30,7 @@ pokki login            # opens a browser; the user signs in
 Climb only as far as the question needs; each step costs more tokens than the one before.
 
 1. `pokki get <id> --card`: one line (type, title, version, children, open comments, summary).
-2. `pokki get <id> --outline [--depth 2] [--filter "type=doc status=open"]`: the pokkis under a canvas, 100 per page.
+2. `pokki get <id> --outline [--depth 2] [--filter "type=doc status=open"]`: the pokkis under a canvas, 50 per page.
 3. `pokki search [root] "<words>"`: ranked addresses with snippets, 10 by default.
 4. `pokki get <id> --path <address>` (or `pokki get <id>#<address>`): one part.
 5. `pokki get <id>`: the whole pokki.

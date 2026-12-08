@@ -728,7 +728,9 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
 const VISIBLE_SQL = `(p.require_sign_in = 0 OR p.owner_id = ?1 OR EXISTS (
   SELECT 1 FROM pokki_grants g JOIN user u ON lower(u.email) = g.email
   WHERE g.pokki_id = p.id AND u.id = ?1 AND u.email_verified = 1))`;
-const OUTLINE_PAGE = 100;
+// 50 cards (~38 tokens each with a full id) keep a page near 2,000 tokens, inside the default
+// 4,000-token read budget, so a page is never cut short of its "next" line.
+const OUTLINE_PAGE = 50;
 
 interface CardRow {
   id: string;
@@ -743,19 +745,26 @@ interface CardRow {
 }
 const CARD_COLS = 'p.id, p.type, p.title, p.version, p.open_comments, p.summary, p.summary_version, p.derived_summary';
 
-function cardLine(row: CardRow, children?: number): string {
-  const summary = cardSummary({
-    version: row.version,
-    summary: row.summary,
-    summaryVersion: row.summary_version,
-    derived: row.derived_summary,
-  });
+// Outline lines carry a short summary (60 chars) to keep a page near 2,000 tokens;
+// a derived summary that starts by repeating the title drops it.
+function cardLine(row: CardRow, children?: number, short = false): string {
+  let summary = flatLine(
+    cardSummary({
+      version: row.version,
+      summary: row.summary,
+      summaryVersion: row.summary_version,
+      derived: row.derived_summary,
+    }),
+  );
+  const title = flatLine(row.title);
+  if (summary.startsWith(title)) summary = summary.slice(title.length).replace(/^[\s:.\-–—]+/, '');
+  if (short && summary.length > 60) summary = `${summary.slice(0, 59)}…`;
   return [
     `${row.id} [${row.type}] ${flatLine(row.title)}`,
     `v${row.version}`,
     children ? `${children} ${children === 1 ? 'child' : 'children'}` : '',
     row.open_comments ? `${row.open_comments} open` : '',
-    summary ? `— ${flatLine(summary)}` : '',
+    summary ? `— ${summary}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -787,7 +796,7 @@ async function childCounts(env: Env, parents: string[], caller: string): Promise
   return new Map((res.results ?? []).map((r) => [r.id, Number(r.n)]));
 }
 
-// ?format=card: one line. ?format=outline&depth=&page=&filter=: the tree under a pokki, 100 per page.
+// ?format=card: one line. ?format=outline&depth=&page=&filter=: the tree under a pokki, 50 per page.
 export async function renderOutline(env: Env, request: Request, id: string): Promise<Response> {
   if (!isValidUuid(id)) return markdown('Invalid Pokki ID.\n', 400);
   const access = await resolveAccess(env, request, id);
@@ -848,7 +857,7 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
   const slice = shown.slice((page - 1) * OUTLINE_PAGE, page * OUTLINE_PAGE);
   const lines = [
     `outline ${cardLine(root, counts.get(id))} · page ${page}/${pages}${filter ? ` · filter ${flatLine(filter)}` : ''}`,
-    ...slice.map(({ row, depth: d }) => `${'  '.repeat(d)}- ${cardLine(row, counts.get(row.id))}`),
+    ...slice.map(({ row, depth: d }) => `${'  '.repeat(d)}- ${cardLine(row, counts.get(row.id), true)}`),
   ];
   const left = shown.length - page * OUTLINE_PAGE;
   if (left > 0) {

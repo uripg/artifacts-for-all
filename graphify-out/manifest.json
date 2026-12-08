@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796698289.083832,
-    "seen": 1796698407.3000047,
-    "ast_hash": "ebdcd6aa494d41d6363e1caf9e98c4ba",
+    "mtime": 1796698678.8937998,
+    "seen": 1796698764.1670542,
+    "ast_hash": "3cdc523de8046f98ea0fcaef43508bf3",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796698431.4660954,
-    "seen": 1796698503.578003,
-    "ast_hash": "7a8e0a9eeda499a970af006aceb6f002",
+    "mtime": 1796698679.044799,
+    "seen": 1796698764.167175,
+    "ast_hash": "5622b368a65891f0c713e633e3cf8574",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "skills/artifacts-for-all/SKILL.md": {
-    "mtime": 1796698437.0920663,
-    "seen": 1796698503.5785828,
-    "ast_hash": "36298ecd4d9604d4b1ee6515dc836756",
+    "mtime": 1796698679.0717988,
+    "seen": 1796698764.1676006,
+    "ast_hash": "3c8e3da39fe028d54642d7f2367976e0",
     "semantic_hash": ""
   },
   "apps/web/src/lib/authClient.ts": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/outline.test.ts": {
-    "mtime": 1796698042.216101,
-    "seen": 1796698111.3189077,
-    "ast_hash": "d8cec63522664ae36faef1ffb4ac000e",
+    "mtime": 1796698679.014799,
+    "seen": 1796698764.1667218,
+    "ast_hash": "dd946be28bda83779a3f34fe8fddf2a3",
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/summary.test.ts": {
@@ -867,6 +867,12 @@
     "mtime": 1796698419.2561586,
     "seen": 1796698503.5781145,
     "ast_hash": "4926026e9048fa923acb255e2d12b459",
+    "semantic_hash": ""
+  },
+  "scripts/bench-scale.mjs": {
+    "mtime": 1796698686.6337566,
+    "seen": 1796698764.167479,
+    "ast_hash": "335f71abdff8e8754fd6f936626a0af8",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
