@@ -286,7 +286,9 @@ Usage:
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   (every command answers in one line; --json prints compact JSON, --json --pretty indents it)
-  pokki get <id> [--json] [--files <a.html,b.css>]   (agent view: Markdown with {#addresses} and open comments; --json for raw data)
+  pokki get <id> [--json] [--files <a.html,b.css>] [--path <pointer|address>] [--since <version>]
+      (agent view: Markdown with {#addresses} and open comments; --path one part, e.g. card-c2 or /cards/c2;
+       --since what changed from that version; --json for raw data)
   pokki push <id> --file <path> [--title <title>] [--message <msg>] [--base <version>]
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
   pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]   (atomic structured edits: replace, set, insert, remove)
@@ -573,8 +575,11 @@ async function main() {
       console.log(JSON.stringify(res.data));
       return;
     }
-    const files = strFlag(flags, 'files');
-    const q = files ? `&files=${encodeURIComponent(files)}` : '';
+    const q = ['files', 'path', 'since']
+      .map((k) => [k, strFlag(flags, k)] as const)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `&${k}=${encodeURIComponent(String(v).replace(/^v(?=\d)/, ''))}`)
+      .join('');
     process.stdout.write(await apiText(`${cfg.url}/api/v1/artifacts/${id}?format=md${q}`, { method: 'GET', headers }));
     return;
   }

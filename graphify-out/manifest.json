@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796693974.7150748,
-    "seen": 1796694014.4974415,
-    "ast_hash": "1439e996b7066ad5ef3a5d69953ff16f",
+    "mtime": 1796694143.564085,
+    "seen": 1796694212.8187928,
+    "ast_hash": "6b0d3d883610a006438e3a3cad6f70c6",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796693974.8630738,
-    "seen": 1796694014.497677,
-    "ast_hash": "5685a65feab2850b1c2aee0ff738c8bb",
+    "mtime": 1796694143.8070836,
+    "seen": 1796694212.819089,
+    "ast_hash": "b874f76f0c2076c5cafce01d53be95d6",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796694032.124738,
-    "seen": 1796694092.8632085,
-    "ast_hash": "6539b9f0c9ff9af3c905639019a6cc58",
+    "mtime": 1796694143.9560828,
+    "seen": 1796694212.819243,
+    "ast_hash": "006955c4b68cb49252b8ee42672592ef",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
-    "mtime": 1796693947.2192361,
-    "seen": 1796694014.4979835,
-    "ast_hash": "e1d958d7aed5d4070f7996b05581e3d0",
+    "mtime": 1796694125.130193,
+    "seen": 1796694212.8195171,
+    "ast_hash": "6b14f1d0c69e3b433a0f8eb92676e269",
     "semantic_hash": ""
   },
   "packages/shared/tsconfig.json": {
@@ -726,15 +726,15 @@
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/agentView.test.ts": {
-    "mtime": 1796693709.398635,
-    "seen": 1796693769.4655235,
-    "ast_hash": "89edf7d32e7f6ec879043b3f930d758f",
+    "mtime": 1796694144.0940819,
+    "seen": 1796694212.8193467,
+    "ast_hash": "a0192ecc5499536cc452a12921a5e868",
     "semantic_hash": ""
   },
   "packages/shared/src/agentView.ts": {
-    "mtime": 1796693709.2356358,
-    "seen": 1796693769.4655566,
-    "ast_hash": "efd88bd12c3f8fccb96ec40bebeb7a38",
+    "mtime": 1796694125.288192,
+    "seen": 1796694212.8194127,
+    "ast_hash": "b0296fdabfbabb5930dfec9ccf98f353",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/agent-view.test.ts": {

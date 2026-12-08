@@ -138,6 +138,50 @@ function walk(root: unknown, tokens: string[], pointer: string): Container {
   return cur;
 }
 
+// The value at a pointer (same rules as edit ops); throws "no such path".
+export function getPointer(data: unknown, pointer: string): unknown {
+  const tokens = parsePointer(pointer);
+  if (!tokens.length) return data;
+  const parent = walk(data, tokens.slice(0, -1), pointer);
+  const key = tokens[tokens.length - 1]!;
+  if (Array.isArray(parent)) {
+    const i = arrayIndex(parent, key);
+    if (i < 0) throw new Error(`no such path ${pointer}`);
+    return parent[i];
+  }
+  if (!Object.prototype.hasOwnProperty.call(parent, key)) throw new Error(`no such path ${pointer}`);
+  return parent[key];
+}
+
+// The {#kind-id} address of the deepest addressed element on a pointer's path, if any.
+const COLLECTION_ADDRESS: Record<string, string> = {
+  cards: 'card', columns: 'column', slides: 'slide', elements: 'el', nodes: 'node', pages: 'page',
+  widgets: 'widget', fields: 'field', files: 'file', sheets: 'sheet', edges: 'edge', steps: 'step',
+  flowSteps: 'step', items: 'media', datasets: 'dataset', filters: 'filter', presets: 'preset',
+};
+export function pointerToAddress(data: unknown, pointer: string): string | null {
+  const tokens = parsePointer(pointer);
+  let cur: unknown = data;
+  let found: string | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (Array.isArray(cur)) {
+      const idx = arrayIndex(cur, t);
+      if (idx < 0) return found;
+      const el = cur[idx] as Record<string, unknown>;
+      const kind = COLLECTION_ADDRESS[tokens[i - 1] ?? ''];
+      const key = el && (el.id ?? el.path);
+      if (kind && typeof key === 'string') found = `{#${kind}-${key}}`;
+      cur = el;
+    } else if (isContainer(cur) && Object.prototype.hasOwnProperty.call(cur, t)) {
+      cur = (cur as Record<string, unknown>)[t];
+    } else {
+      return found;
+    }
+  }
+  return found;
+}
+
 function applyOne(root: { v: unknown }, op: EditOp, textPointer?: string): void {
   const pointer = op.op === 'replace' ? (op.pointer ?? textPointer) : op.pointer;
   if (pointer === undefined) throw new Error('replace needs a pointer on this type');

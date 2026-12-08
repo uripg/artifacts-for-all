@@ -33,6 +33,12 @@ import {
   PatchRequestSchema,
   OpsRequestSchema,
   toAgentMarkdown,
+  agentViewHeader,
+  agentViewSection,
+  describeChanges,
+  getPointer,
+  pointerToAddress,
+  fence,
   type ArtifactComment,
   type ArtifactView,
   type FormResponse,
@@ -642,14 +648,42 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
     return markdown(`${err.error ?? 'Could not load this Pokki'}\n`, res.status);
   }
   const view = (await res.json()) as ArtifactView;
-  const files = new URL(request.url).searchParams.get('files')?.split(',').filter(Boolean);
+  const params = new URL(request.url).searchParams;
+  const files = params.get('files')?.split(',').filter(Boolean);
+
+  // ?since=<v>: only what changed from that version to now.
+  const since = params.get('since');
+  if (since !== null) {
+    const old = await forwardToDo(stub, `/versions/${encodeURIComponent(since)}`, 'GET', headers);
+    if (!old.ok) return markdown(`No version ${since} of this Pokki.\n`, 404);
+    const before = ((await old.json()) as { data: unknown }).data;
+    const diff = describeChanges(view.type, before, view.data, 200);
+    return markdown(`${agentViewHeader(view)}\n\nchanges since v${since}: ${diff ? `\n${fence(diff, 'diff')}` : 'no changes'}\n`);
+  }
+
   // Rendered once per version and comment/response revision; sign-in-only pokkis are never cached.
   const cache = !access.gated && typeof caches !== 'undefined' ? caches.default : null;
   const cacheKey = new Request(
     new URL(`/__agent-view/${id}@v${view.version}+${view.viewRev ?? 0}?files=${encodeURIComponent(files?.join(',') ?? '')}`, request.url),
   );
+  // ?path=<pointer|address>: one part of the view (a pointer resolves to its element's address).
+  const path = params.get('path');
+  const pick = (md: string): Response => {
+    if (path === null) return markdown(md);
+    let address: string | null = path;
+    if (path.startsWith('/')) {
+      try {
+        address = pointerToAddress(view.data, path);
+        if (!address) return markdown(`${agentViewHeader(view)}\n\n${path}:\n${fence(JSON.stringify(getPointer(view.data, path)), 'json')}\n`);
+      } catch (err) {
+        return markdown(`${err instanceof Error ? err.message : 'Bad path'}\n`, 404);
+      }
+    }
+    const section = agentViewSection(md, address);
+    return section ? markdown(section) : markdown(`Nothing at ${path} in this Pokki.\n`, 404);
+  };
   const hit = await cache?.match(cacheKey);
-  if (hit) return markdown(await hit.text());
+  if (hit) return pick(await hit.text());
   const commentsRes = await forwardToDo(stub, '/comments', 'GET', headers);
   const comments = commentsRes.ok
     ? (((await commentsRes.json()) as { comments?: ArtifactComment[] }).comments ?? [])
@@ -661,7 +695,7 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
   }
   const md = toAgentMarkdown({ ...view, comments, responses, files });
   await cache?.put(cacheKey, new Response(md, { headers: { 'Cache-Control': 'max-age=86400' } }));
-  return markdown(md);
+  return pick(md);
 }
 
 apiRouter.get('/artifacts/:id', async (c) => {

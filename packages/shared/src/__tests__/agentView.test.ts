@@ -316,3 +316,22 @@ describe('agent view: gate findings', () => {
     expect(md).toContain('<p>a</p>\n```\n> 💬 c1');
   });
 });
+
+describe('agent view: sections', () => {
+  it('returns the header plus one card with its lines, or one heading section', async () => {
+    const { agentViewSection, pointerToAddress } = await import('../index.js');
+    const md = toAgentMarkdown({ ...fixtures.board, comments: [{ id: 'k', author: 'A', role: 'human', body: 'b', anchor: { cardId: 'c2' }, resolved: false, createdAt: 1 }] });
+    const card = agentViewSection(md, 'card-c2')!;
+    expect(card).toMatch(/^---\npokki: /);
+    expect(card).toContain('# Sprint\n\n- Fix sign-in {#card-c2}');
+    expect(card).toContain('  - [ ] patch\n> 💬 k');
+    expect(card).not.toContain('{#column-');
+    const column = agentViewSection(md, '{#column-todo}')!;
+    expect(column).toContain('{#card-c1}');
+    expect(column).not.toContain('{#column-doing}');
+    expect(agentViewSection(md, 'card-nope')).toBeNull();
+    expect(pointerToAddress(fixtures.board.data, '/cards/c2/title')).toBe('{#card-c2}');
+    expect(pointerToAddress(fixtures.board.data, '/cards/1')).toBe('{#card-c2}');
+    expect(pointerToAddress(fixtures.board.data, '/defaultView')).toBeNull();
+  });
+});

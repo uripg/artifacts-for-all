@@ -1403,6 +1403,15 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ versions });
     }
 
+    if (path.startsWith('/versions/') && request.method === 'GET') {
+      const v = Number(path.slice('/versions/'.length));
+      const row = Number.isInteger(v)
+        ? this.sql.exec<{ state_json: string }>('SELECT state_json FROM versions WHERE version = ?', v).toArray()[0]
+        : undefined;
+      if (!row) return Response.json({ error: `No version ${path.slice('/versions/'.length)}` }, { status: 404 });
+      return Response.json({ version: v, data: JSON.parse(row.state_json) });
+    }
+
     if (path.startsWith('/versions/') && path.endsWith('/restore') && request.method === 'POST') {
       if (!(await this.canEditRequest(request))) {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });

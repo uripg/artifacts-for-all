@@ -488,13 +488,8 @@ function blockEnd(lines: string[], i: number): number {
   return j;
 }
 
-function placeComments(body: string, comments: ArtifactComment[]): string {
-  const open = comments.filter((c) => !c.parentId && !c.resolved).sort((a, b) => a.createdAt - b.createdAt);
-  if (!open.length) return body;
-  const repliesTo = (id: string) =>
-    comments.filter((r) => r.parentId === id).sort((a, b) => a.createdAt - b.createdAt);
-  const lines = body.split('\n');
-  // fenceEnd[i]: for a line inside a fenced block, the index just past its closing fence.
+// fenceEnd[i]: for a line inside a fenced block, the index just past its closing fence.
+function fenceEnds(lines: string[]): (number | undefined)[] {
   const fenceEnd: (number | undefined)[] = [];
   for (let i = 0; i < lines.length; i++) {
     const open = lines[i]!.match(/^(`{3,})/);
@@ -505,6 +500,49 @@ function placeComments(body: string, comments: ArtifactComment[]): string {
     for (let k = i; k < end; k++) fenceEnd[k] = end;
     i = end - 1;
   }
+  return fenceEnd;
+}
+
+// Last structural line (not in a fence, not indented) holding an address.
+function findAddress(lines: string[], fenceEnd: (number | undefined)[], addr: string): number {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (fenceEnd[i] === undefined && !/^\s/.test(lines[i]!) && lines[i]!.includes(addr)) return i;
+  }
+  return -1;
+}
+
+// One part of an agent view (pokki get --path): the header plus the block at an address
+// (a heading's whole section, or a list item with its lines and comments).
+export function agentViewSection(md: string, address: string): string | null {
+  const addr = `{#${address.replace(/^\{?#?|\}$/g, '')}}`;
+  const lines = md.replace(/\n$/, '').split('\n');
+  const titleAt = lines.findIndex((l, i) => i > 0 && l.startsWith('# '));
+  const fenceEnd = fenceEnds(lines);
+  const at = findAddress(lines, fenceEnd, addr);
+  if (at <= titleAt) return null;
+  const level = lines[at]!.match(/^(#+) /)?.[1]?.length;
+  let end: number;
+  if (level) {
+    end = at + 1;
+    while (end < lines.length) {
+      const h = lines[end]!.match(/^(#+) /)?.[1]?.length;
+      if (fenceEnd[end] === undefined && h !== undefined && h <= level) break;
+      end = fenceEnd[end] ?? end + 1;
+    }
+  } else {
+    end = fenceEnd[at] ?? blockEnd(lines, at);
+    while (end < lines.length && lines[end]!.startsWith('> ')) end++;
+  }
+  return `${[...lines.slice(0, titleAt + 1), '', ...lines.slice(at, end)].join('\n').trimEnd()}\n`;
+}
+
+function placeComments(body: string, comments: ArtifactComment[]): string {
+  const open = comments.filter((c) => !c.parentId && !c.resolved).sort((a, b) => a.createdAt - b.createdAt);
+  if (!open.length) return body;
+  const repliesTo = (id: string) =>
+    comments.filter((r) => r.parentId === id).sort((a, b) => a.createdAt - b.createdAt);
+  const lines = body.split('\n');
+  const fenceEnd = fenceEnds(lines);
   const inserts = new Map<number, string[]>();
   const loose: string[] = [];
   for (const c of open) {
@@ -513,11 +551,8 @@ function placeComments(body: string, comments: ArtifactComment[]): string {
     // Addresses only count on structural lines (never inside fences or indented content, which
     // people write); the last one wins because app files are listed in the tree, then printed.
     // A quote may sit inside a fence: the comment then goes after the whole block.
-    let at = -1;
-    for (let i = lines.length - 1; i >= 0 && at < 0; i--) {
-      const l = lines[i]!;
-      if (addr ? fenceEnd[i] === undefined && !/^\s/.test(l) && l.includes(addr) : quote && l.includes(quote)) at = i;
-    }
+    let at = addr ? findAddress(lines, fenceEnd, addr) : -1;
+    if (!addr && quote) for (let i = lines.length - 1; i >= 0 && at < 0; i--) if (lines[i]!.includes(quote)) at = i;
     const out = commentLines(c, repliesTo(c.id));
     if (at < 0) {
       loose.push(...out);
