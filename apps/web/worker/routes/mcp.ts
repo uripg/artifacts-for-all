@@ -42,11 +42,23 @@ mcpRouter.post('/mcp', async (c) => {
   const env = c.env;
   const handler = requireMcpAuth(
     auth(c),
-    async (request: Request, claims: { sub?: string; scope?: unknown }) => {
-      const user = await env.DB.prepare('SELECT id, name, email FROM user WHERE id = ?')
-        .bind(String(claims.sub ?? ''))
-        .first<{ id: string; name: string; email: string }>();
-      if (!user) return Response.json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unknown user' }, id: null }, { status: 401 });
+    async (request: Request, claims: { sub?: string; scope?: unknown; client_id?: unknown; azp?: unknown }) => {
+      const userId = String(claims.sub ?? '');
+      const clientId = String(claims.client_id ?? claims.azp ?? '');
+      // Access tokens are JWTs checked offline, so a revoked connection is caught here: no consent row,
+      // no access. The same write records when the connection was last used.
+      const consent = await env.DB.prepare('UPDATE oauth_consent SET updated_at = ? WHERE client_id = ? AND user_id = ?')
+        .bind(Date.now(), clientId, userId)
+        .run();
+      const user = consent.meta.changes
+        ? await env.DB.prepare('SELECT id, name, email FROM user WHERE id = ?').bind(userId).first<{ id: string; name: string; email: string }>()
+        : null;
+      if (!user) {
+        return Response.json(
+          { jsonrpc: '2.0', error: { code: -32001, message: 'This connection was revoked; connect again' }, id: null },
+          { status: 401, headers: { 'WWW-Authenticate': `Bearer error="invalid_token", resource_metadata="${resolveAppOrigin(c.req.raw, env)}/.well-known/oauth-protected-resource/mcp"` } },
+        );
+      }
       const scopes = String(claims.scope ?? '').split(' ').filter(Boolean);
       return createMcpHandler(() => pokkiServer({ ...user, scopes })).fetch(request);
     },

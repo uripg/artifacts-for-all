@@ -41,6 +41,9 @@ import {
   deletePokki,
   getMe,
   listCliTokens,
+  listConnectedApps,
+  revokeConnectedApp,
+  type ConnectedApp,
   createWorkspace,
   listMyPokkis,
   listPlans,
@@ -68,6 +71,10 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
   const [usage, setUsage] = useState<AccountUsage | null>(null);
   const [pokkis, setPokkis] = useState<OwnedPokkiSummary[] | null>(null);
   const [tokens, setTokens] = useState<CliTokenSummary[] | null>(null);
+  const [apps, setApps] = useState<ConnectedApp[]>([]);
+  useEffect(() => {
+    void listConnectedApps().then(setApps);
+  }, []);
   const [kind, setKind] = useState<ArtifactType | 'all'>('all');
   const [query, setQuery] = useState('');
   // "/" jumps to search (T-052); typing "/" in a field still types it.
@@ -537,6 +544,56 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
               <div className="flex flex-col items-start gap-3 px-4 pb-5">
                 <p className="text-[14px] text-muted-foreground">No devices linked yet. Run this in a terminal:</p>
                 <CodeChip>npm i -g pokki &amp;&amp; pokki login</CodeChip>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section id="connected-apps" className="flex scroll-mt-6 flex-col gap-4">
+          <SubHead title="Connected apps" text="Apps like Claude that use your Pokki account over MCP. Disconnect one to cut it off now." />
+          <div className="overflow-x-auto rounded-[22px] border border-border bg-card px-2 pt-4 pb-1">
+            {apps.length > 0 ? (
+              <table className="w-full min-w-[700px] border-collapse">
+                <thead>
+                  <tr>
+                    <Th>APP</Th>
+                    <Th>CAN</Th>
+                    <Th>LAST USED</Th>
+                    <Th>CONNECTED</Th>
+                    <Th><span className="sr-only">Actions</span></Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {apps.map((a) => (
+                    <tr key={a.clientId} className="border-t border-border">
+                      <td className="p-3.5">
+                        <div className="text-[15px] font-semibold">{a.name}</div>
+                        {a.host && <div className="font-mono text-[12px] text-muted-foreground">{a.host}</div>}
+                      </td>
+                      <td className="p-3.5 text-[14px] text-muted-foreground">
+                        {a.scopes.includes('pokki:write') ? 'Read and write' : a.scopes.includes('pokki:read') ? 'Read only' : 'Sign-in only'}
+                      </td>
+                      <td className="p-3.5 text-[14px] text-muted-foreground">{timeAgo(a.lastUsedAt)}</td>
+                      <td className="p-3.5 text-[14px] text-muted-foreground">{new Date(a.connectedAt).toLocaleDateString()}</td>
+                      <td className="p-3.5 text-right">
+                        <Button
+                          variant="outline"
+                          onClick={async () => {
+                            await revokeConnectedApp(a.clientId);
+                            setApps((prev) => prev.filter((x) => x.clientId !== a.clientId));
+                          }}
+                        >
+                          Disconnect
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="flex flex-col items-start gap-3 px-4 pb-5">
+                <p className="text-[14px] text-muted-foreground">No apps connected. Add Pokki to Claude as a custom connector with this URL:</p>
+                <CodeChip>{window.location.origin}/mcp</CodeChip>
               </div>
             )}
           </div>

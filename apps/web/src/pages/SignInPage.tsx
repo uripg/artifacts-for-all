@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { PokkiWordmark } from '@/components/brand/dots';
 import { ProviderButtons, type Provider } from '@/components/brand/providers';
 import { CodeChip, ThemeToggle } from '@/components/brand/site';
-import { getMe, signInWith, type AuthMeResponse } from '../lib/api.js';
+import { getMe, hasOAuthRequest, oauthContinue, signInWith, type AuthMeResponse } from '../lib/api.js';
 
 
 const FACTS = [
@@ -30,18 +30,29 @@ export function SignInPage({ theme, onToggleTheme, onNavigate }: SignInPageProps
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // An MCP client's authorization request (signed query) resumes after sign-in instead of going to ?next=.
+  const oauth = hasOAuthRequest();
+  const here = window.location.pathname + window.location.search;
+
   useEffect(() => {
     void getMe().then((me) => {
-      if (me.user) onNavigate(next);
-      else setAuth(me);
+      if (!me.user) return setAuth(me);
+      if (!oauth) return onNavigate(next);
+      oauthContinue().then(
+        (url) => void (window.location.href = url),
+        (err: Error) => {
+          setAuth(me);
+          setError(err.message);
+        },
+      );
     });
-  }, [next, onNavigate]);
+  }, [next, oauth, onNavigate]);
 
   const start = async (provider: Provider) => {
     setError(null);
     setBusy(provider);
     try {
-      await signInWith(provider, next);
+      await signInWith(provider, oauth ? here : next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed');
       setBusy(null);

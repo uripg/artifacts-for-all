@@ -79,6 +79,59 @@ authRouter.delete('/tokens/:tokenId', async (c) => {
 
 authRouter.use('/device/*', rateLimit('DEVICE_LIMITER', 'device'));
 
+// MCP connectors (T-057): clients the user approved, newest use first, and revoking one.
+const scopeList = (raw: string | null): string[] => {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch {
+    return raw.split(/[ ,]+/).filter(Boolean);
+  }
+};
+
+authRouter.get('/connected-apps', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const { results } = await c.env.DB.prepare(
+    `SELECT cs.client_id, cl.name, cl.uri, cl.redirect_uris, cs.scopes, cs.created_at, cs.updated_at
+     FROM oauth_consent cs JOIN oauth_client cl ON cl.client_id = cs.client_id
+     WHERE cs.user_id = ? ORDER BY cs.updated_at DESC`,
+  )
+    .bind(auth.user.id)
+    .all<{ client_id: string; name: string | null; uri: string | null; redirect_uris: string; scopes: string; created_at: number; updated_at: number }>();
+  return c.json({
+    apps: results.map((r) => ({
+      clientId: r.client_id,
+      name: r.name || 'Unnamed app',
+      host: (() => {
+        try {
+          return new URL(r.uri || scopeList(r.redirect_uris)[0] || '').host;
+        } catch {
+          return null;
+        }
+      })(),
+      scopes: scopeList(r.scopes).filter((s) => s.startsWith('pokki:')),
+      connectedAt: r.created_at,
+      lastUsedAt: r.updated_at,
+    })),
+  });
+});
+
+authRouter.delete('/connected-apps/:clientId', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const clientId = c.req.param('clientId');
+  const now = Date.now();
+  // Removing the consent is what /mcp checks on every call; revoking the tokens stops refreshes too.
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM oauth_consent WHERE client_id = ? AND user_id = ?').bind(clientId, auth.user.id),
+    c.env.DB.prepare('UPDATE oauth_refresh_token SET revoked = ? WHERE client_id = ? AND user_id = ? AND revoked IS NULL').bind(now, clientId, auth.user.id),
+    c.env.DB.prepare('UPDATE oauth_access_token SET revoked = ? WHERE client_id = ? AND user_id = ? AND revoked IS NULL').bind(now, clientId, auth.user.id),
+  ]);
+  return c.json({ ok: true });
+});
+
 authRouter.post('/device/start', async (c) => {
   const now = Date.now();
   const expiresAt = now + 10 * 60 * 1000;

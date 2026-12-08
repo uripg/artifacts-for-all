@@ -5,6 +5,7 @@ import { ArtifactPage } from './pages/ArtifactPage.js';
 import { CliAuthPage } from './pages/CliAuthPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { SignInPage } from './pages/SignInPage.js';
+import { OAuthConsentPage } from './pages/OAuthConsentPage.js';
 import { useSandboxKeyBridge } from './lib/keyBridge.js';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 
@@ -51,6 +52,10 @@ export function App() {
 
   if (pathname === '/cli-auth' || pathname === '/cli-auth/') {
     return <CliAuthPage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
+  }
+
+  if (pathname === '/oauth/consent' || pathname === '/oauth/consent/') {
+    return <OAuthConsentPage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
   }
 
   if (pathname === '/sign-in' || pathname === '/sign-in/') {

@@ -18,7 +18,7 @@ import type {
   EditOp,
   Suggestion,
 } from '@afa/shared';
-import { authClient } from './authClient.js';
+import { authClient, oauthPost, oauthSignInSocial } from './authClient.js';
 
 function authHeaders(opts?: {
   editSecret?: string | null;
@@ -48,7 +48,8 @@ export async function signInWith(
   provider: 'google' | 'github' | 'cloudflare',
   callbackURL = '/',
 ): Promise<void> {
-  const res = await authClient.signIn.social({ provider, callbackURL });
+  // On a page an MCP client sent here, sign-in must carry its authorization request along.
+  const res = hasOAuthRequest() ? await oauthSignInSocial(provider, callbackURL) : await authClient.signIn.social({ provider, callbackURL });
   if (res?.error) {
     throw new Error(res.error.message || `${provider} sign-in failed`);
   }
@@ -73,6 +74,42 @@ export async function listCliTokens(): Promise<CliTokenSummary[]> {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to load CLI tokens');
   return data.tokens || [];
+}
+
+export type ConnectedApp = { clientId: string; name: string; host: string | null; scopes: string[]; connectedAt: number; lastUsedAt: number };
+
+export async function listConnectedApps(): Promise<ConnectedApp[]> {
+  const res = await fetch('/api/v1/auth/connected-apps', { credentials: 'same-origin' });
+  if (!res.ok) return [];
+  return ((await res.json()) as { apps: ConnectedApp[] }).apps;
+}
+
+export async function revokeConnectedApp(clientId: string): Promise<void> {
+  const res = await fetch(`/api/v1/auth/connected-apps/${encodeURIComponent(clientId)}`, { method: 'DELETE', credentials: 'same-origin' });
+  if (!res.ok) throw new Error('Failed to disconnect the app');
+}
+
+/** True on a page an MCP client's authorization request sent here (it carries a signed query). */
+export const hasOAuthRequest = () => new URLSearchParams(window.location.search).has('sig');
+
+/** Public facts about the MCP client asking for access (needs the session the consent page has). */
+export async function oauthClientInfo(clientId: string): Promise<{ client_name?: string; client_uri?: string; logo_uri?: string } | null> {
+  const res = await fetch(`/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`, { credentials: 'same-origin' });
+  return res.ok ? ((await res.json()) as { client_name?: string; client_uri?: string; logo_uri?: string }) : null;
+}
+
+/** Approve or deny the request on this page; resolves the URL to send the browser to. */
+export async function oauthDecide(accept: boolean): Promise<string> {
+  const res = await oauthPost<{ url: string }>('/oauth2/consent', { accept });
+  if (!res.data?.url) throw new Error(res.error?.message || 'Could not finish the request');
+  return res.data.url;
+}
+
+/** Resume the authorization request after sign-in; resolves where to go next. */
+export async function oauthContinue(): Promise<string> {
+  const res = await oauthPost<{ url: string }>('/oauth2/continue', { postLogin: true });
+  if (!res.data?.url) throw new Error(res.error?.message || 'Could not continue the request');
+  return res.data.url;
 }
 
 export async function revokeCliToken(tokenId: string): Promise<void> {
