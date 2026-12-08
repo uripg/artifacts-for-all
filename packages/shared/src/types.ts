@@ -1203,6 +1203,8 @@ export const CreateArtifactRequestSchema = z.object({
   message: z.string().max(300).optional(),
   // One line on what is inside, shown on cards and in the agent view header.
   summary: z.string().trim().min(1).max(200).optional(),
+  // Create inside a workspace the caller can edit in; it then needs sign-in and uses the pooled limits.
+  workspaceId: z.string().uuid().optional(),
 });
 export type CreateArtifactRequest = z.infer<typeof CreateArtifactRequestSchema>;
 

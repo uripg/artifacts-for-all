@@ -30,11 +30,11 @@ async function setup() {
         let args: unknown[] = [];
         const stmt = {
           bind: (...a: unknown[]) => ((args = a), stmt),
-          first: async () =>
-            sql.includes('pokki_grants')
-              ? GRANTS[String(args[1])] ? { role: GRANTS[String(args[1])] } : null
-              : { owner_id: 'u-owner', edit_secret: 'edit-secret', require_sign_in: 0, storage_bytes: 0 },
-          all: async () => ({ results: [] }),
+          first: async () => ({ owner_id: 'u-owner', edit_secret: 'edit-secret', require_sign_in: 0, storage_bytes: 0 }),
+          all: async () =>
+            sql.includes('pokki_roles') && GRANTS[String(args[1])]
+              ? { results: [{ role: GRANTS[String(args[1])] }] }
+              : { results: [] },
           run: async () => ({}),
         };
         return stmt;

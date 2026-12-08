@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796700031.0975063,
-    "seen": 1796700099.4783921,
-    "ast_hash": "7839eb2d690e978ce63eeef213e0a3c4",
+    "mtime": 1796700244.8393726,
+    "seen": 1796700354.0971546,
+    "ast_hash": "26b9d9d6711b8df4e55842f8663d2c53",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
-    "mtime": 1796700030.8385077,
-    "seen": 1796700099.478826,
-    "ast_hash": "108f9029ed677c786da37e91b4ff18a6",
+    "mtime": 1796700194.8316376,
+    "seen": 1796700354.0977728,
+    "ast_hash": "152c8bb1a67cfccfa2b6113e45e49d95",
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
@@ -576,9 +576,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/lib/auth.ts": {
-    "mtime": 1796700059.400356,
-    "seen": 1796700099.4782286,
-    "ast_hash": "3806513e0cc4f8854f6904b698de803c",
+    "mtime": 1796700181.1387103,
+    "seen": 1796700354.096904,
+    "ast_hash": "00554c32df6a5c5231cefb5df656308d",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/betterAuth.ts": {
@@ -636,9 +636,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/lib/access.ts": {
-    "mtime": 1796689797.0326002,
-    "seen": 1796690577.8727293,
-    "ast_hash": "1e1f4a9edd055784f8345b9cdbd215cf",
+    "mtime": 1796700157.3718362,
+    "seen": 1796700354.096902,
+    "ast_hash": "adc1b4f6d4e541a585f27197f223331e",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/commentIdentity.ts": {
@@ -804,9 +804,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/asks-api.test.ts": {
-    "mtime": 1796694993.2109675,
-    "seen": 1796695039.1448128,
-    "ast_hash": "81970c75cbfce4161484531fb58d7928",
+    "mtime": 1796700322.0599632,
+    "seen": 1796700354.0963087,
+    "ast_hash": "194c26e6bd190aad29c7752a4ead84e2",
     "semantic_hash": ""
   },
   "apps/web/src/components/AskPanel.tsx": {
@@ -927,6 +927,12 @@
     "mtime": 1796700059.4983556,
     "seen": 1796700099.4778376,
     "ast_hash": "70a52b9dfd35c19c21b53727bc708221",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/workspaces.test.ts": {
+    "mtime": 1796700245.32637,
+    "seen": 1796700354.0968125,
+    "ast_hash": "af9912949241d8fe3ed2c61373a81048",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

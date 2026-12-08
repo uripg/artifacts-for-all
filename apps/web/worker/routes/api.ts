@@ -47,7 +47,13 @@ import {
   type FormResponse,
 } from '@afa/shared';
 import type { Env } from '../types.js';
-import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
+import {
+  getUserUsage,
+  getWorkspaceUsage,
+  normalizePlanTier,
+  resolveAuthUser,
+  workspaceLimits,
+} from '../lib/auth.js';
 import {
   ASKER_ROLE_HEADER,
   VERIFIED_USER_HEADER,
@@ -56,6 +62,7 @@ import {
 } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
 import {
+  type AccessRole,
   isGrantRole,
   normalizeEmail,
   requiredLevel,
@@ -129,13 +136,13 @@ export async function forwardToDo(
 async function getPokkiRow(
   env: Env,
   id: string,
-): Promise<{ owner_id: string; edit_secret: string; storage_bytes: number } | null> {
+): Promise<{ owner_id: string; edit_secret: string; storage_bytes: number; workspace_id: string | null } | null> {
   if (!env.DB) return null;
   return await env.DB.prepare(
-    'SELECT owner_id, edit_secret, storage_bytes FROM pokkis WHERE id = ? AND deleted_at IS NULL',
+    'SELECT owner_id, edit_secret, storage_bytes, workspace_id FROM pokkis WHERE id = ? AND deleted_at IS NULL',
   )
     .bind(id)
-    .first<{ owner_id: string; edit_secret: string; storage_bytes: number }>();
+    .first<{ owner_id: string; edit_secret: string; storage_bytes: number; workspace_id: string | null }>();
 }
 
 async function withOwnerHeaders(env: Env, request: Request, id: string): Promise<Headers> {
@@ -260,7 +267,10 @@ export async function createCanvasSubArtifact(params: {
   let childExpiresAt: number | null = null;
   if (ownerInfo) {
     // Children do not use the plan cap; a fair-use ceiling per top-level pokki holds instead (D-01).
-    const limits = PLAN_LIMITS[ownerInfo.plan];
+    const ws = await env.DB.prepare('SELECT w.seats FROM pokkis p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?')
+      .bind(parentId)
+      .first<{ seats: number }>();
+    const limits = ws ? workspaceLimits(Number(ws.seats)) : PLAN_LIMITS[ownerInfo.plan];
     const now = Date.now();
     const children = await countTreeChildren(env.DB, parentId);
     if (children >= limits.maxChildrenPerPokki) {
@@ -321,11 +331,11 @@ export async function createCanvasSubArtifact(params: {
     const now = Date.now();
     const child = (await childRes.clone().json().catch(() => ({}))) as { data?: unknown };
     await env.DB.prepare(
-      `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at, derived_summary)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+      `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at, derived_summary, workspace_id)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, (SELECT workspace_id FROM pokkis WHERE id = ?))`,
     )
       .bind(childId, ownerInfo.ownerId, input.type, input.title, childEditSecret, childExpiresAt, now, now,
-        deriveSummary(input.type, child.data) || null)
+        deriveSummary(input.type, child.data) || null, parentId)
       .run();
   }
 
@@ -592,7 +602,12 @@ apiRouter.post('/artifacts', async (c) => {
   }
 
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
-  const usage = await getUserUsage(c.env, auth.user);
+  const workspaceId = parsed.data.workspaceId ?? null;
+  if (workspaceId && !roleAllows(await workspaceRole(c.env, workspaceId, auth.user.id), 'editor')) {
+    return c.json({ error: 'You need editor access to that workspace' }, 403);
+  }
+  const usage = workspaceId ? await getWorkspaceUsage(c.env, workspaceId) : await getUserUsage(c.env, auth.user);
+  if (!usage) return c.json({ error: 'No such workspace' }, 404);
   if (usage.activeArtifacts >= usage.limits.maxArtifacts) {
     return c.json(
       {
@@ -645,14 +660,16 @@ apiRouter.post('/artifacts', async (c) => {
   // The row is written after the object's own card sync ran (no row yet), so it carries the card fields.
   await c.env.DB.prepare(
     `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at,
-       summary, summary_version, derived_summary)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+       summary, summary_version, derived_summary, workspace_id, require_sign_in)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, auth.user.id, parsed.data.type, parsed.data.title, editSecret, expiresAt, now, now,
       parsed.data.summary ? flatLine(parsed.data.summary) : null,
       parsed.data.summary ? 1 : null,
       deriveSummary(parsed.data.type, artifact.data) || null,
+      workspaceId,
+      workspaceId ? 1 : 0,
     )
     .run();
   const { url, editUrl } = buildArtifactUrls(appOrigin, id, editSecret);
@@ -745,8 +762,7 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
 // Cards and outlines read D1 only (pokkis + pokki_edges), so a tree of 1,000 children costs a
 // few queries. Every listed pokki passes the same check as opening it: open, owned, or granted.
 const VISIBLE_SQL = `(p.require_sign_in = 0 OR p.owner_id = ?1 OR EXISTS (
-  SELECT 1 FROM pokki_grants g JOIN user u ON lower(u.email) = g.email
-  WHERE g.pokki_id = p.id AND u.id = ?1 AND u.email_verified = 1))`;
+  SELECT 1 FROM pokki_roles r WHERE r.pokki_id = p.id AND r.user_id = ?1))`;
 // 50 cards (~38 tokens each with a full id) keep a page near 2,000 tokens, inside the default
 // 4,000-token read budget, so a page is never cut short of its "next" line.
 const OUTLINE_PAGE = 50;
@@ -923,8 +939,7 @@ apiRouter.get('/search', async (c) => {
   }
   const scope = root
     ? `n.pokki_id IN (SELECT id FROM tree)`
-    : `(p.owner_id = ?1 OR EXISTS (SELECT 1 FROM pokki_grants g JOIN user u ON lower(u.email) = g.email
-         WHERE g.pokki_id = p.id AND u.id = ?1 AND u.email_verified = 1))`;
+    : `(p.owner_id = ?1 OR EXISTS (SELECT 1 FROM pokki_roles r WHERE r.pokki_id = p.id AND r.user_id = ?1))`;
   const res = await c.env.DB.prepare(
     `${TREE_CTE}
      SELECT n.pokki_id, n.address, n.version, p.type, p.title,
@@ -1000,6 +1015,195 @@ apiRouter.get('/artifacts/:id', async (c) => {
   body.requireSignIn = true;
   body.renderToken = await signRenderToken(c.env.BETTER_AUTH_SECRET, id, expSec);
   return c.json(body);
+});
+
+// Workspaces (Team plan): the workspace owner manages members by verified email; members reach the
+// workspace's pokkis with their role (through the pokki_roles view), non-members do not.
+async function workspaceRole(env: Env, workspaceId: string, userId: string): Promise<AccessRole | null> {
+  const row = await env.DB.prepare(
+    `SELECT w.owner_id, (SELECT m.role FROM workspace_members m JOIN user u
+       ON u.id = ?2 AND u.email_verified = 1 AND lower(u.email) = m.email WHERE m.workspace_id = w.id) AS role
+     FROM workspaces w WHERE w.id = ?1`,
+  )
+    .bind(workspaceId, userId)
+    .first<{ owner_id: string; role: string | null }>();
+  if (!row) return null;
+  if (row.owner_id === userId) return 'owner';
+  return isGrantRole(row.role) ? row.role : null;
+}
+
+async function closeWorkspaceSockets(env: Env, workspaceId: string) {
+  const rows = await env.DB.prepare('SELECT id FROM pokkis WHERE workspace_id = ? AND deleted_at IS NULL')
+    .bind(workspaceId)
+    .all<{ id: string }>();
+  await Promise.allSettled((rows.results ?? []).map((r) => closeSockets(env, r.id)));
+}
+
+apiRouter.post('/workspaces', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required.' }, 401);
+  const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  if (!name || name.length > 80) return c.json({ error: 'Provide a name (1-80 characters)' }, 400);
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT INTO workspaces (id, name, owner_id, seats, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)')
+      .bind(id, name, auth.user.id, now, now),
+    c.env.DB.prepare('INSERT INTO workspace_members (workspace_id, email, role, created_at) VALUES (?, ?, ?, ?)')
+      .bind(id, auth.user.email.trim().toLowerCase(), 'editor', now),
+  ]);
+  return c.json({ id, name, seats: 0, role: 'owner' }, 201);
+});
+
+apiRouter.get('/workspaces', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required.' }, 401);
+  const rows = await c.env.DB.prepare(
+    `SELECT w.id, w.name, w.seats, w.owner_id, m.role
+     FROM workspaces w
+     LEFT JOIN workspace_members m ON m.workspace_id = w.id
+       AND m.email = (SELECT lower(email) FROM user WHERE id = ?1 AND email_verified = 1)
+     WHERE w.owner_id = ?1 OR m.role IS NOT NULL
+     ORDER BY w.created_at`,
+  )
+    .bind(auth.user.id)
+    .all<{ id: string; name: string; seats: number; owner_id: string; role: string | null }>();
+  return c.json({
+    workspaces: (rows.results ?? []).map((w) => ({
+      id: w.id,
+      name: w.name,
+      seats: Number(w.seats),
+      role: w.owner_id === auth.user.id ? 'owner' : w.role,
+    })),
+  });
+});
+
+apiRouter.get('/workspaces/:wid/members', async (c) => {
+  const wid = c.req.param('wid');
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth || !isValidUuid(wid) || !(await workspaceRole(c.env, wid, auth.user.id))) {
+    return c.json({ error: 'Not a member of this workspace' }, 403);
+  }
+  const rows = await c.env.DB.prepare(
+    'SELECT email, role, created_at FROM workspace_members WHERE workspace_id = ? ORDER BY created_at',
+  )
+    .bind(wid)
+    .all<{ email: string; role: string; created_at: number }>();
+  return c.json({ members: (rows.results ?? []).map((m) => ({ email: m.email, role: m.role, createdAt: m.created_at })) });
+});
+
+apiRouter.put('/workspaces/:wid/members', async (c) => {
+  const wid = c.req.param('wid');
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth || !isValidUuid(wid) || (await workspaceRole(c.env, wid, auth.user.id)) !== 'owner') {
+    return c.json({ error: 'Only the workspace owner can manage members' }, 403);
+  }
+  const body = (await c.req.json().catch(() => null)) as { email?: unknown; role?: unknown } | null;
+  const email = normalizeEmail(body?.email);
+  if (!email || !isGrantRole(body?.role)) {
+    return c.json({ error: 'Provide a valid email and role (viewer, commenter or editor)' }, 400);
+  }
+  if (email === auth.user.email.trim().toLowerCase() && body.role !== 'editor') {
+    return c.json({ error: 'The workspace owner stays an editor' }, 400);
+  }
+  await c.env.DB.prepare(
+    `INSERT INTO workspace_members (workspace_id, email, role, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(workspace_id, email) DO UPDATE SET role = excluded.role`,
+  )
+    .bind(wid, email, body.role, Date.now())
+    .run();
+  await closeWorkspaceSockets(c.env, wid); // a role change applies to open sockets too
+  return c.json({ email, role: body.role }, 201);
+});
+
+apiRouter.delete('/workspaces/:wid/members', async (c) => {
+  const wid = c.req.param('wid');
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  const email = normalizeEmail(c.req.query('email'));
+  if (!email) return c.json({ error: 'Provide ?email=' }, 400);
+  const own = auth?.user.email.trim().toLowerCase();
+  const role = auth && isValidUuid(wid) ? await workspaceRole(c.env, wid, auth.user.id) : null;
+  // The owner removes anyone but themselves; a member may leave.
+  if (role === 'owner' ? email === own : !role || email !== own) {
+    return c.json({ error: role === 'owner' ? 'The workspace owner cannot leave' : 'Only the workspace owner can remove members' }, 403);
+  }
+  await c.env.DB.prepare('DELETE FROM workspace_members WHERE workspace_id = ? AND email = ?').bind(wid, email).run();
+  await closeWorkspaceSockets(c.env, wid);
+  return c.json({ ok: true });
+});
+
+apiRouter.get('/workspaces/:wid/pokkis', async (c) => {
+  const wid = c.req.param('wid');
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth || !isValidUuid(wid) || !(await workspaceRole(c.env, wid, auth.user.id))) {
+    return c.json({ error: 'Not a member of this workspace' }, 403);
+  }
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  const rows = await c.env.DB.prepare(
+    `SELECT p.id, p.type, p.title, p.updated_at, u.name AS owner_name FROM pokkis p LEFT JOIN user u ON u.id = p.owner_id
+     WHERE p.workspace_id = ? AND ${LIVE_SQL} ORDER BY p.updated_at DESC, p.id LIMIT 500`,
+  )
+    .bind(wid)
+    .all<{ id: string; type: string; title: string; updated_at: number; owner_name: string | null }>();
+  return c.json({
+    pokkis: (rows.results ?? []).map((p) => ({
+      id: p.id,
+      type: p.type,
+      title: p.title,
+      updatedAt: p.updated_at,
+      ownerName: p.owner_name,
+      url: `${appOrigin}/p/${p.id}`,
+    })),
+  });
+});
+
+// Move a pokki into a workspace (it then needs sign-in and uses the pooled limits) or back out.
+// shortcut: children of a moved canvas keep their own workspace_id; move them one by one if needed.
+apiRouter.put('/artifacts/:id/workspace', async (c) => {
+  const id = c.req.param('id');
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth || !isValidUuid(id) || !(await requireOwner(c, id))) {
+    return c.json({ error: 'Only the owner can move a Pokki' }, 403);
+  }
+  const body = (await c.req.json().catch(() => null)) as { workspaceId?: unknown } | null;
+  const wid = body?.workspaceId ?? null;
+  if (wid !== null && (typeof wid !== 'string' || !isValidUuid(wid))) {
+    return c.json({ error: 'workspaceId must be a workspace id or null' }, 400);
+  }
+  const row = (await getPokkiRow(c.env, id))!;
+  if (row.workspace_id === wid) return c.json({ id, workspaceId: wid });
+  const usage = wid ? await getWorkspaceUsage(c.env, wid) : await getUserUsage(c.env, auth.user);
+  if (!usage) return c.json({ error: 'No such workspace' }, 404);
+  if (wid && !roleAllows(await workspaceRole(c.env, wid, auth.user.id), 'editor')) {
+    return c.json({ error: 'You need editor access to that workspace' }, 403);
+  }
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  if (usage.activeArtifacts >= usage.limits.maxArtifacts || usage.storageBytes + Number(row.storage_bytes) > usage.limits.maxStorageBytes) {
+    return c.json(
+      {
+        error: `Not enough room on ${usage.limits.name} (${usage.activeArtifacts}/${usage.limits.maxArtifacts} Pokkis). Upgrade at ${appOrigin}/pricing.`,
+        code: 'QUOTA_EXCEEDED',
+        upgradeUrl: `${appOrigin}/pricing`,
+      },
+      402,
+    );
+  }
+  const expiresAt = usage.limits.retentionDays ? Date.now() + usage.limits.retentionDays * 86_400_000 : null;
+  // Moving in makes it sign-in only, so the workspace decides who sees it; moving out keeps the setting.
+  await c.env.DB.prepare(
+    `UPDATE pokkis SET workspace_id = ?, expires_at = ?, updated_at = ?,
+       require_sign_in = CASE WHEN ? IS NULL THEN require_sign_in ELSE 1 END WHERE id = ?`,
+  )
+    .bind(wid, expiresAt, Date.now(), wid, id)
+    .run();
+  await getArtifactStub(c.env, id)?.fetch('https://do.internal/retention', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expiresAt }),
+  });
+  await closeSockets(c.env, id);
+  return c.json({ id, workspaceId: wid });
 });
 
 // Per-person access (owner only): grants by verified email, plus the sign-in requirement.
@@ -1580,12 +1784,14 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
 
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
   const ownerInfo = await resolveOwnerForQuota(c.env, c.req.raw, id);
-  const limits = PLAN_LIMITS[ownerInfo?.plan ?? 'free'];
-  let usedBytes = 0;
-  if (ownerInfo && c.env.DB) {
+  const wsId = (await getPokkiRow(c.env, id))?.workspace_id ?? null;
+  const pool = wsId ? await getWorkspaceUsage(c.env, wsId) : null;
+  const limits = pool?.limits ?? PLAN_LIMITS[ownerInfo?.plan ?? 'free'];
+  let usedBytes = pool?.storageBytes ?? 0;
+  if (!pool && ownerInfo && c.env.DB) {
     const now = Date.now();
     const row = await c.env.DB.prepare(
-      'SELECT COALESCE(SUM(storage_bytes), 0) AS bytes FROM pokkis WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
+      'SELECT COALESCE(SUM(storage_bytes), 0) AS bytes FROM pokkis WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
     )
       .bind(ownerInfo.ownerId, now)
       .first<{ bytes: number }>();
@@ -1636,7 +1842,7 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
       415,
     );
   }
-  if (ownerInfo && usedBytes + bytes.byteLength > limits.maxStorageBytes) {
+  if ((pool || ownerInfo) && usedBytes + bytes.byteLength > limits.maxStorageBytes) {
     return c.json(
       {
         error: `Storage quota exceeded on ${limits.name} plan. Upgrade at ${appOrigin}/pricing.`,

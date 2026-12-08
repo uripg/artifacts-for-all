@@ -1,6 +1,7 @@
 import {
   PLAN_LIMITS,
   type AccountUsage,
+  type PlanLimits,
   type PlanTier,
   type UserProfile,
 } from '@afa/shared';
@@ -115,7 +116,7 @@ export async function getUserUsage(env: Env, user: UserProfile): Promise<Account
   const row = await env.DB.prepare(
     `SELECT COALESCE(SUM(CASE WHEN ${TOP_LEVEL_SQL} THEN 1 ELSE 0 END), 0) AS cnt, COALESCE(SUM(storage_bytes), 0) AS bytes
      FROM pokkis
-     WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+     WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
   )
     .bind(user.id, now)
     .first<{ cnt: number; bytes: number }>();
@@ -127,6 +128,29 @@ export async function getUserUsage(env: Env, user: UserProfile): Promise<Account
     activeArtifacts: Number(row?.cnt ?? 0),
     storageBytes: Number(row?.bytes ?? 0),
   };
+}
+
+// Workspace pokkis use pooled limits instead of their creator's plan: Pro limits per paid seat.
+export function workspaceLimits(seats: number): PlanLimits {
+  const pro = PLAN_LIMITS.pro;
+  return { ...pro, name: 'Team', maxArtifacts: pro.maxArtifacts * seats, maxStorageBytes: pro.maxStorageBytes * seats };
+}
+
+export async function getWorkspaceUsage(
+  env: Env,
+  workspaceId: string,
+): Promise<{ limits: PlanLimits; activeArtifacts: number; storageBytes: number } | null> {
+  const row = await env.DB.prepare(
+    `SELECT w.seats,
+       (SELECT COALESCE(SUM(CASE WHEN ${TOP_LEVEL_SQL} THEN 1 ELSE 0 END), 0) FROM pokkis
+        WHERE workspace_id = w.id AND deleted_at IS NULL) AS cnt,
+       (SELECT COALESCE(SUM(storage_bytes), 0) FROM pokkis WHERE workspace_id = w.id AND deleted_at IS NULL) AS bytes
+     FROM workspaces w WHERE w.id = ?`,
+  )
+    .bind(workspaceId)
+    .first<{ seats: number; cnt: number; bytes: number }>();
+  if (!row) return null;
+  return { limits: workspaceLimits(Number(row.seats)), activeArtifacts: Number(row.cnt), storageBytes: Number(row.bytes) };
 }
 
 export async function createCliToken(

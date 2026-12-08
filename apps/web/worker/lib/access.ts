@@ -67,15 +67,14 @@ export async function resolveAccess(env: Env, request: Request, id: string): Pro
   if (auth.user.id === row.owner_id) {
     return { exists: true, gated, role: 'owner', editSecret: row.edit_secret };
   }
-  // Grants match the account's verified email only.
-  const grant = await env.DB.prepare(
-    `SELECT g.role FROM pokki_grants g
-     JOIN user u ON lower(u.email) = g.email
-     WHERE g.pokki_id = ? AND u.id = ? AND u.email_verified = 1`,
-  )
+  // Grants and workspace membership match the account's verified email only; the highest role wins.
+  const roles = await env.DB.prepare('SELECT role FROM pokki_roles WHERE pokki_id = ? AND user_id = ?')
     .bind(id, auth.user.id)
-    .first<{ role: string }>();
-  const role = grant && isGrantRole(grant.role) ? grant.role : null;
+    .all<{ role: string }>();
+  const role = (roles.results ?? [])
+    .map((r) => r.role)
+    .filter(isGrantRole)
+    .reduce<GrantRole | null>((best, r) => (best && RANK[best] >= RANK[r] ? best : r), null);
   return {
     exists: true,
     gated,
