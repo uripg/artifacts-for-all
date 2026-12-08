@@ -183,6 +183,29 @@ async function resolveOwnerForQuota(
   return null;
 }
 
+// Live pokkis under the top-level pokki above id (walking up and down at most 10 levels).
+export async function countTreeChildren(db: D1Database, id: string): Promise<number> {
+  const row = await db
+    .prepare(
+      `WITH RECURSIVE up(id, d) AS (
+         SELECT ?1, 0
+         UNION
+         SELECT e.parent_id, up.d + 1 FROM pokki_edges e JOIN up ON e.child_id = up.id WHERE up.d < 10
+       ),
+       root(id) AS (SELECT id FROM up ORDER BY d DESC LIMIT 1),
+       down(id, d) AS (
+         SELECT id, 0 FROM root
+         UNION
+         SELECT e.child_id, down.d + 1 FROM pokki_edges e JOIN down ON e.parent_id = down.id WHERE down.d < 10
+       )
+       SELECT COUNT(DISTINCT p.id) AS n FROM down JOIN pokkis p ON p.id = down.id AND ${LIVE_SQL}
+       WHERE down.id NOT IN (SELECT id FROM root)`,
+    )
+    .bind(id)
+    .first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
+
 const SUB_ARTIFACT_DEFAULT_SIZES: Record<ArtifactType, { width: number; height: number }> = {
   doc: { width: 520, height: 420 },
   sheet: { width: 640, height: 420 },
@@ -236,20 +259,16 @@ export async function createCanvasSubArtifact(params: {
   const ownerInfo = await resolveOwnerForQuota(env, request, parentId);
   let childExpiresAt: number | null = null;
   if (ownerInfo) {
+    // Children do not use the plan cap; a fair-use ceiling per top-level pokki holds instead (D-01).
     const limits = PLAN_LIMITS[ownerInfo.plan];
     const now = Date.now();
-    const countRow = await env.DB.prepare(
-      'SELECT COUNT(*) AS cnt FROM pokkis WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
-    )
-      .bind(ownerInfo.ownerId, now)
-      .first<{ cnt: number }>();
-    const activeCount = Number(countRow?.cnt ?? 0);
-    if (activeCount >= limits.maxArtifacts) {
+    const children = await countTreeChildren(env.DB, parentId);
+    if (children >= limits.maxChildrenPerPokki) {
       return {
         status: 402,
         body: {
-          error: `Plan limit reached (${activeCount}/${limits.maxArtifacts} Pokkis on ${limits.name}). Upgrade at ${appOrigin}/pricing.`,
-          code: 'QUOTA_EXCEEDED',
+          error: `Fair-use ceiling reached: ${children}/${limits.maxChildrenPerPokki.toLocaleString('en-US')} children under one top-level pokki on ${limits.name}. Remove some, start a new top-level pokki, or upgrade at ${appOrigin}/pricing.`,
+          code: 'CHILD_LIMIT_EXCEEDED',
           upgradeUrl: `${appOrigin}/pricing`,
         },
       };

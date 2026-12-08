@@ -103,10 +103,17 @@ export async function resolveAuthUser(
   return { user: mapUserRow(row), authMethod: 'session' };
 }
 
+// A pokki inside an older live canvas of the same owner does not count toward the plan cap (D-01);
+// its storage does. "Older" keeps cycles (A in B, B in A) from making every member free.
+export const TOP_LEVEL_SQL = `NOT EXISTS (
+  SELECT 1 FROM pokki_edges e JOIN pokkis par ON par.id = e.parent_id
+  WHERE e.child_id = pokkis.id AND par.owner_id = pokkis.owner_id AND par.deleted_at IS NULL
+    AND (par.created_at < pokkis.created_at OR (par.created_at = pokkis.created_at AND par.id < pokkis.id)))`;
+
 export async function getUserUsage(env: Env, user: UserProfile): Promise<AccountUsage> {
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS cnt, COALESCE(SUM(storage_bytes), 0) AS bytes
+    `SELECT COALESCE(SUM(CASE WHEN ${TOP_LEVEL_SQL} THEN 1 ELSE 0 END), 0) AS cnt, COALESCE(SUM(storage_bytes), 0) AS bytes
      FROM pokkis
      WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
   )

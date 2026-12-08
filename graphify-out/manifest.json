@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796699246.6396937,
-    "seen": 1796699372.6481898,
-    "ast_hash": "40a4456766bf5114fe9d2dfe70b5fe72",
+    "mtime": 1796700031.0975063,
+    "seen": 1796700099.4783921,
+    "ast_hash": "7839eb2d690e978ce63eeef213e0a3c4",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
-    "mtime": 1796699404.5328453,
-    "seen": 1796699618.8800309,
-    "ast_hash": "7dc2d5307655cb1d1f62c58811332c98",
+    "mtime": 1796700030.8385077,
+    "seen": 1796700099.478826,
+    "ast_hash": "108f9029ed677c786da37e91b4ff18a6",
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
@@ -576,9 +576,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/lib/auth.ts": {
-    "mtime": 1796682984.0754714,
-    "seen": 1796684744.575259,
-    "ast_hash": "3cad50187a4e332f0fcc507af7a1cfc2",
+    "mtime": 1796700059.400356,
+    "seen": 1796700099.4782286,
+    "ast_hash": "3806513e0cc4f8854f6904b698de803c",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/betterAuth.ts": {
@@ -921,6 +921,12 @@
     "mtime": 1796699677.8623848,
     "seen": 1796699964.6795886,
     "ast_hash": "f6cfc7aeddf17e66510c904100772419",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/caps.test.ts": {
+    "mtime": 1796700059.4983556,
+    "seen": 1796700099.4778376,
+    "ast_hash": "70a52b9dfd35c19c21b53727bc708221",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

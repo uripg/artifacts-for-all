@@ -1452,7 +1452,10 @@ export interface PlanLimits {
   name: string;
   priceMonthlyUsd: number;
   priceYearlyUsd: number;
+  // Top-level pokkis only; children inside a canvas do not count (D-01).
   maxArtifacts: number;
+  // Fair-use ceiling on children under one top-level pokki (D-01).
+  maxChildrenPerPokki: number;
   maxStorageBytes: number;
   maxUploadBytes: number;
   retentionDays: number | null;
@@ -1468,6 +1471,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
     priceMonthlyUsd: 0,
     priceYearlyUsd: 0,
     maxArtifacts: 15,
+    maxChildrenPerPokki: 100,
     maxStorageBytes: 250 * MB,
     maxUploadBytes: 10 * MB,
     retentionDays: 14,
@@ -1478,6 +1482,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
     priceMonthlyUsd: 5,
     priceYearlyUsd: 48,
     maxArtifacts: 150,
+    maxChildrenPerPokki: 10_000,
     maxStorageBytes: 5 * GB,
     maxUploadBytes: 50 * MB,
     retentionDays: null,
@@ -1488,6 +1493,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
     priceMonthlyUsd: 15,
     priceYearlyUsd: 144,
     maxArtifacts: 1000,
+    maxChildrenPerPokki: 10_000,
     maxStorageBytes: 50 * GB,
     maxUploadBytes: 100 * MB,
     retentionDays: null,
