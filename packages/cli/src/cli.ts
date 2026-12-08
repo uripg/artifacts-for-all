@@ -209,6 +209,36 @@ function commentLine(c: Comment): string {
   return `${c.id} · ${c.author} (${c.role})${tags ? ` [${tags}]` : ''}: ${JSON.stringify(c.body.replace(/\s*\n\s*/g, ' '))}`;
 }
 
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// A JSON array of ops, {"ops": [...]}, or JSONL (one op per line).
+function parseOps(text: string): unknown[] {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (Array.isArray(parsed)) return parsed;
+    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { ops?: unknown }).ops)) {
+      return (parsed as { ops: unknown[] }).ops;
+    }
+    return [parsed];
+  } catch {
+    return text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l, i) => {
+        try {
+          return JSON.parse(l) as unknown;
+        } catch {
+          throw new Error(`ops line ${i + 1} is not JSON`);
+        }
+      });
+  }
+}
+
 function positionalId(args: string[]): string {
   const id = args[0];
   if (!id || id.startsWith('--')) throw new Error('Missing Pokki ID');
@@ -259,6 +289,8 @@ Usage:
   pokki get <id> [--json] [--files <a.html,b.css>]   (agent view: Markdown with {#addresses} and open comments; --json for raw data)
   pokki push <id> --file <path> [--title <title>] [--message <msg>] [--base <version>]
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
+  pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]   (atomic structured edits: replace, set, insert, remove)
+  pokki set <id> <pointer> <value> [--base <version>]   (one field, e.g. pokki set <id> /cards/c2/title '"Ship it"')
   pokki comments --all [--unresolved]   (comments across all your pokkis)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
@@ -1142,6 +1174,40 @@ async function main() {
     const comments = (res.data.comments as Comment[]) || [];
     for (const c of comments) console.log(commentLine(c));
     if (!comments.length) console.log('no comments');
+    return;
+  }
+
+  if (cmd === 'edit' || cmd === 'set') {
+    const id = subcmd;
+    const { positionals, flags } = parseFlags(rest);
+    let ops: unknown[];
+    if (cmd === 'set') {
+      const [pointer, raw] = positionals;
+      if (!id || pointer === undefined || raw === undefined) {
+        throw new Error('Usage: pokki set <id> <pointer> <value> [--base <version>]  (value is JSON, else a string)');
+      }
+      let value: unknown = raw;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        // not JSON: a plain string
+      }
+      ops = [{ op: 'set', pointer, value }];
+    } else {
+      const src = strFlag(flags, 'ops');
+      if (!id || !src) throw new Error('Usage: pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]');
+      const text = src === '-' ? await readStdin() : await fs.readFile(src, 'utf8');
+      ops = parseOps(text);
+    }
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/ops`, {
+      method: 'POST',
+      headers: authWriteHeaders(cfg, id, flags),
+      body: JSON.stringify({ ops, base: baseVersion(flags), author: cfg.user?.name || 'pokki-cli' }),
+    }).catch((err: Error & { keepLines?: boolean }) => {
+      // One line: the conflict, not its diff (see it with pokki get <id>).
+      throw err.keepLines ? new Error(err.message.split('\n')[0]) : err;
+    });
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 

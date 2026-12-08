@@ -58,6 +58,15 @@ All commands accept `--json` for structured JSON output.
   `pokki comments <id> [--unresolved] [--json]`
   `pokki reply <id> <commentId> --body "<response>" [--resolve]`
 
+## Small edits (cheapest)
+
+Read with `pokki get <id>` (the header has the version), then edit with `--base <version>` so a newer human edit is never overwritten; on a conflict, re-read and retry.
+
+- `pokki set <id> <pointer> <value> --base 7`: one field. Value is JSON, else a string: `pokki set <id> /cards/c2/title "Ship it"`.
+- `pokki edit <id> --ops ops.json --base 7` (or `--ops -` from stdin): several edits in one version, all or nothing. Ops: `{"op":"replace","find":"old","replace":"new"}` (doc markdown or app entry file by default; add `"pointer"` elsewhere), `{"op":"set","pointer":"/cards/c2/priority","value":"high"}`, `{"op":"insert","pointer":"/cards/-","value":{...}}`, `{"op":"remove","pointer":"/cards/c3"}`.
+- Pointers are JSON pointers; an array step can be an element's id or an app file's path (`/cards/c2/title`, `/files/index.html/content`, `/slides/s1/notes`), matching the `{#card-c2}` addresses in `pokki get`.
+- Every write answers in one line: `ok 3f2b8a52 v8`.
+
 ## Design System (built-in type)
 
 Before you build UI pokkis (apps, slides, canvas HTML) for a project, look for its design system:
