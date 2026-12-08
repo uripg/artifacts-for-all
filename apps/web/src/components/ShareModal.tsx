@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckIcon, CopyIcon, LockIcon, PencilIcon, RefreshCwIcon, TerminalIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -31,6 +31,8 @@ export function ShareModal({
   onClose,
 }: ShareModalProps) {
   const [copied, setCopied] = useState<string | null>(null);
+  const copiedTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
   const [rotating, setRotating] = useState(false);
   const [rotateError, setRotateError] = useState<string | null>(null);
 
@@ -53,7 +55,8 @@ export function ShareModal({
   const copy = async (key: string, text: string) => {
     await navigator.clipboard.writeText(text);
     setCopied(key);
-    setTimeout(() => setCopied(null), 1500);
+    clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => setCopied(null), 1500);
   };
 
   return (

@@ -8,6 +8,12 @@ import { ProviderButtons } from '@/components/brand/providers';
 import { CodeChip, ThemeToggle, initials } from '@/components/brand/site';
 import { approveDeviceCode, getMe, signInWith, type AuthMeResponse } from '../lib/api.js';
 
+/** Normalizes a typed device code to the XXXX-XXXX form the worker issues (crypto.ts randomHumanCode), or null. */
+export function normalizeDeviceCode(raw: string): string | null {
+  const s = raw.trim().toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-HJ-NP-Z2-9]{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4)}` : null;
+}
+
 interface CliAuthPageProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -22,12 +28,14 @@ export function CliAuthPage({ theme, onToggleTheme, onNavigate }: CliAuthPagePro
   const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [approved, setApproved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<{ ok: true } | { ok: false; error: string } | null>(null);
+  const approved = outcome?.ok === true;
+  const error = outcome && !outcome.ok ? outcome.error : null;
 
   useEffect(() => {
     getMe()
       .then((res) => setAuthState(res))
+      .catch(() => setOutcome({ ok: false, error: 'Could not check your session. Reload the page to try again.' }))
       .finally(() => setLoading(false));
   }, []);
 
@@ -35,13 +43,15 @@ export function CliAuthPage({ theme, onToggleTheme, onNavigate }: CliAuthPagePro
 
   const handleApprove = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    const normalized = normalizeDeviceCode(code);
+    if (!normalized) return setOutcome({ ok: false, error: 'Enter the 8-character code from your terminal, like ABCD-2345.' });
+    setOutcome(null);
     setSubmitting(true);
     try {
-      await approveDeviceCode(code, label);
-      setApproved(true);
+      await approveDeviceCode(normalized, label);
+      setOutcome({ ok: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authorization failed');
+      setOutcome({ ok: false, error: err instanceof Error ? err.message : 'Authorization failed' });
     } finally {
       setSubmitting(false);
     }
@@ -105,6 +115,12 @@ export function CliAuthPage({ theme, onToggleTheme, onNavigate }: CliAuthPagePro
               {!user ? (
                 <>
                   {code && <CodeDisplay code={code} />}
+                  {error && (
+                    <Alert variant="destructive">
+                      <AlertCircleIcon />
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
                   <ProviderButtons
                     size="lg"
                     enabled={authState?.providers ?? null}

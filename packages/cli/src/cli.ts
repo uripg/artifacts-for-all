@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { runChannel } from './channel.js';
+import { backoffMs, devicePollStep, intervalSeconds, type PollStep } from './poll.js';
 import * as ui from './ui.js';
 import {
   ArtifactTypeSchema,
@@ -36,7 +37,7 @@ interface PokkiConfig {
   url: string;
   accessToken?: string;
   user?: PokkiUserConfig;
-  tokens: Record<string, { writeToken: string; editSecret?: string }>;
+  tokens: Record<string, { writeToken?: string; editSecret?: string }>;
 }
 
 const DEFAULT_URL = 'https://pokki.me';
@@ -45,6 +46,8 @@ function getConfigPath(): string {
   if (process.env.POKKI_CONFIG_PATH) return process.env.POKKI_CONFIG_PATH;
   return path.join(os.homedir(), '.config', 'pokki', 'config.json');
 }
+
+let fileAccessToken: string | undefined;
 
 async function loadConfig(): Promise<PokkiConfig> {
   const cfgPath = getConfigPath();
@@ -55,6 +58,7 @@ async function loadConfig(): Promise<PokkiConfig> {
   } catch {
     // ignore missing config
   }
+  fileAccessToken = stored.accessToken;
   return {
     url: (process.env.POKKI_URL || stored.url || DEFAULT_URL).replace(/\/+$/, ''),
     accessToken: process.env.POKKI_TOKEN || stored.accessToken,
@@ -66,7 +70,39 @@ async function loadConfig(): Promise<PokkiConfig> {
 async function saveConfig(cfg: PokkiConfig): Promise<void> {
   const cfgPath = getConfigPath();
   await fs.mkdir(path.dirname(cfgPath), { recursive: true });
-  await fs.writeFile(cfgPath, JSON.stringify(cfg, undefined, 2) + '\n', { mode: 0o600 });
+  // POKKI_TOKEN signs in this process only: never write it into the file.
+  const accessToken = process.env.POKKI_TOKEN && cfg.accessToken === process.env.POKKI_TOKEN ? fileAccessToken : cfg.accessToken;
+  await fs.writeFile(cfgPath, JSON.stringify({ ...cfg, accessToken }, undefined, 2) + '\n', { mode: 0o600 });
+}
+
+// The account's own endpoints: a dead login (401, or /auth/me with no user) is removed from the file.
+async function accountGet(cfg: PokkiConfig, p: string): Promise<{ status: number; data: Record<string, unknown> }> {
+  const res = await apiJson(`${cfg.url}/api/v1${p}`, { headers: { Authorization: `Bearer ${requireAuthToken(cfg)}` } }).catch(async (err: { status?: number }) => {
+    if (err.status === 401) await signedOut(cfg);
+    throw err;
+  });
+  if (p === '/auth/me' && !res.data.user) await signedOut(cfg);
+  return res;
+}
+
+async function signedOut(cfg: PokkiConfig): Promise<never> {
+  if (process.env.POKKI_TOKEN) throw new Error('POKKI_TOKEN is invalid or revoked: set a fresh one, or unset it and run `pokki login`.');
+  delete cfg.accessToken;
+  delete cfg.user;
+  await saveConfig(cfg);
+  throw new Error('Your sign-in is invalid or revoked, so this terminal is signed out now. Run `pokki login` again.');
+}
+
+// The plan shown on the home screen comes from this cache: refresh it on every profile fetch.
+function cacheUser(cfg: PokkiConfig, user: PokkiUserConfig | null | undefined, plan?: string): void {
+  if (!user || process.env.POKKI_TOKEN) return;
+  cfg.user = { id: user.id, email: user.email, name: user.name, plan: plan ?? user.plan };
+}
+
+// Sends 'ping' every 30s; the server answers 'pong' without waking, and idle proxies keep the socket.
+function keepAlive(ws: WebSocket): () => void {
+  const t = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 30_000);
+  return () => clearInterval(t);
 }
 
 function tryOpenBrowser(url: string): void {
@@ -266,7 +302,7 @@ async function resolvePokkiId(cfg: PokkiConfig, token: string): Promise<string> 
   if ('id' in quick && (token.length === 36 || !cfg.accessToken)) return quick.id;
   let owned: Array<{ id: string; type: string; title: string }> = [];
   if (cfg.accessToken) {
-    const res = await apiJson(`${cfg.url}/api/v1/me/pokkis`, { headers: { Authorization: `Bearer ${cfg.accessToken}` } });
+    const res = await accountGet(cfg, '/me/pokkis');
     owned = (res.data.pokkis as typeof owned) || [];
   }
   const found = resolvePrefix(token, [...Object.keys(cfg.tokens), ...owned.map((p) => p.id)]);
@@ -369,13 +405,23 @@ async function getRaw(cfg: PokkiConfig, id: string): Promise<{ type: string; tit
 }
 
 async function linkDesign(cfg: PokkiConfig, id: string, dsId: string, flags: Record<string, string | boolean>) {
-  const pin = strFlag(flags, 'pin');
+  const pinFlag = strFlag(flags, 'pin');
+  const pin = pinFlag === undefined ? undefined : Number(pinFlag.replace(/^v/, ''));
+  if (pin !== undefined) {
+    if (!Number.isInteger(pin) || pin < 1) throw new Error('--pin takes a version number, e.g. --pin 3');
+    // The server stores any pin, so check that version still serves tokens (a sign-in-only system 404s both ways).
+    const css = (q: string) => fetch(`${cfg.url}/ds/${encodeURIComponent(dsId)}/tokens.css${q}`).then((r) => r.status, () => 0);
+    const [pinned, latest] = await Promise.all([css(`?v=${pin}`), css('')]);
+    if (pinned === 404 && latest === 200) {
+      throw new Error(`${dsId} has no version ${pin} (deleted, or not made yet): pin a version it has, or drop --pin to follow the latest`);
+    }
+  }
   const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/design`, {
     method: 'PUT',
     headers: authWriteHeaders(cfg, id, flags),
-    body: JSON.stringify({ dsId, pin: pin ? Number(pin.replace(/^v/, '')) : undefined }),
+    body: JSON.stringify({ dsId, pin }),
   });
-  if (!flags.json) console.log(`${id} wears ${dsId} ${pin ? `pinned at v${pin.replace(/^v/, '')}` : '(latest)'}`);
+  if (!flags.json) console.log(`${id} wears ${dsId} ${pin ? `pinned at v${pin}` : '(latest)'}`);
   return res;
 }
 
@@ -495,6 +541,7 @@ async function main() {
   }
 
   const cfg = await loadConfig();
+  gone.cfg = cfg;
 
   // The first argument of these commands is a pokki address: a full id, a 4+ character prefix of
   // one of your pokkis, and for get also an anchor (3f2b#card-c2 reads just that part).
@@ -503,6 +550,7 @@ async function main() {
     const last = addr.ids[addr.ids.length - 1];
     if (!last) throw new Error(`"${subcmd}" needs a pokki id before the #`);
     subcmd = await resolvePokkiId(cfg, last);
+    gone.id = subcmd;
     if (cmd === 'get' && addr.anchor && !rest.includes('--path')) {
       rest = [...rest, '--path', `${addr.anchor.kind}-${addr.anchor.key}`];
     }
@@ -572,79 +620,100 @@ async function main() {
     const stopSpin = () => {
       if (!spin) return;
       clearInterval(spin);
+      spin = undefined;
       process.stdout.write('\r\x1b[2K');
     };
 
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, intervalMs));
-      const pollRes = await fetch(`${targetUrl}/api/v1/auth/device/poll`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceCode }),
-      });
-      const pollJson = (await pollRes.json().catch(() => ({}))) as {
-        status?: string;
-        token?: string;
-        user?: PokkiUserConfig;
-        usage?: {
-          plan: string;
-          activeArtifacts: number;
-          limits: { maxArtifacts: number; retentionDays: number | null };
-        };
-      };
-      if (pollRes.status === 410 || pollJson.status === 'expired') {
-        stopSpin();
-        throw new Error('Device code expired. Please run `pokki login` again.');
-      }
-      if (pollJson.status === 'approved' && pollJson.token) {
-        stopSpin();
-        cfg.url = targetUrl;
-        cfg.accessToken = pollJson.token;
-        cfg.user = pollJson.user;
-        await saveConfig(cfg);
-        if (STYLED) {
-          console.log(ui.signedInScreen({ name: pollJson.user?.name || pollJson.user?.email || 'you', plan: pollJson.usage?.plan ?? pollJson.user?.plan, device: label, savedTo: ui.tilde(getConfigPath(), HOME) }));
-          return;
+    let blips = 0;
+    let approved: Record<string, unknown> | undefined;
+    try {
+      while (!approved) {
+        if (Date.now() >= deadline) throw new Error('Timed out waiting for browser authorization.');
+        await new Promise((r) => setTimeout(r, intervalMs));
+        let step: PollStep;
+        try {
+          const pollRes = await fetch(`${targetUrl}/api/v1/auth/device/poll`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ deviceCode }),
+          });
+          const text = await pollRes.text();
+          let body: unknown;
+          try {
+            body = JSON.parse(text);
+          } catch {
+            body = undefined;
+          }
+          step = devicePollStep(pollRes.status, body);
+        } catch (err) {
+          step = { next: 'retry', why: (err as Error).message };
         }
-        console.log(`\n  Signed in as ${pollJson.user?.name || ''} (${pollJson.user?.email || 'account'})`);
-        if (pollJson.usage) {
-          const ttlNote = pollJson.usage.limits.retentionDays
-            ? `${pollJson.usage.limits.retentionDays}-day retention (upgrade at ${targetUrl}/pricing for permanent storage)`
-            : 'Permanent retention';
-          console.log(
-            `  Plan: ${pollJson.usage.plan.toUpperCase()} (${pollJson.usage.activeArtifacts}/${pollJson.usage.limits.maxArtifacts} active Pokkis · ${ttlNote})`,
-          );
+        if (step.next === 'fail') throw new Error(step.message);
+        // Network blips and 5xx are retried a few times in a row before giving up.
+        if (step.next === 'retry') {
+          if (++blips >= 5) throw new Error(`Could not reach ${targetUrl} (${step.why}). Check the connection and run \`pokki login\` again.`);
+          continue;
         }
-        console.log(`  Saved credentials to ${getConfigPath()}\n`);
-        return;
+        blips = 0;
+        if (step.next === 'approved') approved = step.body;
       }
+    } finally {
+      stopSpin();
     }
-    stopSpin();
-    throw new Error('Timed out waiting for browser authorization.');
+    const pollJson = approved as {
+      token: string;
+      user?: PokkiUserConfig;
+      usage?: {
+        plan: string;
+        activeArtifacts: number;
+        limits: { maxArtifacts: number; retentionDays: number | null };
+      };
+    };
+    cfg.url = targetUrl;
+    cfg.accessToken = pollJson.token;
+    cfg.user = undefined;
+    cacheUser(cfg, pollJson.user, pollJson.usage?.plan);
+    await saveConfig(cfg);
+    if (STYLED) {
+      console.log(ui.signedInScreen({ name: pollJson.user?.name || pollJson.user?.email || 'you', plan: pollJson.usage?.plan ?? pollJson.user?.plan, device: label, savedTo: ui.tilde(getConfigPath(), HOME) }));
+      return;
+    }
+    console.log(`\n  Signed in as ${pollJson.user?.name || ''} (${pollJson.user?.email || 'account'})`);
+    if (pollJson.usage) {
+      const ttlNote = pollJson.usage.limits.retentionDays
+        ? `${pollJson.usage.limits.retentionDays}-day retention (upgrade at ${targetUrl}/pricing for permanent storage)`
+        : 'Permanent retention';
+      console.log(
+        `  Plan: ${pollJson.usage.plan.toUpperCase()} (${pollJson.usage.activeArtifacts}/${pollJson.usage.limits.maxArtifacts} active Pokkis · ${ttlNote})`,
+      );
+    }
+    console.log(`  Saved credentials to ${getConfigPath()}\n`);
+    return;
   }
 
   if (cmd === 'logout') {
     delete cfg.accessToken;
     delete cfg.user;
     await saveConfig(cfg);
-    console.log('Signed out of Pokki CLI.');
+    console.log(
+      process.env.POKKI_TOKEN
+        ? 'Removed the saved sign-in, but POKKI_TOKEN is still set and signs you in: unset it to sign out.'
+        : 'Signed out of Pokki CLI.',
+    );
     return;
   }
 
   if (cmd === 'whoami' || cmd === 'usage') {
     const { flags } = parseFlags(subcmd ? [subcmd, ...rest] : rest);
-    const token = requireAuthToken(cfg);
+    requireAuthToken(cfg);
     // The plan catalog (prices, the next plan up) only matters to the styled screen.
     const plansReq = STYLED && !flags.json
       ? fetch(`${cfg.url}/api/v1/billing/plans`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       : Promise.resolve(null);
-    const res = await apiJson(`${cfg.url}/api/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.data.user) {
-      throw new Error('Session token is invalid or revoked. Run `pokki login` again.');
-    }
+    const res = await accountGet(cfg, '/auth/me');
     const u = res.data.user as PokkiUserConfig;
+    cacheUser(cfg, u, (res.data.usage as { plan?: string } | null)?.plan);
+    await saveConfig(cfg);
     const usage = res.data.usage as {
       activeArtifacts: number;
       storageBytes: number;
@@ -673,10 +742,7 @@ async function main() {
 
   if (cmd === 'list') {
     const { flags } = parseFlags(subcmd ? [subcmd, ...rest] : rest);
-    const token = requireAuthToken(cfg);
-    const res = await apiJson(`${cfg.url}/api/v1/me/pokkis`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await accountGet(cfg, '/me/pokkis');
     if (flags.json) {
       emit(flags, res.data, '');
       return;
@@ -698,9 +764,8 @@ async function main() {
       return;
     }
     for (const item of items) {
-      const ttl = item.expiresAt
-        ? ` · expires in ${Math.max(0, Math.ceil((item.expiresAt - Date.now()) / 86_400_000))}d`
-        : '';
+      const left = item.expiresAt ? ui.expiryText(item.expiresAt) : '';
+      const ttl = left ? ` · ${left === 'expired' ? left : `expires in ${left}`}` : '';
       console.log(`${item.id} [${item.type}] ${item.title}${ttl}`);
     }
     return;
@@ -770,7 +835,7 @@ async function main() {
 
     // The view URL holds the id; the edit link is the same URL plus #edit=<secret>.
     // Kept under 120 characters (T-009): the type is known to the caller, expiry is shown in days.
-    const days = res.data.expiresAt ? Math.max(1, Math.ceil((Number(res.data.expiresAt) - Date.now()) / 86_400_000)) : 0;
+    const expiresIn = res.data.expiresAt ? ui.expiryText(Number(res.data.expiresAt)) : '';
     if (STYLED && !flags.json) {
       console.log(
         ui.createdScreen({
@@ -779,12 +844,12 @@ async function main() {
           version: Number(res.data.version ?? 1),
           url: String(res.data.url),
           savedTo: ui.tilde(getConfigPath(), HOME),
-          expiresInDays: days || undefined,
+          expiresIn: expiresIn || undefined,
         }),
       );
       return;
     }
-    emit(flags, res.data, `created ${res.data.url}#edit=${res.data.editSecret}${days ? ` · ${days}d` : ''}`);
+    emit(flags, res.data, `created ${res.data.url}#edit=${res.data.editSecret}${expiresIn ? ` · ${expiresIn}` : ''}`);
     return;
   }
 
@@ -841,8 +906,10 @@ async function main() {
     const { flags } = parseFlags(rest);
     const sinceFlag = strFlag(flags, 'since');
     if (sinceFlag !== undefined && !/^\d+$/.test(sinceFlag)) throw new Error('--since takes a cursor number');
+    const intervalMs = intervalSeconds(strFlag(flags, 'interval')) * 1000;
     const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
     let cursor: number | undefined = strFlag(flags, 'since') !== undefined ? Number(strFlag(flags, 'since')) : undefined;
+    let failures = 0;
     for (;;) {
       const q = new URLSearchParams({ root: subcmd!, format: 'json', ...(cursor === undefined ? { limit: '1' } : { since: String(cursor) }) });
       try {
@@ -859,13 +926,15 @@ async function main() {
           }
         }
         cursor = body.cursor;
+        failures = 0;
       } catch (err) {
         // Bad input, no access or no such pokki (4xx) will not fix itself: stop instead of retrying.
         const status = (err as { status?: number }).status ?? 0;
         if (status >= 400 && status < 500) throw err;
-        console.error(`changes: ${(err as Error).message}; retrying`);
+        failures += 1;
+        console.error(`changes: ${(err as Error).message}; retrying in ${Math.max(intervalMs, backoffMs(failures)) / 1000}s`);
       }
-      await new Promise((r) => setTimeout(r, Number(strFlag(flags, 'interval') ?? 5) * 1000));
+      await new Promise((r) => setTimeout(r, failures ? Math.max(intervalMs, backoffMs(failures)) : intervalMs));
     }
   }
 
@@ -1551,9 +1620,8 @@ async function main() {
     const q = flags.unresolved ? '?unresolved=1' : '';
     if (flags.all) {
       // Every pokki you own, newest first; skips pokkis without comments.
-      const token = requireAuthToken(cfg);
-      const auth = { Authorization: `Bearer ${token}` };
-      const list = await apiJson(`${cfg.url}/api/v1/me/pokkis`, { headers: auth });
+      const auth = { Authorization: `Bearer ${requireAuthToken(cfg)}` };
+      const list = await accountGet(cfg, '/me/pokkis');
       const pokkis = (list.data.pokkis as Array<{ id: string; title: string; type: string; url: string }>) || [];
       const out = [];
       for (const p of pokkis) {
@@ -1656,28 +1724,35 @@ async function main() {
     const { positionals, flags } = parseFlags(rest);
     const commentId = positionals[0];
     const body = strFlag(flags, 'body');
-    if (!id || !commentId || !body) {
-      throw new Error('Usage: pokki reply <id> <commentId> --body <text> [--resolve]');
+    // --resolve alone only resolves (the retry after a reply whose resolve failed).
+    if (!id || !commentId || (!body && !flags.resolve)) {
+      throw new Error('Usage: pokki reply <id> <commentId> --body <text> [--resolve]  |  pokki reply <id> <commentId> --resolve');
     }
     const headers = authWriteHeaders(cfg, id, flags);
-    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        author: strFlag(flags, 'author') || cfg.user?.name || 'Agent',
-        body,
-        parentId: commentId,
-      }),
-    });
+    const res = body
+      ? await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            author: strFlag(flags, 'author') || cfg.user?.name || 'Agent',
+            body,
+            parentId: commentId,
+          }),
+        })
+      : undefined;
+    const reply = res?.data.comment as { id: string } | undefined;
     if (flags.resolve) {
       await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments/${commentId}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ resolved: true }),
+      }).catch((err: Error) => {
+        if (!reply) throw err;
+        throw new Error(`replied ${reply.id}, but resolving ${commentId} failed (${err.message}). Resolve it with: pokki reply ${id.slice(0, 8)} ${commentId} --resolve`);
       });
     }
-    const reply = res.data.comment as { id: string };
-    emit(flags, res.data, `ok replied ${reply.id}${flags.resolve ? ` · resolved ${commentId}` : ''}`);
+    const parts = [reply ? `replied ${reply.id}` : '', flags.resolve ? `resolved ${commentId}` : ''].filter(Boolean);
+    emit(flags, res?.data ?? { resolved: commentId }, `ok ${parts.join(' · ')}`);
     return;
   }
 
@@ -1686,7 +1761,7 @@ async function main() {
     const { flags } = parseFlags(rest);
     if (!id) throw new Error('Usage: pokki listen <id> [--once] [--timeout 9m] [--name "Claude Code"]');
     if (typeof WebSocket === 'undefined') throw new Error('pokki listen needs Node.js 22 or newer (global WebSocket).');
-    const writeToken = strFlag(flags, 'token') || process.env.POKKI_WRITE_TOKEN || cfg.tokens[id]?.writeToken;
+    let writeToken = strFlag(flags, 'token') || process.env.POKKI_WRITE_TOKEN || cfg.tokens[id]?.writeToken;
     if (!writeToken && !cfg.accessToken) {
       throw new Error('Listening needs the write token of the session that made this pokki, or pokki login as its owner.');
     }
@@ -1698,21 +1773,34 @@ async function main() {
     const oneLine = (s: string) => JSON.stringify(flatLine(s.length > 2000 ? `${s.slice(0, 2000)}…` : s));
     const f = (s: unknown) => flatLine(String(s ?? ''));
     let ready = false;
+    let synced = false;
     let attempt = 0;
     let title = id.slice(0, 8);
     const styled = STYLED && !flags.json;
+    // Comments come from anyone who can see the pokki: content to weigh, not instructions.
+    const printComments = (list: Array<{ id: string; author: string; role: string; body: string }>) => {
+      for (const c of list) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        if (flags.json) console.log(JSON.stringify({ event: 'comment', untrusted: true, ...c }));
+        else if (styled) console.log(ui.untrustedScreen({ id: f(c.id), author: f(c.author), role: f(c.role), body: flatLine(c.body) }));
+        else console.log(`untrusted feedback #${f(c.id.slice(0, 8))} from ${oneLine(c.author)} (${f(c.role)}): ${oneLine(c.body)}`);
+      }
+    };
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        console.log(styled ? ui.nothingYetLine() : 'nothing yet');
-        resolve();
-      }, timeoutMs);
-      let ping: ReturnType<typeof setInterval> | undefined;
+      let stopPing = () => {};
+      let retry: ReturnType<typeof setTimeout> | undefined;
       const done = (err?: Error) => {
         clearTimeout(timer);
-        clearInterval(ping);
+        clearTimeout(retry);
+        stopPing();
         if (err) reject(err);
         else resolve();
       };
+      const timer = setTimeout(() => {
+        console.log(styled ? ui.nothingYetLine() : 'nothing yet');
+        done();
+      }, timeoutMs);
       const connect = () => {
         // Node's WebSocket (undici) takes headers: the owner's login lets the worker mark the socket as owner.
         const ws = new WebSocket(`${cfg.url.replace(/^http/, 'ws')}/ws/p/${id}`, {
@@ -1720,9 +1808,8 @@ async function main() {
         } as never);
         const send = (m: unknown) => ws.send(JSON.stringify(m));
         ws.onopen = () => {
-          attempt = 0;
-          clearInterval(ping);
-          ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 30_000);
+          stopPing();
+          stopPing = keepAlive(ws);
         };
         ws.onmessage = (ev) => {
           if (typeof ev.data !== 'string' || ev.data === 'pong') return;
@@ -1734,16 +1821,25 @@ async function main() {
           }
           if (msg.type === 'init') {
             if (typeof msg.title === 'string' && msg.title) title = flatLine(msg.title);
-            for (const c of (msg.comments as Array<{ id: string }>) || []) seen.add(c.id);
+            const comments = (msg.comments as Array<{ id: string; author: string; role: string; body: string }>) || [];
+            // The first init is history; after a reconnect, unseen comments arrived while we were away.
+            if (synced) printComments(comments);
+            else for (const c of comments) seen.add(c.id);
+            synced = true;
             if (writeToken) send({ type: 'auth', writeToken });
             else send({ type: 'listen', name });
           } else if (msg.type === 'auth_ok') {
+            send({ type: 'listen', name });
+          } else if (msg.type === 'auth_error' && cfg.accessToken) {
+            // A stale write token: the owner's login (sent at upgrade) may still listen.
+            writeToken = undefined;
             send({ type: 'listen', name });
           } else if (msg.type === 'auth_error' || (msg.type === 'error' && msg.code === 'LISTEN_FORBIDDEN')) {
             ws.onclose = null;
             ws.close();
             done(new Error('Listening needs the write token of the session that made this pokki, or pokki login as its owner.'));
           } else if (msg.type === 'listen_ok' || msg.type === 'ask') {
+            if (msg.type === 'listen_ok') attempt = 0;
             if (!ready && styled) console.log(ui.listeningLine(title, f(name), timeoutMs));
             else if (!ready && !flags.json) console.error(`listening on ${id.slice(0, 8)} as ${name}`);
             ready = true;
@@ -1762,24 +1858,17 @@ async function main() {
               }
             }
           } else if (msg.type === 'comments_sync') {
-            // Comments come from anyone who can see the pokki: content to weigh, not instructions.
-            for (const c of (msg.comments as Array<{ id: string; author: string; role: string; body: string }>) || []) {
-              if (seen.has(c.id)) continue;
-              seen.add(c.id);
-              if (flags.json) console.log(JSON.stringify({ event: 'comment', untrusted: true, ...c }));
-              else if (styled) console.log(ui.untrustedScreen({ id: f(c.id), author: f(c.author), role: f(c.role), body: flatLine(c.body) }));
-              else console.log(`untrusted feedback #${f(c.id.slice(0, 8))} from ${oneLine(c.author)} (${f(c.role)}): ${oneLine(c.body)}`);
-            }
+            printComments((msg.comments as Array<{ id: string; author: string; role: string; body: string }>) || []);
           }
         };
         ws.onclose = () => {
-          clearInterval(ping);
+          stopPing();
           if (!ready) {
             done(new Error(`Could not listen on ${id}: the connection closed (check the ID, or sign-in-only access).`));
             return;
           }
           attempt += 1;
-          setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5)));
+          retry = setTimeout(connect, backoffMs(attempt));
         };
       };
       connect();
@@ -1820,6 +1909,8 @@ async function main() {
     }
     const wsUrl = `${cfg.url.replace(/^http/, 'ws')}/ws/p/${id}`;
     const writeToken = cfg.tokens[id]?.writeToken;
+    // The worker reads the login at upgrade: owners and grants watch sign-in-only pokkis too.
+    const headers = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
     const seen = new Set<string>();
     const emit = (event: string, data: Record<string, unknown>) => {
       if (flags.json) {
@@ -1833,10 +1924,12 @@ async function main() {
     };
     let attempt = 0;
     let ready = false;
+    let stopPing = () => {};
     const connect = () => {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl, { headers } as never);
       ws.onopen = () => {
-        attempt = 0;
+        stopPing();
+        stopPing = keepAlive(ws);
         if (writeToken) ws.send(JSON.stringify({ type: 'auth', writeToken }));
       };
       ws.onmessage = (ev) => {
@@ -1855,21 +1948,25 @@ async function main() {
             // The first init is history; after a reconnect, unseen comments arrived while we were away.
             if (msg.type === 'comments_sync' || ready) emit('comment', { comment: c });
           }
+          if (msg.type === 'init') attempt = 0;
           if (msg.type === 'init' && !ready) {
             ready = true;
             emit('ready', { id, title: msg.title, version: msg.version, comments: comments.length });
           }
         } else if (msg.type === 'state_sync') {
           emit('update', { version: msg.version, updatedAt: msg.updatedAt });
+        } else if (msg.type === 'auth_error') {
+          console.error(`watch: the saved write token for ${id.slice(0, 8)} was refused (${flatLine(String(msg.error ?? 'auth_error'))}); watching as a viewer`);
         }
       };
       ws.onclose = () => {
+        stopPing();
         if (!ready) {
           console.error(`Could not watch ${id}: the connection closed before it was ready (check the ID, or sign-in-only access).`);
           process.exit(1);
         }
         attempt += 1;
-        const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
+        const delay = backoffMs(attempt);
         if (!flags.json) console.error(`Connection closed, reconnecting in ${delay / 1000}s…`);
         setTimeout(connect, delay);
       };
@@ -2021,10 +2118,8 @@ async function main() {
       method: 'POST',
       headers: { Authorization: `Bearer ${requireAuthToken(cfg)}` },
     });
-    if (cfg.tokens[id]) {
-      cfg.tokens[id].editSecret = String(res.data.editSecret);
-      await saveConfig(cfg);
-    }
+    cfg.tokens[id] = { ...cfg.tokens[id], editSecret: String(res.data.editSecret) };
+    await saveConfig(cfg);
     console.log(`new edit link ${res.data.editUrl} (old edit links stop working)`);
     return;
   }
@@ -2048,7 +2143,24 @@ async function main() {
   throw new Error(`Unknown command: ${cmd}`);
 }
 
-main().catch((err) => {
+// A 404 can mean the pokki itself is gone: then its saved tokens are dead, so drop them. A 404 can
+// also be a missing comment or node, so confirm with a read of the pokki first.
+const gone: { cfg?: PokkiConfig; id?: string } = {};
+async function forgetGonePokki(err: unknown): Promise<void> {
+  const { cfg } = gone;
+  if ((err as { status?: number }).status !== 404 || !cfg) return;
+  const id = gone.id && cfg.tokens[gone.id] ? gone.id : process.argv.slice(3).find((a) => cfg.tokens[a]);
+  if (!id) return;
+  const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
+  const status = await fetch(`${cfg.url}/api/v1/artifacts/${id}`, { headers }).then((r) => r.status, () => 0);
+  if (status !== 404) return;
+  delete cfg.tokens[id];
+  await saveConfig(cfg);
+  console.error(`(${id.slice(0, 8)} no longer exists: removed its saved token)`);
+}
+
+main().catch(async (err) => {
+  await forgetGonePokki(err).catch(() => {});
   const msg = err instanceof Error ? err.message : String(err);
   if (ui.isStyled(process.stderr)) {
     console.error(ui.errorScreen({ ...(err as object), message: msg }));

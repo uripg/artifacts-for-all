@@ -53,3 +53,16 @@ minimumReleaseAgeExclude:
   - "@better-auth/prisma-adapter@1.7.30"
   - "@better-auth/telemetry@1.7.30"
   - better-auth@1.7.30
+  - "@posthog/browser-common@0.15.8"
+  - "@sentry/browser-utils@11.24.0"
+  - "@sentry/browser@11.24.0"
+  - "@sentry/bundler-plugins@11.24.0"
+  - "@sentry/cloudflare@11.24.0"
+  - "@sentry/core@11.24.0"
+  - "@sentry/feedback@11.24.0"
+  - "@sentry/opentelemetry@11.24.0"
+  - "@sentry/react@11.24.0"
+  - "@sentry/replay-canvas@11.24.0"
+  - "@sentry/replay@11.24.0"
+  - "@sentry/server-utils@11.24.0"
+  - posthog-js@1.457.14

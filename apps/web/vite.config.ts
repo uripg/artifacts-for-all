@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { sentryCloudflareVitePlugin } from '@sentry/cloudflare/vite';
 
 export default defineConfig({
   plugins: [
@@ -14,7 +15,13 @@ export default defineConfig({
         name: 'worker',
       },
     }),
+    // Wraps the Worker entry and ArtifactDO with Sentry, using worker/instrument.server.ts.
+    sentryCloudflareVitePlugin(),
   ],
+  build: {
+    // Uploaded to Sentry by the deploy script, then deleted so they are never served.
+    sourcemap: 'hidden',
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

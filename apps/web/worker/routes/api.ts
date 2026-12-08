@@ -49,6 +49,7 @@ import { opsPayloadError,
   type FormResponse,
 } from '@afa/shared';
 import type { Env } from '../types.js';
+import { trackApi } from '../lib/analytics.js';
 import {
   getUserUsage,
   getWorkspaceUsage,
@@ -62,7 +63,7 @@ import {
   isPokkiOwner,
 } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
-import { ACTIVE_WORKSPACE_SQL } from '../lib/teamBilling.js';
+import { ACTIVE_WORKSPACE_SQL, closeWorkspaceSockets } from '../lib/teamBilling.js';
 import { AI_DEFAULT_MODEL, AI_MAX_INPUT_CHARS, AI_MAX_OUTPUT_TOKENS, aiAccountFor, aiPeriod, aiCreditsUsed, chargeAiCredit, refundAiCredit } from '../lib/aiCredits.js';
 import { getCatalog } from '../lib/catalog.js';
 import {
@@ -436,6 +437,7 @@ function parseByteRange(
 }
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
+apiRouter.use('*', trackApi); // product events, docs/tracking-plan.md
 
 // Sign-in-only pokkis: every /artifacts/:id route needs a signed-in owner or grant.
 const accessGate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
@@ -1028,13 +1030,6 @@ apiRouter.get('/artifacts/:id', async (c) => {
 // Workspaces (Team plan): the workspace owner manages members by verified email; members reach the
 // workspace's pokkis with their role (through the pokki_roles view), non-members do not.
 
-async function closeWorkspaceSockets(env: Env, workspaceId: string) {
-  const rows = await env.DB.prepare('SELECT id FROM pokkis WHERE workspace_id = ? AND deleted_at IS NULL')
-    .bind(workspaceId)
-    .all<{ id: string }>();
-  await Promise.allSettled((rows.results ?? []).map((r) => closeSockets(env, r.id)));
-}
-
 apiRouter.post('/workspaces', async (c) => {
   const auth = await resolveAuthUserCached(c.req.raw, c.env);
   if (!auth) return c.json({ error: 'Sign in required.' }, 401);
@@ -1333,7 +1328,27 @@ apiRouter.put('/artifacts/:id/access/settings', async (c) => {
   )
     .bind(gate, ai, uploads, Date.now(), id)
     .run();
-  if (gate) await closeSockets(c.env, id);
+  if (gate !== null) {
+    // Sub-pokkis follow their canvas's sign-in requirement, so a child is never more open than its canvas.
+    // Only the owner's own pokkis: a canvas can show anyone's pokki, and must not change its access.
+    const kids = await c.env.DB.prepare(
+      `WITH RECURSIVE d(id) AS (
+         SELECT e.child_id FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id
+         WHERE e.parent_id = ?1 AND p.owner_id = (SELECT owner_id FROM pokkis WHERE id = ?1)
+         UNION SELECT e.child_id FROM pokki_edges e JOIN d ON e.parent_id = d.id JOIN pokkis p ON p.id = e.child_id
+         WHERE p.owner_id = (SELECT owner_id FROM pokkis WHERE id = ?1))
+       SELECT id FROM d`,
+    )
+      .bind(id)
+      .all<{ id: string }>();
+    const kidIds = (kids.results ?? []).map((k) => k.id);
+    if (kidIds.length) {
+      await c.env.DB.batch(
+        kidIds.map((k) => c.env.DB.prepare('UPDATE pokkis SET require_sign_in = ?, updated_at = ? WHERE id = ?').bind(gate, Date.now(), k)),
+      );
+    }
+    if (gate) await Promise.allSettled([id, ...kidIds].map((k) => closeSockets(c.env, k)));
+  }
   const row = await c.env.DB.prepare('SELECT require_sign_in, ai_enabled, viewer_uploads FROM pokkis WHERE id = ?')
     .bind(id)
     .first<{ require_sign_in: number; ai_enabled: number; viewer_uploads: number }>();
@@ -1553,9 +1568,15 @@ apiRouter.post('/artifacts/:id/secrets/rotate', async (c) => {
     const err = await doRes.json().catch(() => ({ error: 'Rotation failed' }));
     return c.json(err, doRes.status as 400 | 403 | 404);
   }
-  await c.env.DB.prepare('UPDATE pokkis SET edit_secret = ?, updated_at = ? WHERE id = ?')
-    .bind(editSecret, Date.now(), id)
-    .run();
+  try {
+    await c.env.DB.prepare('UPDATE pokkis SET edit_secret = ?, updated_at = ? WHERE id = ?')
+      .bind(editSecret, Date.now(), id)
+      .run();
+  } catch (err) {
+    // The object already has the new secret; a retry rotates both again.
+    console.error('Edit secret rotation: D1 write failed after the object rotated', id, err);
+    return c.json({ error: 'Rotation did not finish. Rotate the edit link again to fix it.' }, 503);
+  }
   const { url, editUrl } = buildArtifactUrls(resolveAppOrigin(c.req.raw, c.env), id, editSecret);
   return c.json({ id, url, editUrl, editSecret });
 });
@@ -1583,6 +1604,8 @@ apiRouter.delete('/artifacts/:id', async (c) => {
       c.env.DB.prepare('UPDATE pokkis SET deleted_at = ?, storage_bytes = 0 WHERE id = ?').bind(Date.now(), id),
       c.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
       c.env.DB.prepare('DELETE FROM search_nodes WHERE pokki_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM pokki_grants WHERE pokki_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM design_links WHERE pokki_id = ?').bind(id),
     ]);
   }
   return res;
@@ -1898,10 +1921,11 @@ apiRouter.put('/artifacts/:id/design', async (c) => {
   if (!parsed.success) return c.json({ error: 'Give dsId (a design system id) and optionally pin (a version)', details: parsed.error.flatten() }, 400);
   const { dsId, pin } = parsed.data;
   if (dsId === id) return c.json({ error: 'A design system cannot wear itself' }, 400);
-  const ds = await c.env.DB.prepare('SELECT type FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+  const ds = await c.env.DB.prepare('SELECT type, version FROM pokkis WHERE id = ? AND deleted_at IS NULL')
     .bind(dsId)
-    .first<{ type: string }>();
+    .first<{ type: string; version: number }>();
   if (!ds || ds.type !== 'design-system') return c.json({ error: `${dsId} is not a design system` }, 404);
+  if (pin !== undefined && pin > Number(ds.version)) return c.json({ error: `${dsId} has no version ${pin} (latest is ${ds.version})` }, 404);
   const allowed = await forwardToDo(stub, '/can-edit', 'POST', await withOwnerHeaders(c.env, c.req.raw, id), {});
   if (!allowed.ok) return allowed;
   await c.env.DB.prepare(

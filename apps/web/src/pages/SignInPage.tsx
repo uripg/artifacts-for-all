@@ -35,17 +35,21 @@ export function SignInPage({ theme, onToggleTheme, onNavigate }: SignInPageProps
   const here = window.location.pathname + window.location.search;
 
   useEffect(() => {
-    void getMe().then((me) => {
-      if (!me.user) return setAuth(me);
-      if (!oauth) return onNavigate(next);
-      oauthContinue().then(
-        (url) => void (window.location.href = url),
-        (err: Error) => {
-          setAuth(me);
-          setError(err.message);
-        },
-      );
-    });
+    getMe().then(
+      (me) => {
+        if (!me.user) return setAuth(me);
+        if (!oauth) return onNavigate(next);
+        oauthContinue().then(
+          (url) => void (window.location.href = url),
+          (err: Error) => {
+            // Signed in already: offering the buttons again would only loop back here.
+            setAuth(me);
+            setError(`${err.message}. You are signed in; start the connection again from the app.`);
+          },
+        );
+      },
+      () => setError('Could not reach Pokki. Reload the page to try again.'),
+    );
   }, [next, oauth, onNavigate]);
 
   const start = async (provider: Provider) => {
@@ -100,7 +104,7 @@ export function SignInPage({ theme, onToggleTheme, onNavigate }: SignInPageProps
             <h1 className="text-[36px] font-semibold tracking-[-0.02em]">Sign in</h1>
             <p className="text-[15px] leading-[23px] text-muted-foreground">New here? Signing in creates your free account.</p>
           </div>
-          <ProviderButtons enabled={auth?.providers ?? null} busy={busy} onPick={(p) => void start(p)} />
+          {!auth?.user && <ProviderButtons enabled={auth?.providers ?? null} busy={busy} onPick={(p) => void start(p)} />}
           {none && (
             <p className="text-center font-mono text-[12px] text-muted-foreground">
               No sign-in provider is set up. Add Google, GitHub or Cloudflare OAuth secrets to the worker.

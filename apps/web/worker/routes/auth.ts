@@ -5,7 +5,7 @@ import {
   getUserUsage,
   resolveAuthUser,
 } from '../lib/auth.js';
-import { randomHumanCode, randomToken } from '../lib/crypto.js';
+import { randomHumanCode, randomToken, sha256Hex } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
 import { rateLimit } from '../lib/rateLimit.js';
 
@@ -68,7 +68,7 @@ authRouter.delete('/tokens/:tokenId', async (c) => {
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
   const tokenId = c.req.param('tokenId');
   await c.env.DB.prepare(
-    'UPDATE cli_tokens SET revoked_at = ? WHERE id = ? AND user_id = ?',
+    'UPDATE cli_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL',
   )
     .bind(Date.now(), tokenId, auth.user.id)
     .run();
@@ -140,6 +140,19 @@ authRouter.post('/device/start', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { label?: string };
   const label = typeof body.label === 'string' ? body.label.trim().slice(0, 80) : 'Pokki CLI';
 
+  // Expired codes go; a token approved but never picked up is revoked so it does not stay live unseen.
+  const stale = await c.env.DB.prepare(
+    `SELECT cli_token_plaintext FROM device_codes WHERE expires_at < ? AND cli_token_plaintext IS NOT NULL`,
+  )
+    .bind(now)
+    .all<{ cli_token_plaintext: string }>();
+  for (const r of stale.results ?? []) {
+    await c.env.DB.prepare('UPDATE cli_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+      .bind(now, await sha256Hex(r.cli_token_plaintext))
+      .run();
+  }
+  await c.env.DB.prepare('DELETE FROM device_codes WHERE expires_at < ?').bind(now).run();
+
   await c.env.DB.prepare(
     `INSERT INTO device_codes (device_code, user_code, status, label, expires_at, created_at)
      VALUES (?, ?, 'pending', ?, ?, ?)`,
@@ -188,15 +201,30 @@ authRouter.post('/device/approve', async (c) => {
   }
 
   const tokenLabel = body?.label?.trim() || row.label || 'Pokki CLI';
-  const created = await createCliToken(c.env, auth.user.id, tokenLabel);
-
-  await c.env.DB.prepare(
-    `UPDATE device_codes
-     SET status = 'approved', user_id = ?, cli_token_plaintext = ?, label = ?
-     WHERE device_code = ? AND status = 'pending'`,
+  // Claim the code before minting, so a concurrent approval cannot leave a second live token behind.
+  const claim = await c.env.DB.prepare(
+    `UPDATE device_codes SET status = 'approved', user_id = ?, label = ?
+     WHERE device_code = ? AND status = 'pending' AND expires_at >= ?`,
   )
-    .bind(auth.user.id, created.token, tokenLabel, row.device_code)
+    .bind(auth.user.id, tokenLabel, row.device_code, now)
     .run();
+  if (claim.meta?.changes !== 1) {
+    return c.json({ error: 'Code has already been used.' }, 409);
+  }
+
+  let created: Awaited<ReturnType<typeof createCliToken>>;
+  try {
+    created = await createCliToken(c.env, auth.user.id, tokenLabel);
+    await c.env.DB.prepare('UPDATE device_codes SET cli_token_plaintext = ? WHERE device_code = ?')
+      .bind(created.token, row.device_code)
+      .run();
+  } catch (err) {
+    // Release the claim so the user can approve again.
+    await c.env.DB.prepare("UPDATE device_codes SET status = 'pending', user_id = NULL WHERE device_code = ?")
+      .bind(row.device_code)
+      .run();
+    throw err;
+  }
 
   return c.json({ ok: true, userCode: code, prefix: created.prefix });
 });
@@ -223,24 +251,32 @@ authRouter.post('/device/poll', async (c) => {
       expires_at: number;
     }>();
 
+  if (row?.status === 'consumed') {
+    return c.json({ status: 'consumed' }, 410);
+  }
   if (!row || row.expires_at < now) {
     return c.json({ status: 'expired' }, 410);
   }
-  if (row.status === 'pending') {
+  // Approved but the token is not stored yet: the approval is still in flight.
+  if (row.status === 'pending' || (row.status === 'approved' && !row.cli_token_plaintext)) {
     return c.json({ status: 'pending' });
   }
-  if (row.status === 'consumed' || !row.cli_token_plaintext || !row.user_id) {
+  if (row.status !== 'approved' || !row.cli_token_plaintext || !row.user_id) {
     return c.json({ status: 'expired' }, 410);
   }
 
   const token = row.cli_token_plaintext;
-  await c.env.DB.prepare(
+  // Only the poll whose UPDATE wins receives the token.
+  const won = await c.env.DB.prepare(
     `UPDATE device_codes
      SET status = 'consumed', cli_token_plaintext = NULL
-     WHERE device_code = ? AND status = 'approved'`,
+     WHERE device_code = ? AND status = 'approved' AND cli_token_plaintext = ?`,
   )
-    .bind(deviceCode)
+    .bind(deviceCode, token)
     .run();
+  if (won.meta?.changes !== 1) {
+    return c.json({ status: 'consumed' }, 410);
+  }
 
   const syntheticReq = new Request(c.req.url, {
     headers: { Authorization: `Bearer ${token}` },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import type {
   AppData,
@@ -404,17 +404,13 @@ export function ArtifactNode({ data, selected }: NodeProps) {
   const [artifact, setArtifact] = useState<ArtifactView | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const prevInteractRef = useRef(interact);
+  // Bumped when Interact mode ends, so the preview refetches what the person may have changed in the embed.
+  const [returnTick, setReturnTick] = useState(0);
 
   const secretSuffix = d.childEditSecret ? `#edit=${encodeURIComponent(d.childEditSecret)}` : '';
   const standaloneUrl = `/p/${d.artifactId}${secretSuffix}`;
   const embedUrl = `/p/${d.artifactId}?embed=1${secretSuffix}`;
 
-  const refreshKey = useMemo(() => {
-    const returnedFromInteract = prevInteractRef.current && !interact;
-    prevInteractRef.current = interact;
-    return `${d.artifactId}:${d.childEditSecret ?? ''}:${d.refreshTick}:${returnedFromInteract ? 'r' : ''}`;
-  }, [d.artifactId, d.childEditSecret, d.refreshTick, interact]);
 
   useEffect(() => {
     let active = true;
@@ -435,7 +431,7 @@ export function ArtifactNode({ data, selected }: NodeProps) {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey]);
+  }, [d.artifactId, d.childEditSecret, d.refreshTick, returnTick]);
 
   const displayTitle = artifact?.title || d.title;
 
@@ -514,7 +510,8 @@ export function ArtifactNode({ data, selected }: NodeProps) {
               size="xs"
               onClick={(e) => {
                 e.stopPropagation();
-                setInteract((v) => !v);
+                if (interact) setReturnTick((n) => n + 1);
+                setInteract(!interact);
               }}
               className="h-6 px-1.5 text-[11px]"
               title={interact ? 'Switch to Move mode' : 'Switch to Interact mode'}

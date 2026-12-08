@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { applyEditOps } from '@afa/shared';
-import { diffStep, mergeSteps, stepOps, type Step } from '../history';
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+import { applyEditOps, type EditOp } from '@afa/shared';
+import { diffStep, mergeSteps, stepOps, useUndoHistory, type Step } from '../history';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const C = ['pages', 'nodes', 'edges'] as const;
 const node = (id: string, x = 0, extra: Record<string, unknown> = {}) => ({ id, kind: 'markdown', x, y: 0, width: 100, height: 80, content: id, ...extra });
@@ -120,5 +126,70 @@ describe('undo history (T-047)', () => {
     const f1 = { fields: [], closed: true, submitLabel: '' };
     const sf = diffStep(f0, f1, '*')!;
     expect(apply(f1, stepOps(sf, f1, 'undo').ops)).toEqual(f0);
+  });
+});
+
+describe('undo history hook ordering', () => {
+  // apply() waits until release(), so the test can edit while an undo or redo is in flight.
+  async function setup() {
+    let data: Record<string, unknown> = { a: 0, b: 0, c: 0 };
+    let release = () => {};
+    const apply = vi.fn((ops: EditOp[]) => new Promise<void>((done) => {
+      release = () => {
+        data = apply_(data, ops) as Record<string, unknown>;
+        done();
+      };
+    }));
+    const apply_ = (d: unknown, ops: EditOp[]) => {
+      const r = applyEditOps(d, ops);
+      if (!r.ok) throw new Error(r.error);
+      return r.data;
+    };
+    let h!: ReturnType<typeof useUndoHistory>;
+    const Probe = () => {
+      h = useUndoHistory({ colls: '*', getData: () => data, apply, onNote: () => {} });
+      return null;
+    };
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Probe)));
+    const edit = (k: string) => {
+      const next = { ...data, [k]: 1 };
+      h.record(data, next);
+      data = next;
+    };
+    return { h: () => h, edit, apply, release: () => release(), data: () => data };
+  }
+
+  it('an edit made while an undo is in flight keeps redo empty and stays undoable', async () => {
+    const t = await setup();
+    t.edit('a');
+    t.edit('b');
+    const undo = t.h().undo();
+    t.edit('c'); // lands while the undo of b is still in flight
+    t.release();
+    await undo;
+    await t.h().redo();
+    expect(t.apply).toHaveBeenCalledTimes(1); // nothing stale to redo
+    const next = t.h().undo();
+    expect(t.apply.mock.calls[1]![0].some((op) => op.pointer === '/c')).toBe(true);
+    t.release();
+    await next;
+    expect(t.data()).toEqual({ a: 1, b: 0, c: 0 });
+  });
+
+  it('reset() drops both stacks, also a redo that was in flight', async () => {
+    const t = await setup();
+    t.edit('a');
+    t.edit('b');
+    const undo = t.h().undo();
+    t.release();
+    await undo;
+    const redo = t.h().redo();
+    t.h().reset();
+    t.release();
+    await redo;
+    await t.h().undo();
+    await t.h().redo();
+    expect(t.apply).toHaveBeenCalledTimes(2);
   });
 });

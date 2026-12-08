@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { CheckIcon, CopyIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
@@ -21,6 +21,8 @@ export function CodeNode({ data, selected }: NodeProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(d.code);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   const commit = () => {
     setEditing(false);
@@ -62,7 +64,8 @@ export function CodeNode({ data, selected }: NodeProps) {
               e.stopPropagation();
               await navigator.clipboard.writeText(d.code);
               setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
+              window.clearTimeout(copyTimer.current);
+              copyTimer.current = window.setTimeout(() => setCopied(false), 1200);
             }}
             title="Copy code"
             className="text-muted-foreground hover:bg-accent hover:text-foreground"

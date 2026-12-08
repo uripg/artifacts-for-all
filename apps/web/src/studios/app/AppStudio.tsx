@@ -7,7 +7,7 @@ import type {
   PeerPresence,
 } from '@afa/shared';
 import { usePageRuntime } from '../../lib/pageRuntime.js';
-import { editSource, pickedAnchor, postToFrame, useEditInPlace, useMarkPicking, usePickerKeys, type InPlaceMessage } from '../../lib/picker.js';
+import { editSource, pickedAnchor, useEditInPlace, usePicker, type InPlaceMessage, type Picked } from '../../lib/picker.js';
 import {
   Code2Icon,
   CopyIcon,
@@ -111,8 +111,6 @@ export function AppStudio({
     data.defaultViewport || 'desktop',
   );
   const [viewMode, setViewMode] = useState<'preview' | 'split' | 'code'>('preview');
-  const [pickerActive, setPickerActive] = useState(false);
-  const [hasPick, setHasPick] = useState(false);
   const [pickedSelector, setPickedSelector] = useState<{
     selector: string;
     label: string;
@@ -164,22 +162,11 @@ export function AppStudio({
             ts: Number(msg.ts || Date.now()),
           },
         ]);
-      } else if (msg.kind === 'picked') {
-        setPickerActive(false);
-        setHasPick(true);
-        const anchor = pickedAnchor({
-          selector: String(msg.selector || 'body'),
-          tag: String(msg.tag || 'el'),
-          text: String(msg.text || ''),
-          loc: typeof msg.loc === 'string' ? msg.loc : undefined,
-        });
-        setPickedSelector({ selector: anchor.selector!, label: anchor.label!, presetId: activePresetId || undefined });
-        onSelectionAnchorChange?.({ ...anchor, presetId: activePresetId || undefined });
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [activePresetId, onSelectionAnchorChange]);
+  }, []);
 
   usePageRuntime(iframeRef, '');
 
@@ -199,24 +186,30 @@ export function AppStudio({
   );
   const inPlace = useEditInPlace(iframeRef, onInPlace);
 
-  const sendPickerToIframe = useCallback((enabled: boolean) => {
-    setPickerActive(enabled);
-    setHasPick(false);
-    iframeRef.current?.contentWindow?.postMessage(
-      { source: 'afa-app-host', kind: 'set-picker', enabled },
-      '*',
-    );
-  }, []);
-
-  useMarkPicking(iframeRef, pickerActive || hasPick);
-  usePickerKeys({
-    enabled: true,
-    active: pickerActive,
-    hasPick,
-    setPicking: sendPickerToIframe,
-    move: (dir) => postToFrame(iframeRef.current, { kind: 'pick-move', dir }),
+  const onPicked = useCallback(
+    (p: Picked) => {
+      const anchor = pickedAnchor(p);
+      setPickedSelector({ selector: anchor.selector!, label: anchor.label!, presetId: activePresetId || undefined });
+      onSelectionAnchorChange?.({ ...anchor, presetId: activePresetId || undefined });
+    },
+    [activePresetId, onSelectionAnchorChange],
+  );
+  // Starting or leaving the picker drops the last pick, and picking and editing text are never on together.
+  const onPickingChange = (on: boolean) => {
+    if (on && inPlace.active) inPlace.setEditing(false);
+    setPickedSelector(null);
+    onSelectionAnchorChange?.(null);
+  };
+  const picker = usePicker(iframeRef, onPicked, {
+    keys: true,
     onEdit: canEdit ? inPlace.editPicked : undefined,
+    onPickingChange,
   });
+  const pickerActive = picker.active;
+  const sendPickerToIframe = (on: boolean) => {
+    onPickingChange(on);
+    picker.setPicking(on);
+  };
 
   useEffect(() => {
     if (!jumpAnchor?.seq) return;
@@ -432,7 +425,10 @@ export function AppStudio({
               variant={inPlace.active ? 'default' : 'outline'}
               size="sm"
               aria-pressed={inPlace.active}
-              onClick={() => inPlace.setEditing(!inPlace.active)}
+              onClick={() => {
+                if (!inPlace.active && pickerActive) sendPickerToIframe(false);
+                inPlace.setEditing(!inPlace.active);
+              }}
               title="Click text on the page to retype it, or change its colour and size"
             >
               <PencilIcon data-icon="inline-start" />

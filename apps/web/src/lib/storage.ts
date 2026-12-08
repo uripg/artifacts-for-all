@@ -43,6 +43,10 @@ export function setEditSecretForArtifact(id: string, secret: string): void {
   sessionStorage.setItem(`afa:edit:${id}`, secret);
 }
 
+export function clearEditSecretForArtifact(id: string): void {
+  sessionStorage.removeItem(`afa:edit:${id}`);
+}
+
 export function getRecentArtifacts(): RecentArtifactItem[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);

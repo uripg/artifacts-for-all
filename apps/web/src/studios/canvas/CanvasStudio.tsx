@@ -181,6 +181,7 @@ function CanvasInner({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [editingHtmlNode, setEditingHtmlNode] = useState<{
     id: string;
     title: string;
@@ -201,6 +202,8 @@ function CanvasInner({
   const [draftSpawnPos, setDraftSpawnPos] = useState<{ x: number; y: number } | null>(null);
   const [creatingSubArtifact, setCreatingSubArtifact] = useState(false);
   const [addArtifactError, setAddArtifactError] = useState<string | null>(null);
+  // Bumped when the add dialog closes, so a submit still in flight drops its late result.
+  const addArtifactRunRef = useRef(0);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -999,6 +1002,7 @@ function CanvasInner({
   const handleUploadFiles = async (files: FileList | File[], dropPos?: { x: number; y: number }) => {
     if (!canEdit) return;
     setUploading(true);
+    setUploadError(null);
     try {
       const basePos = dropPos || centerFlowPosition();
       let offset = 0;
@@ -1010,7 +1014,14 @@ function CanvasInner({
         const isVideo = file.type.startsWith('video/') || file.type.startsWith('audio/');
         if (!isImage && !isVideo) continue;
 
-        const uploaded = await uploadAsset(artifactId, file, editSecret);
+        let uploaded: Awaited<ReturnType<typeof uploadAsset>>;
+        try {
+          uploaded = await uploadAsset(artifactId, file, editSecret);
+        } catch (err) {
+          // Keep the files that already made it, so they don't sit unreferenced in storage.
+          setUploadError(`${file.name}: ${err instanceof Error ? err.message : 'upload failed'}`);
+          break;
+        }
         newNodes.push({
           id: `${isImage ? 'img' : 'vid'}-${Date.now().toString(36)}-${offset}`,
           kind: isImage ? 'image' : 'video',
@@ -1046,6 +1057,8 @@ function CanvasInner({
 
   const handleSubmitSubArtifact = async () => {
     if (!canEdit) return;
+    const run = ++addArtifactRunRef.current;
+    const stale = () => run !== addArtifactRunRef.current;
     setCreatingSubArtifact(true);
     setAddArtifactError(null);
     try {
@@ -1066,6 +1079,7 @@ function CanvasInner({
           ...prev,
           [created.child.id]: created.child.editSecret,
         }));
+        if (stale()) return;
         setAddArtifactOpen(false);
         setTimeout(() => {
           rf.fitBounds(
@@ -1091,6 +1105,7 @@ function CanvasInner({
         const secretMatch = /edit=([^&]+)/.exec(raw);
         const pastedSecret = secretMatch ? decodeURIComponent(secretMatch[1]!) : null;
         const targetArt = await getArtifact(targetId, pastedSecret);
+        if (stale()) return;
         if (pastedSecret) {
           setSubSecrets((prev) => ({ ...prev, [targetId]: pastedSecret }));
         }
@@ -1119,9 +1134,9 @@ function CanvasInner({
         }, 80);
       }
     } catch (err) {
-      setAddArtifactError(err instanceof Error ? err.message : 'Failed to add sub-artifact');
+      if (!stale()) setAddArtifactError(err instanceof Error ? err.message : 'Failed to add sub-artifact');
     } finally {
-      setCreatingSubArtifact(false);
+      if (!stale()) setCreatingSubArtifact(false);
     }
   };
 
@@ -1133,6 +1148,10 @@ function CanvasInner({
   const selectedFlowIds = rfNodes.filter((n) => n.selected).map((n) => n.id);
   const selectAfterChange = (ids: Set<string>) => {
     pendingSelectRef.current = ids;
+    // If the nodes never arrive (the change was rejected), stop waiting so a later rebuild doesn't select them.
+    setTimeout(() => {
+      if (pendingSelectRef.current === ids) pendingSelectRef.current = null;
+    }, 5000);
     setSelectedFlowId([...ids][0] ?? null);
   };
   const selectFlow = (ids: Set<string>) => {
@@ -1727,6 +1746,11 @@ function CanvasInner({
                   <ImagePlus data-icon="inline-start" className="text-foreground" />
                   {uploading ? 'Uploading...' : 'Media'}
                 </Button>
+                {uploadError && (
+                  <span role="alert" className="max-w-56 truncate text-xs text-destructive" title={uploadError}>
+                    {uploadError}
+                  </span>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => openAddSubArtifact()}>
                   <Layers data-icon="inline-start" className="text-foreground" /> Sub-Artifact
                 </Button>
@@ -1821,7 +1845,11 @@ function CanvasInner({
         open={addArtifactOpen}
         onOpenChange={(open) => {
           setAddArtifactOpen(open);
-          if (!open) setAddArtifactError(null);
+          if (!open) {
+            addArtifactRunRef.current++;
+            setCreatingSubArtifact(false);
+            setAddArtifactError(null);
+          }
         }}
       >
         <DialogContent className="max-w-lg sm:max-w-lg">

@@ -53,6 +53,12 @@ pokki rotate <id>                             # new edit link; old ones stop wor
 
 To install the agent skill in a project, copy [`skills/artifacts-for-all/SKILL.md`](./skills/artifacts-for-all/SKILL.md) into your agent's skills folder (for Claude Code, `.claude/skills/pokki/SKILL.md`).
 
+## From Claude chat: the MCP connector
+
+No terminal needed. In claude.ai or Claude desktop, open Settings → Connectors → Add custom connector, paste `https://pokki.me/mcp` and sign in. Pokki asks what the app may do (read only, or read and write) before it connects.
+
+The connector has the CLI's tools: `create`, `get` (the agent Markdown view), `edit` (ops with `base`), `patch` (find and replace, or `suggest`), `comments` (list, reply, resolve), `listen` (up to 50 s for an ask or comment) and `say`. They answer in the CLI's one-line format; pass `json: true` for JSON. Disconnect from Claude, or from **Connected apps** on your Pokki dashboard, which cuts access at once.
+
 ## Access model
 
 - `/p/<id>`: view and comment.

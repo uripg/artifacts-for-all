@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { ArtifactType, PeerPresence } from '@afa/shared';
 import {
@@ -85,9 +85,12 @@ export function TopBar({
   useHotkey(useAppHotkeys()['pokki.export'], () => setExportOpen(true), { enabled: exportOptions.length > 0, ignoreInputs: true });
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
-
+  // Enter, the Check button and the blur that follows can each commit: only the first renames.
+  const titleDoneRef = useRef(false);
 
   const commitTitle = () => {
+    if (titleDoneRef.current) return;
+    titleDoneRef.current = true;
     setEditingTitle(false);
     const trimmed = draftTitle.trim();
     if (trimmed && trimmed !== title) {
@@ -128,7 +131,10 @@ export function TopBar({
               onBlur={commitTitle}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') commitTitle();
-                if (e.key === 'Escape') setEditingTitle(false);
+                if (e.key === 'Escape') {
+                  titleDoneRef.current = true;
+                  setEditingTitle(false);
+                }
               }}
               className="h-7 w-56 text-sm font-semibold"
             />
@@ -148,6 +154,7 @@ export function TopBar({
             onClick={() => {
               if (!canEdit) return;
               setDraftTitle(title);
+              titleDoneRef.current = false;
               setEditingTitle(true);
             }}
             className="max-w-xs truncate px-2 font-[510] text-foreground"

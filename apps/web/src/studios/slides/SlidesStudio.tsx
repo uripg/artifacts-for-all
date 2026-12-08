@@ -771,6 +771,16 @@ export function SlidesStudio({
   const sandboxOrigin = useMemo(() => resolveClientSandboxOrigin(), []);
 
   const safeIdx = Math.min(activeIdx, slides.length - 1);
+  // Slides removed by someone else: bring the index back in range, so prev/next step from what is shown.
+  useEffect(() => {
+    if (activeIdx > 0 && activeIdx > slides.length - 1) setActiveIdx(Math.max(0, slides.length - 1));
+  }, [activeIdx, slides.length]);
+  // Every presenter entry starts on the slide, without the grid or notes left from last time.
+  const openPresenter = () => {
+    setPresenterGrid(false);
+    setPresenterNotes(false);
+    setPresenterOpen(true);
+  };
   const activeSlide = slides[safeIdx];
   const themeKey = (
     data.theme && data.theme in THEMES ? data.theme : 'dark'
@@ -986,8 +996,8 @@ export function SlidesStudio({
   useHotkey(navKeys['slides.pageUp'], () => goSlide(safeIdx - 1), navOn);
   useHotkey(navKeys['slides.first'], () => goSlide(0), navOn);
   useHotkey(navKeys['slides.last'], () => goSlide(slides.length - 1), navOn);
-  useHotkey(navKeys['slides.present'], () => setPresenterOpen(true), navOn);
-  useHotkey(navKeys['slides.presentAlt'], () => setPresenterOpen(true), navOn);
+  useHotkey(navKeys['slides.present'], openPresenter, navOn);
+  useHotkey(navKeys['slides.presentAlt'], openPresenter, navOn);
 
   const buildSlidesMenuItems = (): ContextMenuEntry[] => {
     if (!contextMenu) return [];
@@ -1049,8 +1059,7 @@ export function SlidesStudio({
           icon: <Play className="size-3.5 text-foreground" />,
           onSelect: () => {
             setActiveIdx(idx);
-            setPresenterGrid(false);
-            setPresenterOpen(true);
+            openPresenter();
           },
         },
       ];
@@ -1097,8 +1106,7 @@ export function SlidesStudio({
         label: 'Present from here',
         icon: <Play className="size-3.5 text-foreground" />,
         onSelect: () => {
-          setPresenterGrid(false);
-          setPresenterOpen(true);
+          openPresenter();
         },
       },
     ];
@@ -1521,8 +1529,7 @@ export function SlidesStudio({
               variant="secondary"
               size="sm"
               onClick={() => {
-                setPresenterGrid(false);
-                setPresenterOpen(true);
+                openPresenter();
               }}
             >
               <Play data-icon="inline-start" className="text-foreground" /> Present

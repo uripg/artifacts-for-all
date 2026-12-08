@@ -73,7 +73,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
 
   const handleCheckout = async (plan: CatalogPlan) => {
     const price = plan.prices[billingInterval] ?? plan.prices.month ?? plan.prices.year;
-    if (!price) return;
+    if (!price || checkoutBusyTier) return;
     setBillingMsg(null);
     if (!user) {
       onNavigate(`/sign-in?next=${encodeURIComponent('/pricing')}`);
@@ -84,17 +84,19 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
       window.location.href = await createBillingCheckout(price.productId);
     } catch (err) {
       setBillingMsg(err instanceof Error ? err.message : 'Could not open checkout');
-    } finally {
-      setCheckoutBusyTier(null);
+      setCheckoutBusyTier(null); // only on error: the page stays busy until the redirect lands
     }
   };
 
   const handleOpenPortal = async () => {
+    if (checkoutBusyTier) return;
     setBillingMsg(null);
+    setCheckoutBusyTier('portal');
     try {
       window.location.href = await createBillingPortal();
     } catch (err) {
       setBillingMsg(err instanceof Error ? err.message : 'Could not open billing portal');
+      setCheckoutBusyTier(null);
     }
   };
 
@@ -179,8 +181,8 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
 
         <section id="cli" className="flex scroll-mt-8 flex-wrap items-center gap-10">
           <SectionHead label="CLI" title="One npm CLI for terminals & AI agents" className="min-w-0 flex-[1_1_380px]">
-            Zero MCP overhead. Link your account once with pokki login, then run any command with --json or print
-            pokki skill for agent instructions.
+            Link your account once with pokki login, then run any command with --json or print pokki skill for agent
+            instructions.
           </SectionHead>
           <div className={cn(INK_CARD, 'min-w-0 flex-[1_1_480px] p-6 font-mono text-[14px] leading-[26px]')}>
             <div className="mb-3.5 flex items-center justify-between">
@@ -204,6 +206,24 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               <div><span className="text-cta">$</span> pokki create doc --title "Q3 Launch PRD"</div>
               <div className={INK_MUTED}>→ pokki.me/p/&lt;uuid&gt;</div>
             </div>
+          </div>
+        </section>
+
+        <section id="claude" className="flex scroll-mt-8 flex-wrap items-center gap-10">
+          <SectionHead label="NO TERMINAL" title="Use from Claude" className="min-w-0 flex-[1_1_380px]">
+            In Claude, open Settings, then Connectors, add a custom connector with this URL and sign in. Claude can then
+            create, read and edit your pokkis and answer comments from any chat. Disconnect it any time from your dashboard.
+          </SectionHead>
+          <div className={cn(INK_CARD, 'flex min-w-0 flex-[1_1_480px] items-center justify-between gap-4 p-6 font-mono text-[14px]')}>
+            <span className="truncate text-cta">{`${window.location.origin}/mcp`}</span>
+            <button
+              type="button"
+              onClick={() => void copy('mcp', `${window.location.origin}/mcp`)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[12px] font-semibold text-[#b4b8bf] hover:text-white"
+            >
+              {copied === 'mcp' ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+              {copied === 'mcp' ? 'Copied' : 'Copy'}
+            </button>
           </div>
         </section>
 
@@ -232,7 +252,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
                 plan={plan}
                 interval={billingInterval}
                 current={user?.plan === plan.tier}
-                busy={checkoutBusyTier === plan.tier}
+                busy={checkoutBusyTier === plan.tier || (checkoutBusyTier === 'portal' && user?.plan === plan.tier)}
                 onFree={() => !user && onNavigate('/sign-in')}
                 onUpgrade={() => (plan.team ? onNavigate(user ? '/dashboard' : '/sign-in') : void handleCheckout(plan))}
                 onManage={() => void handleOpenPortal()}
@@ -273,7 +293,12 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
 
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t-[3px] border-dotted border-border py-10">
           <PokkiWordmark />
-          <span className="font-mono text-[12px] text-muted-foreground">pokki.me · private by default</span>
+          <span className="font-mono text-[12px] text-muted-foreground">
+            pokki.me · private by default ·{' '}
+            <a href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+              privacy
+            </a>
+          </span>
         </footer>
       </div>
     </div>

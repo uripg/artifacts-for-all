@@ -20,7 +20,8 @@ export function runChannel(pokkiId: string, version: string): void {
   const notify = (params: Record<string, unknown>) => {
     const msg = { method: 'notifications/claude/channel', params };
     if (initialized) send(msg);
-    else queued.push(msg);
+    // Until Claude Code initializes, keep only the newest 200 events.
+    else if (queued.push(msg) > 200) queued.shift();
   };
 
   const watch = spawn(process.execPath, [...self, 'watch', pokkiId, '--json'], { stdio: ['ignore', 'pipe', 'inherit'] });

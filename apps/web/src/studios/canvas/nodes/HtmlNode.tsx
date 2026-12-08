@@ -54,9 +54,11 @@ export function HtmlNode({ data, selected }: NodeProps) {
   // Picker keys go to the selected HTML node only.
   const picker = usePicker(iframeRef, onPicked, {
     keys: Boolean(selected && d.onPick),
-    onPickingChange: (on) => on && setInteract(true), // picking needs clicks to reach the page
+    onPickingChange: (on) => on && inPlace.active && inPlace.setEditing(false), // never both on
     onEdit: d.canEdit && d.onEditInPlace ? inPlace.editPicked : undefined,
   });
+  // Picking and editing need clicks to reach the page, only while they last.
+  const live = interact || picker.active || inPlace.active;
 
   const iframeSrc = withRenderToken(
     `${d.sandboxOrigin}/render/${d.artifactId}/${encodeURIComponent(d.nodeId)}?h=${hashString(d.html)}`,
@@ -136,7 +138,7 @@ export function HtmlNode({ data, selected }: NodeProps) {
               aria-pressed={inPlace.active}
               onClick={(e) => {
                 e.stopPropagation();
-                if (!inPlace.active) setInteract(true);
+                if (!inPlace.active && picker.active) picker.setPicking(false);
                 inPlace.setEditing(!inPlace.active);
               }}
               title={inPlace.active ? 'Done editing text' : 'Edit text on the page'}
@@ -153,8 +155,7 @@ export function HtmlNode({ data, selected }: NodeProps) {
               aria-pressed={picker.active}
               onClick={(e) => {
                 e.stopPropagation();
-                // Picking needs clicks to reach the page.
-                if (!picker.active) setInteract(true);
+                if (!picker.active && inPlace.active) inPlace.setEditing(false);
                 picker.setPicking(!picker.active);
               }}
               title={picker.active ? 'Cancel picking' : 'Pick an element to comment on'}
@@ -165,16 +166,19 @@ export function HtmlNode({ data, selected }: NodeProps) {
 
           <Button
             type="button"
-            variant={interact ? 'secondary' : 'outline'}
+            variant={live ? 'secondary' : 'outline'}
             size="xs"
             onClick={(e) => {
               e.stopPropagation();
-              setInteract((v) => !v);
+              // Move mode also ends picking and editing, which would otherwise keep the page live.
+              if (picker.active) picker.setPicking(false);
+              if (inPlace.active) inPlace.setEditing(false);
+              setInteract(!live);
             }}
-            className={cn('h-6 rounded-lg px-1.5 text-[11px]', interact && 'text-foreground')}
-            title={interact ? 'Switch to Move mode' : 'Switch to Interact mode'}
+            className={cn('h-6 rounded-lg px-1.5 text-[11px]', live && 'text-foreground')}
+            title={live ? 'Switch to Move mode' : 'Switch to Interact mode'}
           >
-            {interact ? (
+            {live ? (
               <>
                 <MousePointerClickIcon data-icon="inline-start" /> Interact
               </>
@@ -240,7 +244,7 @@ export function HtmlNode({ data, selected }: NodeProps) {
           sandbox="allow-scripts allow-forms allow-popups allow-modals"
           className="h-full w-full border-0"
         />
-        {!interact && (
+        {!live && (
           <div
             onDoubleClick={() => setInteract(true)}
             className="nodrag-disabled absolute inset-0 cursor-grab bg-transparent"

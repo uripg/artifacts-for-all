@@ -1,4 +1,4 @@
-import { planFor, teamLimits, type AccountUsage, type PlanLimits, type UserProfile } from '@afa/shared';
+import { planFor, teamLimits, type AccountUsage, type PlanLimits, type SubscriptionStatus, type UserProfile } from '@afa/shared';
 import { ACTIVE_WORKSPACE_SQL } from './teamBilling.js';
 import { aiCreditsUsed } from './aiCredits.js';
 import type { Env } from '../types.js';
@@ -18,7 +18,7 @@ interface UserRow {
   plan_product_id?: string | null;
   polar_customer_id: string | null;
   polar_subscription_id: string | null;
-  subscription_status: string | null;
+  subscription_status: SubscriptionStatus | null;
   current_period_end: number | null;
   created_at: number;
   updated_at: number;

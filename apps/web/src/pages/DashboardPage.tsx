@@ -66,6 +66,15 @@ type SortKey = 'updated' | 'expires' | 'size';
 
 const EXPIRY_WARN_DAYS = 3;
 
+/** Drops ?name=1 from a query string and says whether it was there (Polar checkout returns with ?upgraded=1). */
+export function takeFlag(search: string, name: string): { on: boolean; search: string } {
+  const params = new URLSearchParams(search);
+  const on = params.get(name) === '1';
+  params.delete(name);
+  const rest = params.toString();
+  return { on, search: rest ? `?${rest}` : '' };
+}
+
 export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPageProps) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [usage, setUsage] = useState<AccountUsage | null>(null);
@@ -84,6 +93,8 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
   const [toDelete, setToDelete] = useState<OwnedPokkiSummary | null>(null);
   const [busyTier, setBusyTier] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [plans, setPlans] = useState<CatalogPlan[]>([]);
   const [wsId, setWsId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('workspace'));
@@ -122,11 +133,20 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
 
   useEffect(() => {
     void load();
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const upgraded = takeFlag(window.location.search, 'upgraded');
+    if (upgraded.on) {
+      window.history.replaceState(null, '', window.location.pathname + upgraded.search);
+      setNote('Payment processing. Your plan updates in a moment.');
+      // Polar's webhook can land after the redirect, so look at the plan and seats again shortly.
+      timers.push(setTimeout(() => void load(), 4000), setTimeout(() => void load().finally(() => setNote(null)), 12000));
+    }
     const params = new URLSearchParams(window.location.search);
     if (params.get('new') === '1') {
       setNewOpen(true);
       window.history.replaceState(null, '', window.location.pathname + (wsId ? `?workspace=${wsId}` : ''));
     }
+    return () => timers.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -154,24 +174,39 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
 
   const checkout = async (plan: CatalogPlan, interval: 'month' | 'year' = 'month') => {
     const price = plan.prices[interval] ?? plan.prices.month ?? plan.prices.year;
-    if (!price) return;
+    if (!price || busyTier) return;
     setMsg(null);
     setBusyTier(plan.tier);
     try {
       window.location.href = await createBillingCheckout(price.productId);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Could not open checkout');
-    } finally {
-      setBusyTier(null);
+      setBusyTier(null); // only on error: the page stays busy until the redirect lands
     }
   };
 
   const portal = async () => {
+    if (busyTier) return;
     setMsg(null);
+    setBusyTier('portal');
     try {
       window.location.href = await createBillingPortal();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Could not open billing portal');
+      setBusyTier(null);
+    }
+  };
+
+  const revoke = async (id: string, fn: () => Promise<void>, fallback: string) => {
+    if (revoking) return;
+    setMsg(null);
+    setRevoking(id);
+    try {
+      await fn();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : fallback);
+    } finally {
+      setRevoking(null);
     }
   };
 
@@ -299,6 +334,12 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
           </div>
         </nav>
 
+        {note && (
+          <Alert>
+            <AlertDescription>{note}</AlertDescription>
+          </Alert>
+        )}
+
         {workspace ? (
           <WorkspaceView
             workspace={workspace}
@@ -307,8 +348,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             onLeft={() => {
               switchTo(null);
               void load();
-            }}
-          />
+            }}          />
         ) : (
         <>
 
@@ -349,7 +389,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             {plans.length === 0 ? null : plans.find((p) => p.tier === usage.plan)?.free !== false ? (
               <Button className="self-start" onClick={() => scrollTo('plan')}>Upgrade</Button>
             ) : (
-              <Button variant="outline" className="self-start" onClick={() => void portal()}>Manage billing</Button>
+              <Button variant="outline" className="self-start" disabled={busyTier !== null} onClick={() => void portal()}>Manage billing</Button>
             )}
           </Tile>
         </div>
@@ -528,10 +568,13 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                       <td className="p-3.5 text-right">
                         <Button
                           variant="outline"
-                          onClick={async () => {
-                            await revokeCliToken(t.id);
-                            setTokens((prev) => (prev ?? []).filter((x) => x.id !== t.id));
-                          }}
+                          disabled={revoking !== null}
+                          onClick={() =>
+                            void revoke(t.id, async () => {
+                              await revokeCliToken(t.id);
+                              setTokens((prev) => (prev ?? []).filter((x) => x.id !== t.id));
+                            }, 'Could not unlink the device')
+                          }
                         >
                           Unlink
                         </Button>
@@ -578,10 +621,13 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                       <td className="p-3.5 text-right">
                         <Button
                           variant="outline"
-                          onClick={async () => {
-                            await revokeConnectedApp(a.clientId);
-                            setApps((prev) => prev.filter((x) => x.clientId !== a.clientId));
-                          }}
+                          disabled={revoking !== null}
+                          onClick={() =>
+                            void revoke(a.clientId, async () => {
+                              await revokeConnectedApp(a.clientId);
+                              setApps((prev) => prev.filter((x) => x.clientId !== a.clientId));
+                            }, 'Could not disconnect the app')
+                          }
                         >
                           Disconnect
                         </Button>
@@ -610,7 +656,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                 compact
                 onUpgradeYearly={plan.free ? undefined : () => void checkout(plan, 'year')}
                 current={usage.plan === plan.tier}
-                busy={busyTier === plan.tier}
+                busy={busyTier === plan.tier || (busyTier === 'portal' && usage.plan === plan.tier)}
                 onFree={() => void portal()}
                 onUpgrade={() => void checkout(plan)}
                 onManage={() => void portal()}
@@ -688,7 +734,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                 try {
                   await deletePokki(id);
                 } catch (err) {
-                  setMsg(err instanceof Error ? err.message : 'Could not delete the Pokki');
+                  return setMsg(err instanceof Error ? err.message : 'Could not delete the Pokki');
                 }
                 await load();
               }}

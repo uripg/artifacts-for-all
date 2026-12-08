@@ -91,6 +91,8 @@ interface WsAttachment {
   askRole?: 'owner' | 'editor';
   // Authenticated with the pokki's write token (the agent session that made it).
   writer?: boolean;
+  // How it got edit rights: a rotated edit secret demotes only 'secret' sockets.
+  editVia?: 'token' | 'secret';
   // Set by a 'listen' message: the agent's name, shown as "Ask <name>".
   listener?: string;
   noUpgrade?: boolean;
@@ -113,6 +115,9 @@ const PEER_COLORS = [
   '#ef4444',
   '#14b8a6',
 ];
+
+// pokki.updated webhooks: at most one per window; the last change in a window is sent when it ends.
+const WEBHOOK_THROTTLE_MS = 10_000;
 
 function pickColor(seed: string): string {
   let hash = 0;
@@ -275,6 +280,7 @@ export class ArtifactDO extends DurableObject<Env> {
     if (!this.env.DB || !id || !this.getMeta('owner_id')) return;
     this.searchChain = this.searchChain.then(async () => {
       if (this.getMeta('deleted') === '1') return;
+      this.sql.exec("DELETE FROM meta WHERE key = 'search_dirty'");
       const type = this.getMeta('type') as ArtifactType;
       const title = this.getMeta('title') || 'Untitled';
       const version = Number(this.getMeta('current_version') || '1');
@@ -323,8 +329,9 @@ export class ArtifactDO extends DurableObject<Env> {
         for (const a of gone) this.sql.exec('DELETE FROM search_hashes WHERE address = ?', a);
         for (const s of changed) this.sql.exec('INSERT OR REPLACE INTO search_hashes (address, hash) VALUES (?, ?)', s.address, s.hash);
       } catch (err) {
-        // Forget what was indexed so the next save sends every node again.
+        // Forget what was indexed so the next save (or read, see retryDirtySyncs) sends every node again.
         this.sql.exec('DELETE FROM search_hashes');
+        this.setMeta('search_dirty', '1');
         console.error('search index failed', err);
       }
     });
@@ -379,7 +386,7 @@ export class ArtifactDO extends DurableObject<Env> {
     const version = Number(this.getMeta('current_version') || '1');
     const title = this.getMeta('title') || 'Untitled';
     const open = Number(
-      this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM comments WHERE resolved = 0').toArray()[0]?.n ?? 0,
+      this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM comments WHERE resolved = 0 AND parent_id IS NULL').toArray()[0]?.n ?? 0,
     );
     const summary = this.getMeta('summary') || null;
     const summaryVersion = summary ? Number(this.getMeta('summary_version') || version) : null;
@@ -475,7 +482,9 @@ export class ArtifactDO extends DurableObject<Env> {
   private pendingAsks(): AskMessage[] {
     const last = new Map<string, AskMessage>();
     for (const m of this.getAsks()) last.set(m.threadId, m);
-    return [...last.values()].filter((m) => m.role !== 'agent');
+    // Editor threads stop waiting once the owner turns editor asks off, so listeners are not handed them again.
+    const editorsMayAsk = this.getMeta('ask_editors') === '1';
+    return [...last.values()].filter((m) => m.role !== 'agent' && (m.role !== 'editor' || editorsMayAsk));
   }
 
   private addAsk(threadId: string, sender: string, role: AskRole, body: string, context: string | null): AskMessage {
@@ -508,6 +517,44 @@ export class ArtifactDO extends DurableObject<Env> {
   private bumpViewRev(): void {
     this.setMeta('view_rev', String(Number(this.getMeta('view_rev') || '0') + 1));
     this.syncCard();
+  }
+
+  // A failed D1 mirror leaves its marker dirty; reads and connections retry it, not only the next change.
+  private retryDirtySyncs(): void {
+    if (this.getMeta('card_synced') === '') this.syncCard();
+    if (this.getMeta('edges_synced') === '') this.syncEdges(this.getCurrentState().data);
+    if (this.getMeta('search_dirty') === '1') this.indexSearch();
+  }
+
+  // Every table init, delete and expiry must empty (meta too).
+  private wipe(): void {
+    for (const table of [
+      'state_json', 'versions', 'comments', 'comment_mentions', 'suggestions', 'assets', 'yjs_updates',
+      'form_responses', 'kv', 'db_rows', 'asks', 'search_hashes', 'sub_artifact_secrets', 'meta',
+    ]) {
+      this.sql.exec(`DELETE FROM ${table}`);
+    }
+    this.liveCache.clear();
+  }
+
+  // One alarm serves expiry and a held-back pokki.updated webhook: set it to whichever is due first.
+  private async scheduleAlarm(): Promise<void> {
+    const due = [
+      Number(this.getMeta('expires_at') || NaN),
+      this.getMeta('webhook_pending') ? Number(this.getMeta('webhook_last_update_at') || '0') + WEBHOOK_THROTTLE_MS : NaN,
+    ].filter(Number.isFinite);
+    if (due.length) await this.ctx.storage.setAlarm(Math.min(...due));
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  // A live secret goes with its dataset.
+  private dropOrphanLiveSecrets(data: ArtifactData): void {
+    if (this.getMeta('type') !== 'dashboard') return;
+    const keep = new Set((data as DashboardData).datasets.map((d) => `live_secret:${d.id}`));
+    for (const { key } of this.sql.exec<{ key: string }>("SELECT key FROM meta WHERE key LIKE 'live_secret:%'").toArray()) {
+      if (!keep.has(key)) this.sql.exec('DELETE FROM meta WHERE key = ?', key);
+    }
+    this.liveCache.clear();
   }
 
   private isInitializedAndActive(): boolean {
@@ -668,6 +715,7 @@ export class ArtifactDO extends DurableObject<Env> {
       now,
     );
     this.setMeta('current_version', String(nextVersion));
+    this.dropOrphanLiveSecrets(data);
     this.syncEdges(data);
     this.syncCard();
     this.indexSearch();
@@ -683,7 +731,7 @@ export class ArtifactDO extends DurableObject<Env> {
     return this.getMeta('webhook_url') ? 'webhook' : 'none';
   }
 
-  // Fire-and-forget signed webhook; pokki.updated is throttled to one per 10 s.
+  // Fire-and-forget signed webhook; pokki.updated is throttled to one per 10 s, the last one held for alarm().
   private fireWebhook(event: 'comment.created' | 'pokki.updated' | 'ask.created', data: unknown): void {
     const url = this.getMeta('webhook_url');
     const secret = this.getMeta('webhook_secret');
@@ -691,8 +739,14 @@ export class ArtifactDO extends DurableObject<Env> {
     const now = Date.now();
     if (event === 'pokki.updated') {
       const last = Number(this.getMeta('webhook_last_update_at') || '0');
-      if (now - last < 10_000) return;
+      if (now - last < WEBHOOK_THROTTLE_MS) {
+        // Held, not dropped: receivers must still see the final state once the window ends.
+        this.setMeta('webhook_pending', JSON.stringify(data));
+        this.ctx.waitUntil(this.scheduleAlarm());
+        return;
+      }
       this.setMeta('webhook_last_update_at', String(now));
+      this.sql.exec("DELETE FROM meta WHERE key = 'webhook_pending'");
     }
     const body = JSON.stringify({ event, pokkiId: this.getMeta('id'), sentAt: now, data });
     this.ctx.waitUntil(
@@ -777,7 +831,7 @@ export class ArtifactDO extends DurableObject<Env> {
     const { data, updatedAt } = this.getCurrentState();
     const assets = this.getAllAssets();
     const comments = this.getAllComments();
-    const unresolvedCommentCount = comments.filter((c) => !c.resolved).length;
+    const unresolvedCommentCount = comments.filter((c) => !c.resolved && !c.parentId).length;
     const summary = cardSummary({
       version,
       summary: this.getMeta('summary'),
@@ -807,10 +861,19 @@ export class ArtifactDO extends DurableObject<Env> {
   async alarm(): Promise<void> {
     if (!this.isInitializedAndActive()) return;
     const expiresRaw = this.getMeta('expires_at');
-    if (!expiresRaw) return;
     const expiresAt = Number(expiresRaw);
-    if (!Number.isFinite(expiresAt) || Date.now() < expiresAt) return;
+    if (expiresRaw && Number.isFinite(expiresAt) && Date.now() >= expiresAt && (await this.expire())) return;
+    // A pokki.updated the throttle held back: send the latest state now.
+    const pending = this.getMeta('webhook_pending');
+    if (pending && Date.now() >= Number(this.getMeta('webhook_last_update_at') || '0') + WEBHOOK_THROTTLE_MS) {
+      this.sql.exec("DELETE FROM meta WHERE key = 'webhook_pending'");
+      this.fireWebhook('pokki.updated', JSON.parse(pending));
+    }
+    await this.scheduleAlarm();
+  }
 
+  // Deletes an expired pokki; false when its owner's plan now keeps pokkis for good.
+  private async expire(): Promise<boolean> {
     const id = this.getMeta('id');
     if (id && this.env.DB) {
       // The current owner (D1 knows moves into workspaces) and the workspace's paid seats, if any.
@@ -828,9 +891,18 @@ export class ArtifactDO extends DurableObject<Env> {
           ? teamLimits(catalog, Number(row.seats))
           : planFor(catalog, { plan: row.plan, productId: row.plan_product_id });
       if (plan && plan.retentionDays === null) {
+        await this.env.DB.prepare('UPDATE pokkis SET expires_at = NULL WHERE id = ?').bind(id).run();
         this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
-        return;
+        return false;
       }
+      // D1 first: if it fails the alarm throws and retries with the DO still intact.
+      await this.env.DB.batch([
+        this.env.DB.prepare('UPDATE pokkis SET deleted_at = ? WHERE id = ?').bind(Date.now(), id),
+        this.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
+        this.env.DB.prepare('DELETE FROM search_nodes WHERE pokki_id = ?').bind(id),
+        this.env.DB.prepare('DELETE FROM pokki_grants WHERE pokki_id = ?').bind(id),
+        this.env.DB.prepare('DELETE FROM design_links WHERE pokki_id = ? OR ds_id = ?').bind(id, id),
+      ]);
     }
 
     const assetRows = this.sql.exec<{ r2_key: string }>('SELECT r2_key FROM assets').toArray();
@@ -844,26 +916,9 @@ export class ArtifactDO extends DurableObject<Env> {
         // ignore
       }
     }
-    this.sql.exec('DELETE FROM state_json');
-    this.sql.exec('DELETE FROM versions');
-    this.sql.exec('DELETE FROM comments');
-    this.sql.exec('DELETE FROM assets');
-    this.sql.exec('DELETE FROM yjs_updates');
-    this.sql.exec('DELETE FROM form_responses');
-    this.sql.exec('DELETE FROM kv');
-    this.sql.exec('DELETE FROM asks');
-    this.sql.exec('DELETE FROM search_hashes');
-    this.sql.exec('DELETE FROM sub_artifact_secrets');
-    this.sql.exec('DELETE FROM meta');
+    this.wipe();
     this.setMeta('deleted', '1');
-
-    if (id && this.env.DB) {
-      await this.env.DB.batch([
-        this.env.DB.prepare('UPDATE pokkis SET deleted_at = ? WHERE id = ?').bind(Date.now(), id),
-        this.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
-        this.env.DB.prepare('DELETE FROM search_nodes WHERE pokki_id = ?').bind(id),
-      ]);
-    }
+    return true;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -891,8 +946,9 @@ export class ArtifactDO extends DurableObject<Env> {
     }
 
     if (path === '/init' && request.method === 'POST') {
-      if (this.getMeta('initialized') === '1' && this.getMeta('deleted') !== '1') {
-        return Response.json({ error: 'Artifact already initialized' }, { status: 409 });
+      if (this.getMeta('initialized') === '1' || this.getMeta('deleted') === '1') {
+        // A deleted pokki stays deleted: its id is never reused.
+        return Response.json({ error: this.getMeta('deleted') === '1' ? 'Artifact was deleted' : 'Artifact already initialized' }, { status: 409 });
       }
       const body = (await request.json()) as {
         id: string;
@@ -915,17 +971,7 @@ export class ArtifactDO extends DurableObject<Env> {
           : defaultArtifactData(body.type);
       const serialized = JSON.stringify(parsedData);
 
-      this.sql.exec('DELETE FROM meta');
-      this.sql.exec('DELETE FROM state_json');
-      this.sql.exec('DELETE FROM versions');
-      this.sql.exec('DELETE FROM comments');
-      this.sql.exec('DELETE FROM assets');
-      this.sql.exec('DELETE FROM yjs_updates');
-      this.sql.exec('DELETE FROM form_responses');
-      this.sql.exec('DELETE FROM kv');
-    this.sql.exec('DELETE FROM asks');
-    this.sql.exec('DELETE FROM search_hashes');
-      this.sql.exec('DELETE FROM sub_artifact_secrets');
+      this.wipe();
 
       this.setMeta('initialized', '1');
       this.setMeta('deleted', '0');
@@ -940,10 +986,8 @@ export class ArtifactDO extends DurableObject<Env> {
       if (body.ownerId) this.setMeta('owner_id', body.ownerId);
       if (typeof body.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
         this.setMeta('expires_at', String(body.expiresAt));
-        await this.ctx.storage.setAlarm(body.expiresAt);
-      } else {
-        await this.ctx.storage.deleteAlarm();
       }
+      await this.scheduleAlarm();
 
       this.sql.exec(
         'INSERT INTO state_json (id, data, updated_at) VALUES (1, ?, ?)',
@@ -964,6 +1008,11 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json(this.buildSummary(true), { status: 201 });
     }
 
+    // Deleting twice is fine (C3): the worker still marks D1 deleted.
+    if (path === '/delete' && request.method === 'POST' && this.getMeta('deleted') === '1') {
+      return Response.json({ ok: true, alreadyDeleted: true });
+    }
+
     if (!this.isInitializedAndActive()) {
       return Response.json({ error: 'Artifact not found' }, { status: 404 });
     }
@@ -974,15 +1023,15 @@ export class ArtifactDO extends DurableObject<Env> {
       } | null;
       if (typeof body?.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
         this.setMeta('expires_at', String(body.expiresAt));
-        await this.ctx.storage.setAlarm(body.expiresAt);
       } else {
         this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
-        await this.ctx.storage.deleteAlarm();
       }
+      await this.scheduleAlarm();
       return Response.json({ ok: true, expiresAt: body?.expiresAt ?? null });
     }
 
     if (path === '/get' && request.method === 'GET') {
+      this.retryDirtySyncs();
       const canEdit = await this.canEditRequest(request);
       return Response.json(this.buildSummary(canEdit));
     }
@@ -1706,6 +1755,7 @@ export class ArtifactDO extends DurableObject<Env> {
       const parsed = ReviewUpsertFileRequestSchema.parse(await request.json());
       const rev: ReviewData = ReviewDataSchema.parse(this.getCurrentState().data);
       const fIdx = rev.files.findIndex((f) => f.path === parsed.file.path);
+      const filesChanged = fIdx < 0 || JSON.stringify(rev.files[fIdx]) !== JSON.stringify(parsed.file);
       if (fIdx >= 0) rev.files[fIdx] = parsed.file;
       else rev.files.push(parsed.file);
       if (parsed.step) {
@@ -1714,6 +1764,8 @@ export class ArtifactDO extends DurableObject<Env> {
         else rev.steps.push(parsed.step);
       }
       if (parsed.status) rev.status = parsed.status;
+      // An approval covers the files that were approved; new or changed files need review again.
+      else if (rev.status === 'approved' && filesChanged) rev.status = 'in_review';
       const { version, updatedAt } = this.persistNextVersion(
         rev,
         parsed.author || 'agent',
@@ -1809,12 +1861,21 @@ export class ArtifactDO extends DurableObject<Env> {
         return Response.json({ error: 'This form is closed to new responses' }, { status: 403 });
       }
       const parsed = FormSubmitResponseRequestSchema.parse(await request.json());
+      const respondent = parsed.respondent.trim() || 'Anonymous';
+      // A sign-off is one per named person; names are typed, so Anonymous is never deduplicated.
+      if (
+        formData.mode === 'signoff' &&
+        respondent !== 'Anonymous' &&
+        this.sql.exec('SELECT 1 FROM form_responses WHERE lower(respondent) = lower(?)', respondent).toArray().length
+      ) {
+        return Response.json({ error: `${respondent} already responded`, code: 'ALREADY_RESPONDED' }, { status: 409 });
+      }
       const id = crypto.randomUUID();
       const createdAt = Date.now();
       this.sql.exec(
         'INSERT INTO form_responses (id, respondent, answers_json, created_at) VALUES (?, ?, ?, ?)',
         id,
-        parsed.respondent.trim() || 'Anonymous',
+        respondent,
         JSON.stringify(parsed.answers),
         createdAt,
       );
@@ -1969,6 +2030,12 @@ export class ArtifactDO extends DurableObject<Env> {
 
     if (path === '/comments' && request.method === 'POST') {
       const parsed = CreateCommentRequestSchema.parse(await request.json());
+      if (parsed.parentId) {
+        const parent = this.sql.exec<{ parent_id: string | null }>('SELECT parent_id FROM comments WHERE id = ?', parsed.parentId).toArray()[0];
+        if (!parent || parent.parent_id) {
+          return Response.json({ error: 'parentId must name an existing top-level comment' }, { status: 400 });
+        }
+      }
       const identity = resolveCommentIdentity({
         verified: decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER)),
         hasWriteToken: await this.checkWriteToken(request),
@@ -2010,13 +2077,16 @@ export class ArtifactDO extends DurableObject<Env> {
       const commentId = decodeURIComponent(path.slice('/comments/'.length));
       const parsed = UpdateCommentRequestSchema.parse(await request.json());
       const existing = this.sql
-        .exec<{ id: string }>('SELECT id FROM comments WHERE id = ?', commentId)
+        .exec<{ id: string; parent_id: string | null }>('SELECT id, parent_id FROM comments WHERE id = ?', commentId)
         .toArray();
       if (existing.length === 0) {
         return Response.json({ error: 'Comment not found' }, { status: 404 });
       }
       if (parsed.resolved !== undefined && !(await this.canEditRequest(request))) {
         return Response.json({ error: 'Only editors can resolve comments' }, { status: 403 });
+      }
+      if (parsed.resolved !== undefined && existing[0].parent_id) {
+        return Response.json({ error: 'Resolve the thread, not a reply' }, { status: 400 });
       }
       if (parsed.resolved !== undefined) {
         this.sql.exec(
@@ -2227,7 +2297,7 @@ export class ArtifactDO extends DurableObject<Env> {
         return Response.json({ url: this.getMeta('webhook_url') });
       }
       if (request.method === 'DELETE') {
-        this.sql.exec("DELETE FROM meta WHERE key IN ('webhook_url', 'webhook_secret', 'webhook_last_update_at')");
+        this.sql.exec("DELETE FROM meta WHERE key IN ('webhook_url', 'webhook_secret', 'webhook_last_update_at', 'webhook_pending')");
         return Response.json({ ok: true });
       }
       if (request.method === 'PUT') {
@@ -2254,8 +2324,11 @@ export class ArtifactDO extends DurableObject<Env> {
       // Sockets authenticated with the old secret lose edit rights; they must re-auth.
       for (const peer of this.ctx.getWebSockets()) {
         const att = peer.deserializeAttachment() as WsAttachment | null;
-        if (att?.role !== 'editor') continue;
+        // A still-valid write token keeps its rights; sockets from before editVia existed are demoted.
+        if (att?.role !== 'editor' || att.editVia === 'token') continue;
         att.role = 'viewer';
+        att.writer = false;
+        delete att.editVia;
         peer.serializeAttachment(att);
         try {
           peer.send(JSON.stringify({ type: 'auth_revoked' }));
@@ -2284,33 +2357,9 @@ export class ArtifactDO extends DurableObject<Env> {
           // ignore
         }
       }
-      this.sql.exec('DELETE FROM state_json');
-      this.sql.exec('DELETE FROM versions');
-      this.sql.exec('DELETE FROM comments');
-      this.sql.exec('DELETE FROM assets');
-      this.sql.exec('DELETE FROM yjs_updates');
-      this.sql.exec('DELETE FROM form_responses');
-      this.sql.exec('DELETE FROM kv');
-    this.sql.exec('DELETE FROM asks');
-    this.sql.exec('DELETE FROM search_hashes');
-      this.sql.exec('DELETE FROM sub_artifact_secrets');
-      this.sql.exec('DELETE FROM meta');
+      this.wipe();
       this.setMeta('deleted', '1');
       return Response.json({ ok: true });
-    }
-
-    if (path === '/retention' && request.method === 'POST') {
-      const body = (await request.json().catch(() => null)) as {
-        expiresAt?: number | null;
-      } | null;
-      if (typeof body?.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
-        this.setMeta('expires_at', String(body.expiresAt));
-        await this.ctx.storage.setAlarm(body.expiresAt);
-      } else {
-        this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
-        await this.ctx.storage.deleteAlarm();
-      }
-      return Response.json({ ok: true, expiresAt: body?.expiresAt ?? null });
     }
 
     return Response.json({ error: 'Not found' }, { status: 404 });
@@ -2324,7 +2373,9 @@ export class ArtifactDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
-    const canEdit = await this.canEditRequest(request);
+    this.retryDirtySyncs();
+    const viaToken = await this.checkWriteToken(request);
+    const canEdit = viaToken || (await this.checkEditSecret(request.headers.get('X-Edit-Secret')));
     const clientId = crypto.randomUUID().slice(0, 8);
     const askRole = request.headers.get(ASKER_ROLE_HEADER);
     const attachment: WsAttachment = {
@@ -2332,6 +2383,7 @@ export class ArtifactDO extends DurableObject<Env> {
       askRole: askRole === 'owner' || askRole === 'editor' ? askRole : undefined,
       noUpgrade: request.headers.get(NO_UPGRADE_HEADER) === '1',
       role: canEdit ? 'editor' : 'viewer',
+      editVia: canEdit ? (viaToken ? 'token' : 'secret') : undefined,
       name: canEdit ? 'Editor' : 'Viewer',
       color: pickColor(clientId),
     };
@@ -2382,23 +2434,8 @@ export class ArtifactDO extends DurableObject<Env> {
       return;
     }
 
-    if (message instanceof ArrayBuffer) {
-      this.sql.exec(
-        'INSERT INTO yjs_updates (update_blob, created_at) VALUES (?, ?)',
-        new Uint8Array(message),
-        Date.now(),
-      );
-      for (const peer of this.ctx.getWebSockets()) {
-        if (peer !== ws) {
-          try {
-            peer.send(message);
-          } catch {
-            // ignore
-          }
-        }
-      }
-      return;
-    }
+    // No client sends binary frames and nothing reads them: ignore them rather than store or relay them.
+    if (typeof message !== 'string') return;
 
     let msg: Record<string, unknown>;
     try {
@@ -2417,7 +2454,8 @@ export class ArtifactDO extends DurableObject<Env> {
     if (msg.type === 'auth') {
       const secret = typeof msg.editSecret === 'string' ? msg.editSecret : null;
       const writeToken = typeof msg.writeToken === 'string' ? msg.writeToken : null;
-      let valid = !att.noUpgrade && (await this.checkEditSecret(secret));
+      const viaSecret = !att.noUpgrade && (await this.checkEditSecret(secret));
+      let valid = viaSecret;
       if (!valid && !att.noUpgrade && writeToken) {
         const storedHash = this.getMeta('write_token_hash');
         if (storedHash) {
@@ -2426,7 +2464,8 @@ export class ArtifactDO extends DurableObject<Env> {
       }
       if (valid) {
         att.role = 'editor';
-        if (!att.noUpgrade && writeToken && !(await this.checkEditSecret(secret))) att.writer = true;
+        if (!viaSecret) att.writer = true;
+        att.editVia = viaSecret && att.editVia !== 'token' ? 'secret' : 'token';
         if (att.name === 'Viewer') att.name = 'Editor';
         ws.serializeAttachment(att);
         ws.send(JSON.stringify({ type: 'auth_ok', role: 'editor' }));
@@ -2524,14 +2563,16 @@ export class ArtifactDO extends DurableObject<Env> {
       // An agent or API write landed after this edit's base: refuse it rather than overwrite that
       // write, and re-sync the sender. shortcut: the person's last unsent keystrokes are dropped
       // (an 80 ms window); merge them instead if that proves too lossy.
-      if (typeof msg.baseVersion === 'number' && msg.baseVersion < Number(this.getMeta('api_version') || '0')) {
+      // A patch must name its base version (C2); without one the guard cannot run, so it is refused too.
+      const noBase = typeof msg.baseVersion !== 'number';
+      if (noBase || (msg.baseVersion as number) < Number(this.getMeta('api_version') || '0')) {
         const current = this.getCurrentState();
         ws.send(
-          JSON.stringify({
-            type: 'error',
-            code: 'VERSION_CONFLICT',
-            error: 'This Pokki changed while you were editing; your last change was not saved.',
-          }),
+          JSON.stringify(
+            noBase
+              ? { type: 'error', code: 'BAD_REQUEST', error: 'state_patch needs a numeric baseVersion; your last change was not saved.' }
+              : { type: 'error', code: 'VERSION_CONFLICT', error: 'This Pokki changed while you were editing; your last change was not saved.' },
+          ),
         );
         ws.send(
           JSON.stringify({
@@ -2589,6 +2630,7 @@ export class ArtifactDO extends DurableObject<Env> {
           JSON.stringify(nextData),
           now,
         );
+        this.dropOrphanLiveSecrets(nextData);
         this.syncEdges(nextData);
       }
       // Live edits change content without a new version; this keeps the agent-view cache honest.

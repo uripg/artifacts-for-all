@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -64,6 +64,8 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
   const [newToken, setNewToken] = useState({ id: '', value: '' });
   const [consumers, setConsumers] = useState<{ count: number; consumers?: Array<{ id: string; title: string; pin?: number }> } | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   useEffect(() => {
     getDesignConsumers(artifactId).then(setConsumers).catch(() => setConsumers(null));
@@ -352,7 +354,8 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
               onClick={() => {
                 void navigator.clipboard.writeText(exportText);
                 setCopied(true);
-                setTimeout(() => setCopied(false), 1200);
+                window.clearTimeout(copyTimer.current);
+                copyTimer.current = window.setTimeout(() => setCopied(false), 1200);
               }}
             >
               <CopyIcon /> {copied ? 'Copied' : 'Copy'}

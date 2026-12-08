@@ -13,15 +13,17 @@ import {
   setWorkspaceMember,
   startTeamCheckout,
   type WorkspaceMember,
+  type WorkspaceRole,
   type WorkspacePokki,
   type WorkspaceSummary,
 } from '../lib/api.js';
 
-const ROLES = ['viewer', 'commenter', 'editor'] as const;
+type MemberRole = Exclude<WorkspaceRole, 'owner'>;
+const ROLES: readonly MemberRole[] = ['viewer', 'commenter', 'editor'];
 
-function RoleSelect({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+function RoleSelect({ value, onChange, disabled }: { value: MemberRole; onChange: (v: MemberRole) => void; disabled?: boolean }) {
   return (
-    <Select value={value} onValueChange={(v) => v && onChange(v)} disabled={disabled}>
+    <Select value={value} onValueChange={(v) => v && onChange(v as MemberRole)} disabled={disabled}>
       <SelectTrigger size="sm" aria-label="Role" className="h-8 w-32 shrink-0 text-xs">
         <SelectValue />
       </SelectTrigger>
@@ -53,7 +55,8 @@ export function WorkspaceView({
   const [members, setMembers] = useState<WorkspaceMember[] | null>(null);
   const [pokkis, setPokkis] = useState<WorkspacePokki[] | null>(null);
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('editor');
+  const [role, setRole] = useState<MemberRole>('editor');
+  const [busy, setBusy] = useState(false);
   const [seats, setSeats] = useState(3);
   const [error, setError] = useState<string | null>(null);
   const owner = workspace.role === 'owner';
@@ -71,14 +74,19 @@ export function WorkspaceView({
     void reload();
   }, [workspace.id]);
 
-  const run = async (fn: () => Promise<unknown>) => {
+  // after: what to do once fn succeeds. Leaving passes onLeft, since reloading would fetch a workspace you are no longer in.
+  const run = async (fn: () => Promise<unknown>, after: () => unknown = reload) => {
+    if (busy) return;
     setError(null);
+    setBusy(true);
     try {
       await fn();
-      await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed');
+      return setBusy(false);
     }
+    setBusy(false);
+    await after();
   };
 
   return (
@@ -119,7 +127,20 @@ export function WorkspaceView({
             <Button
               key={interval}
               variant={interval === 'year' ? 'default' : 'outline'}
-              onClick={() => run(async () => window.location.assign(await startTeamCheckout(workspace.id, seats, interval)))}
+              disabled={busy}
+              onClick={() => {
+                if (busy) return;
+                setError(null);
+                setBusy(true);
+                // Stays busy until the redirect lands; only an error re-enables the buttons.
+                startTeamCheckout(workspace.id, seats, interval).then(
+                  (url) => window.location.assign(url),
+                  (err) => {
+                    setError(err instanceof Error ? err.message : 'Could not open checkout');
+                    setBusy(false);
+                  },
+                );
+              }}
             >
               {interval === 'year' ? 'Pay yearly' : 'Pay monthly'}
             </Button>
@@ -178,8 +199,8 @@ export function WorkspaceView({
               aria-label="Email to invite"
               className="w-72"
             />
-            <RoleSelect value={role} onChange={setRole} />
-            <Button type="submit">Invite</Button>
+            <RoleSelect value={role} onChange={setRole} disabled={busy} />
+            <Button type="submit" disabled={busy}>Invite</Button>
           </form>
         )}
         <ul className="flex flex-col divide-y divide-border rounded-[20px] border border-border bg-card">
@@ -190,7 +211,7 @@ export function WorkspaceView({
               <li key={m.email} className="flex items-center gap-3 px-[22px] py-3">
                 <span className="mr-auto truncate font-mono text-[14px]">{m.email}</span>
                 {owner && !isOwner ? (
-                  <RoleSelect value={m.role} onChange={(v) => void run(() => setWorkspaceMember(workspace.id, m.email, v))} />
+                  <RoleSelect value={m.role} disabled={busy} onChange={(v) => void run(() => setWorkspaceMember(workspace.id, m.email, v))} />
                 ) : (
                   <span className="text-[13px] text-muted-foreground">{isOwner ? 'owner' : m.role}</span>
                 )}
@@ -200,7 +221,7 @@ export function WorkspaceView({
                     size="icon-sm"
                     aria-label={isSelf ? 'Leave workspace' : `Remove ${m.email}`}
                     title={isSelf ? 'Leave workspace' : 'Remove'}
-                    onClick={() => void run(() => removeWorkspaceMember(workspace.id, m.email).then(() => isSelf && onLeft()))}
+                    disabled={busy}                    onClick={() => void run(() => removeWorkspaceMember(workspace.id, m.email), isSelf ? onLeft : reload)}
                   >
                     <XIcon />
                   </Button>

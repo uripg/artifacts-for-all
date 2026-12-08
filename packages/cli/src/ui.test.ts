@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bytesPair, confirmMode, errorScreen, isStyled, meter, width } from './ui.ts';
+import { bytesPair, confirmMode, errorScreen, expiryText, isStyled, meter, width } from './ui.ts';
 
 test('destructive commands need --yes without a terminal', () => {
   assert.equal(confirmMode({ yes: true }, { isTTY: false }), 'go');
@@ -27,6 +27,15 @@ test('meter is 30 cells and shows any use', () => {
 test('storage pair is in the unit of the limit', () => {
   assert.equal(bytesPair(1.2 * 1024 ** 3, 5 * 1024 ** 3), '1.2 / 5 GB');
   assert.equal(bytesPair(0, 50 * 1024 ** 3), '0 / 50 GB');
+});
+
+test('expiry is whole days rounded up, then "expired"', () => {
+  const day = 86_400_000;
+  assert.equal(expiryText(3 * day, 0), '3d');
+  assert.equal(expiryText(2.1 * day, 0), '3d');
+  assert.equal(expiryText(1000, 0), '1d');
+  assert.equal(expiryText(0, 0), 'expired');
+  assert.equal(expiryText(-5 * day, 0), 'expired');
 });
 
 test('errors name the next command', () => {

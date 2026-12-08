@@ -435,6 +435,20 @@ export function SheetStudio({
     }
     isApplyingRemoteRef.current = false;
 
+    // Sends the workbook as it is now, if it differs from what was last sent or received.
+    const emitLocal = () => {
+      debounceRef.current = null;
+      const activeWb = univerAPI.getActiveWorkbook();
+      if (!activeWb) return;
+      const snapshot = activeWb.save() as unknown as UniverWorkbookSnapshot;
+      const nextSheetData = univerWorkbookToSheetData(snapshot);
+      const serialized = JSON.stringify(nextSheetData);
+      if (serialized !== lastSerializedRef.current) {
+        lastSerializedRef.current = serialized;
+        onChangeRef.current(nextSheetData);
+      }
+    };
+
     const beforeDisposable = univerAPI.addEvent(
       univerAPI.Event.BeforeCommandExecute,
       (event) => {
@@ -563,23 +577,18 @@ export function SheetStudio({
       }
 
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = window.setTimeout(() => {
-        const activeWb = univerAPI.getActiveWorkbook();
-        if (!activeWb) return;
-        const snapshot = activeWb.save() as unknown as UniverWorkbookSnapshot;
-        const nextSheetData = univerWorkbookToSheetData(snapshot);
-        const serialized = JSON.stringify(nextSheetData);
-        if (serialized !== lastSerializedRef.current) {
-          lastSerializedRef.current = serialized;
-          onChangeRef.current(nextSheetData);
-        }
-      }, 300);
+      debounceRef.current = window.setTimeout(emitLocal, 300);
     });
 
     window.setTimeout(syncRemoteHighlights, 120);
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      // Send an edit still in its debounce before the workbook goes (unless edit rights just went).
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+        if (canEditRef.current) emitLocal();
+        debounceRef.current = null;
+      }
       for (const d of highlightDisposablesRef.current) {
         try {
           d.dispose();
@@ -603,6 +612,8 @@ export function SheetStudio({
   useEffect(() => {
     const univerAPI = apiRef.current;
     if (!univerAPI) return;
+    // A local edit still in its debounce wins: it goes out next and becomes the shared state.
+    if (debounceRef.current) return;
     const incomingJson = JSON.stringify(data);
     if (incomingJson === lastSerializedRef.current) return;
 

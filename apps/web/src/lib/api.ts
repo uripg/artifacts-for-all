@@ -617,7 +617,7 @@ export const listWorkspaces = () => wsFetch<{ workspaces: WorkspaceSummary[] }>(
 export const createWorkspace = (name: string) => wsFetch<WorkspaceSummary>('/workspaces', { method: 'POST', body: { name } });
 export const listWorkspaceMembers = (id: string) =>
   wsFetch<{ members: WorkspaceMember[] }>(`/workspaces/${id}/members`).then((d) => d.members);
-export const setWorkspaceMember = (id: string, email: string, role: string) =>
+export const setWorkspaceMember = (id: string, email: string, role: WorkspaceMember['role']) =>
   wsFetch(`/workspaces/${id}/members`, { method: 'PUT', body: { email, role } });
 export const removeWorkspaceMember = (id: string, email: string) =>
   wsFetch(`/workspaces/${id}/members?email=${encodeURIComponent(email)}`, { method: 'DELETE' });

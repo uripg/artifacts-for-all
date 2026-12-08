@@ -14,6 +14,8 @@ interface VersionDrawerProps {
   canEdit: boolean;
   editSecret: string | null;
   onClose: () => void;
+  /** Called right before a restore: drop the pending live edit so it cannot overwrite the restore. */
+  onBeforeRestore?: () => void;
   onRestored: (artifact: ArtifactView) => void;
 }
 
@@ -23,24 +25,43 @@ export function VersionDrawer({
   canEdit,
   editSecret,
   onClose,
+  onBeforeRestore,
   onRestored,
 }: VersionDrawerProps) {
   const [versions, setVersions] = useState<VersionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [restoring, setRestoring] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     listVersions(artifactId)
-      .then(setVersions)
-      .finally(() => setLoading(false));
+      .then((rows) => {
+        if (!active) return;
+        setVersions(rows);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Could not load versions');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [artifactId, currentVersion]);
 
   const handleRestore = async (ver: number) => {
     setRestoring(ver);
+    setError(null);
     try {
+      onBeforeRestore?.();
       const updated = await restoreVersion(artifactId, ver, editSecret);
       onRestored(updated);
+    } catch (err) {
+      setError(`Could not restore v${ver}: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setRestoring(null);
     }
@@ -62,6 +83,11 @@ export function VersionDrawer({
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-2.5 p-3">
+          {error && (
+            <p className="px-1 text-[11px] text-destructive" role="alert">
+              {error}
+            </p>
+          )}
           {loading ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
               Loading versions...

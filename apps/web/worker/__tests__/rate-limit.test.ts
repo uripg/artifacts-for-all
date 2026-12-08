@@ -26,6 +26,7 @@ function bindings() {
     bind: () => stmt,
     first: async () => ({ owner_id: 'owner', edit_secret: 'secret', require_sign_in: 0 }),
     run: async () => ({ meta: { changes: 1 } }),
+    all: async () => ({ results: [] }),
   };
   return {
     PUBLIC_WRITE_LIMITER: limiter,

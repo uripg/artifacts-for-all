@@ -318,6 +318,15 @@ function formatShortDate(iso?: string): string {
   return iso;
 }
 
+/** The card dialog's changes on top of the latest card: only fields the person changed replace what others changed meanwhile. */
+export function mergeCardEdits(latest: BoardCard, original: BoardCard, edited: BoardCard): BoardCard {
+  const next: Record<string, unknown> = { ...latest };
+  for (const key of Object.keys(edited) as (keyof BoardCard)[]) {
+    if (JSON.stringify(edited[key]) !== JSON.stringify(original[key])) next[key] = edited[key];
+  }
+  return next as BoardCard;
+}
+
 export function BoardStudio({
   data,
   canEdit,
@@ -331,6 +340,7 @@ export function BoardStudio({
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<BoardCard | null>(null);
+  const [editingOriginal, setEditingOriginal] = useState<BoardCard | null>(null);
   const [labelsInput, setLabelsInput] = useState('');
   const [dragCardId, setDragCardId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
@@ -367,6 +377,7 @@ export function BoardStudio({
   const openEditCard = (card: BoardCard) => {
     setLabelsInput(card.labels.join(', '));
     setNewCheckItem('');
+    setEditingOriginal(card);
     setEditingCard(card);
   };
 
@@ -448,16 +459,14 @@ export function BoardStudio({
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    const nextCard: BoardCard = {
-      ...updated,
-      labels: parsedLabels,
-    };
+    const edited: BoardCard = { ...updated, labels: parsedLabels };
+    const original = editingOriginal ?? updated;
     onChange(
       {
         ...data,
-        cards: data.cards.map((c) => (c.id === nextCard.id ? nextCard : c)),
+        cards: data.cards.map((c) => (c.id === edited.id ? mergeCardEdits(c, original, edited) : c)),
       },
-      { checkpoint: true, message: `Updated "${nextCard.title}"` },
+      { checkpoint: true, message: `Updated "${edited.title}"` },
     );
     setEditingCard(null);
   };

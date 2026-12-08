@@ -13,6 +13,7 @@ import { agentViewLinks, buildOgTags, pokkiOgMeta } from './lib/og.js';
 import { NO_UPGRADE_HEADER, resolveAccess, roleAllows } from './lib/access.js';
 import { ASKER_ROLE_HEADER } from './lib/commentIdentity.js';
 import { isValidUuid } from '@afa/shared';
+import { trackApi } from './lib/analytics.js';
 
 export { ArtifactDO } from './do/ArtifactDO.js';
 
@@ -76,6 +77,11 @@ app.get('/health', (c) => {
     time: Date.now(),
   });
 });
+
+// Product events (docs/tracking-plan.md); apiRouter registers the same middleware for /api/v1/*.
+app.use('/api/auth/*', trackApi);
+app.use('/api/v1/auth/*', trackApi);
+app.use('/api/v1/billing/*', trackApi);
 
 app.on(['POST', 'GET'], '/api/auth/*', (c) => {
   const auth = createBetterAuth(c.env, c.req.raw);

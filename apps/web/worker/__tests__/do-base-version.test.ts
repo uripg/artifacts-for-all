@@ -40,7 +40,7 @@ describe('base version guard', () => {
   it('treats live browser edits as newer, saving them as a version first', async () => {
     const d = await makeDO('doc', { markdown: 'start' });
     const v1 = (await d.get()).version;
-    await d.live({ type: 'state_patch', data: { markdown: 'typed by a person' } });
+    await d.live({ type: 'state_patch', data: { markdown: 'typed by a person' }, baseVersion: v1 });
     const res = await d.write('/doc/markdown', { markdown: 'agent', baseVersion: v1 });
     expect(res.status).toBe(409);
     const err = (await res.json()) as Conflict;

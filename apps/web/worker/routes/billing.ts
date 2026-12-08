@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Env } from '../types.js';
 import { resolveAuthUserCached, workspaceRole } from '../lib/access.js';
 import { resolveAppOrigin } from '../lib/origin.js';
-import { createPlanCheckout, createTeamCheckout, findTeamProduct } from '../lib/teamBilling.js';
+import { createPlanCheckout, createTeamCheckout, findTeamProduct, isPaying } from '../lib/teamBilling.js';
 import { getCatalog } from '../lib/catalog.js';
 import { planOfProduct } from '../lib/betterAuth.js';
 
@@ -24,6 +24,13 @@ billingRouter.post('/checkout', async (c) => {
   const price = plan && [plan.prices.month, plan.prices.year].find((p) => p?.productId === productId);
   if (!plan || plan.free || plan.team || !price || price.amount <= 0) return c.json({ error: 'That is not a plan on sale' }, 400);
   if (!c.env.POLAR_ACCESS_TOKEN) return c.json({ error: 'Billing is not configured' }, 503);
+  const me = await c.env.DB.prepare('SELECT polar_subscription_id, subscription_status FROM user WHERE id = ?')
+    .bind(auth.user.id)
+    .first<{ polar_subscription_id: string | null; subscription_status: string | null }>();
+  // A second checkout would start a second subscription: plan changes go through the billing portal.
+  if (me?.polar_subscription_id && isPaying({ status: me.subscription_status })) {
+    return c.json({ error: 'You already have a subscription; change plans in the billing portal' }, 409);
+  }
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
   const url = await createPlanCheckout(c.env, {
     productId,

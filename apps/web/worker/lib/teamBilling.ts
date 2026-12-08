@@ -10,12 +10,33 @@ export async function setPokkiRetention(env: Env, where: string, binds: unknown[
   const expiresAt = plan.retentionDays ? Date.now() + plan.retentionDays * 86_400_000 : null;
   await env.DB.prepare(`UPDATE pokkis SET expires_at = ? WHERE deleted_at IS NULL AND ${where}`).bind(expiresAt, ...binds).run();
   const rows = await env.DB.prepare(`SELECT id FROM pokkis WHERE deleted_at IS NULL AND ${where}`).bind(...binds).all<{ id: string }>();
-  await Promise.allSettled(
-    (rows.results ?? []).map((row) =>
-      env.ARTIFACT_DO.get(env.ARTIFACT_DO.idFromName(row.id)).fetch('https://do.internal/retention', {
+  const ids = (rows.results ?? []).map((row) => row.id);
+  const results = await Promise.allSettled(
+    ids.map(async (id) => {
+      const res = await env.ARTIFACT_DO.get(env.ARTIFACT_DO.idFromName(id)).fetch('https://do.internal/retention', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ expiresAt }),
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+    }),
+  );
+  // D1 already has the new expiry; a pokki whose object missed it drifts until the next sync.
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') console.warn(`Retention sync failed for pokki ${ids[i]}:`, r.reason);
+  });
+}
+
+// Drop live sockets on a workspace's pokkis so every client reconnects through the access gate.
+export async function closeWorkspaceSockets(env: Env, workspaceId: string): Promise<void> {
+  const rows = await env.DB.prepare('SELECT id, edit_secret FROM pokkis WHERE workspace_id = ? AND deleted_at IS NULL')
+    .bind(workspaceId)
+    .all<{ id: string; edit_secret: string }>();
+  await Promise.allSettled(
+    (rows.results ?? []).map((r) =>
+      env.ARTIFACT_DO.get(env.ARTIFACT_DO.idFromName(r.id)).fetch('https://do.internal/sockets/close', {
+        method: 'POST',
+        headers: { 'X-Edit-Secret': r.edit_secret },
       }),
     ),
   );
@@ -101,6 +122,14 @@ export interface TeamSubscription {
 
 const PAYING = new Set(['active', 'trialing', 'past_due']);
 
+// The one paying rule for personal plans and team seats.
+export const isPaying = (sub: { status?: string | null; ended_at?: unknown }): boolean =>
+  PAYING.has(sub.status ?? '') && !sub.ended_at;
+
+// When Polar last changed a subscription, or null when the event does not say (it cannot be ordered).
+export const subscriptionChangedAt = (sub: { modified_at?: string | null; created_at?: string | null }): number | null =>
+  Date.parse(String(sub.modified_at ?? sub.created_at ?? '')) || null;
+
 // Applies a subscription webhook to its workspace. Returns false for a personal subscription,
 // which the caller handles as before. Seats drop to 0 once it is no longer paying.
 export async function applyTeamSubscription(env: Env, sub: TeamSubscription): Promise<boolean> {
@@ -111,8 +140,18 @@ export async function applyTeamSubscription(env: Env, sub: TeamSubscription): Pr
     console.warn(`Team subscription ${sub.id}: ignoring invalid seats ${String(sub.seats)}`);
     return true;
   }
-  const seats = PAYING.has(sub.status) && !sub.ended_at ? paid : 0;
-  const changedAt = Date.parse(String(sub.modified_at ?? sub.created_at ?? '')) || Date.now();
+  const seats = isPaying(sub) ? paid : 0;
+  const changedAt = subscriptionChangedAt(sub);
+  if (changedAt === null) {
+    console.warn(`Team subscription ${sub.id}: ignoring an event with no modified_at or created_at`);
+    return true;
+  }
+  if (!sub.customer?.external_id) {
+    // Still a team subscription: never let it fall through to the personal plan.
+    console.warn(`Team subscription ${sub.id}: no customer external_id, so no workspace owner to match`);
+    return true;
+  }
+  const before = await env.DB.prepare('SELECT seats FROM workspaces WHERE id = ?').bind(workspaceId).first<{ seats: number }>();
   // Only the workspace owner's own subscription counts (checkout sets them as the customer); a workspace
   // follows one subscription, and an older change than the last one applied is ignored.
   const res = await env.DB.prepare(
@@ -121,8 +160,14 @@ export async function applyTeamSubscription(env: Env, sub: TeamSubscription): Pr
        AND (polar_subscription_id IS NULL OR polar_subscription_id = ?2 OR seats = 0)
        AND (polar_modified_at IS NULL OR polar_modified_at <= ?5)`,
   )
-    .bind(seats, sub.id, Date.now(), workspaceId, changedAt, sub.customer?.external_id ?? null)
+    .bind(seats, sub.id, Date.now(), workspaceId, changedAt, sub.customer.external_id)
     .run();
-  if (res.meta?.changes) await syncWorkspaceRetention(env, workspaceId);
+  if (!res.meta?.changes) {
+    console.warn(`Team subscription ${sub.id}: not applied to workspace ${workspaceId} (not the owner's, another paying subscription, or an older event)`);
+    return true;
+  }
+  await syncWorkspaceRetention(env, workspaceId);
+  // Fewer seats can unseat members: their open editors must reconnect through the gate.
+  if (before && seats < Number(before.seats)) await closeWorkspaceSockets(env, workspaceId);
   return true;
 }

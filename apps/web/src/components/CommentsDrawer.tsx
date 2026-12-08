@@ -30,7 +30,8 @@ interface CommentsDrawerProps {
   focusComposerSeq?: number;
   onClose: () => void;
   onJumpToAnchor?: (anchor: CommentAnchor) => void;
-  onCommentsUpdated: (comments: ArtifactComment[]) => void;
+  /** Gets an updater, so it applies to the latest list (a comments_sync may land mid-request). */
+  onCommentsUpdated: (update: (prev: ArtifactComment[]) => ArtifactComment[]) => void;
   editSecret?: string | null;
   canResolve?: boolean;
 }
@@ -104,7 +105,24 @@ export function CommentsDrawer({
 }: CommentsDrawerProps) {
   const [author, setAuthor] = useState('Reviewer');
   const [body, setBody] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Keys of requests in flight ('submit', 'resolve:<id>'): a double click must not send twice.
+  const busyRef = useRef(new Set<string>());
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const guard = async (key: string, fn: () => Promise<void>) => {
+    if (busyRef.current.has(key)) return;
+    busyRef.current.add(key);
+    setBusy(new Set(busyRef.current));
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+    } finally {
+      busyRef.current.delete(key);
+      setBusy(new Set(busyRef.current));
+    }
+  };
   const [filter, setFilter] = useState<'all' | 'selection' | 'general' | 'mentions'>('all');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [people, setPeople] = useState<Person[]>([]);
@@ -115,6 +133,9 @@ export function CommentsDrawer({
     listPeople(artifactId).then(setPeople).catch(() => setPeople([]));
     getMe().then((me) => setMeId(me.user?.id ?? null)).catch(() => setMeId(null));
   }, [artifactId]);
+  useEffect(() => {
+    if (!meId) setFilter((f) => (f === 'mentions' ? 'all' : f));
+  }, [meId]);
   const query = people.length ? mentionQuery(body, caret) : null;
   const suggestions = query === null ? [] : people.filter((p) => p.name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 6);
   const pickMention = (p: Person) => {
@@ -165,38 +186,33 @@ export function CommentsDrawer({
     return true;
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = body.trim();
     if (!trimmed) return;
-    setBody('');
-    setSubmitting(true);
-    try {
-      const created = await postComment(artifactId, {
-        author: author.trim() || 'Viewer',
-        body: trimmed,
-        anchor: activeAnchor,
-        mentions: mentions.filter((m) => trimmed.includes(`@${m.name}`)),
-      }, editSecret);
-      setMentions([]);
-      onCommentsUpdated([...comments, created]);
-    } catch (err) {
-      setBody((prev) => prev || trimmed);
-      throw err;
-    } finally {
-      setSubmitting(false);
-    }
+    void guard('submit', async () => {
+      setBody('');
+      try {
+        const created = await postComment(artifactId, {
+          author: author.trim() || 'Viewer',
+          body: trimmed,
+          anchor: activeAnchor,
+          mentions: mentions.filter((m) => trimmed.includes(`@${m.name}`)),
+        }, editSecret);
+        setMentions([]);
+        onCommentsUpdated((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      } catch (err) {
+        setBody((prev) => prev || trimmed);
+        throw err;
+      }
+    });
   };
 
-  const handleToggleResolve = async (comment: ArtifactComment) => {
-    const updated = await toggleCommentResolved(
-      artifactId,
-      comment.id,
-      !comment.resolved,
-      editSecret,
-    );
-    onCommentsUpdated(comments.map((c) => (c.id === comment.id ? updated : c)));
-  };
+  const handleToggleResolve = (comment: ArtifactComment) =>
+    guard(`resolve:${comment.id}`, async () => {
+      const updated = await toggleCommentResolved(artifactId, comment.id, !comment.resolved, editSecret);
+      onCommentsUpdated((prev) => prev.map((c) => (c.id === comment.id ? updated : c)));
+    });
 
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-card">
@@ -280,8 +296,8 @@ export function CommentsDrawer({
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        disabled={!canResolve}
-                        onClick={() => handleToggleResolve(c)}
+                        disabled={!canResolve || busy.has(`resolve:${c.id}`)}
+                        onClick={() => void handleToggleResolve(c)}
                         title={c.resolved ? 'Reopen' : 'Resolve'}
                         aria-label={c.resolved ? 'Reopen comment' : 'Resolve comment'}
                       >
@@ -443,13 +459,14 @@ export function CommentsDrawer({
             type="submit"
             variant="cta"
             size="icon"
-            disabled={submitting || !body.trim()}
+            disabled={busy.has('submit') || !body.trim()}
             aria-label="Send comment"
             className="self-stretch"
           >
             <SendIcon />
           </Button>
         </div>
+        {error && <p className="text-[11px] text-destructive" role="alert">{error}</p>}
       </form>
     </aside>
   );

@@ -43,13 +43,13 @@ describe('M2 gate fixes', () => {
 
   it('an agent read saves pending live edits, so writing on the version it saw succeeds', async () => {
     const d = await makeDO('doc', { markdown: 'a' });
-    await d.live({ type: 'state_patch', data: { markdown: 'typed' } });
+    await d.live({ type: 'state_patch', data: { markdown: 'typed' }, baseVersion: (await d.get()).version });
     const seen = (await (await d.call('/get?saveLive=1', 'GET', undefined, { 'X-Write-Token': WRITE_TOKEN })).json()) as { version: number };
     const res = await d.write('/doc/markdown', { markdown: 'typed + agent', baseVersion: seen.version });
     expect(res.status).toBe(200);
     // A reader without edit rights does not create versions.
     const before = (await d.get()).version;
-    await d.live({ type: 'state_patch', data: { markdown: 'more' } });
+    await d.live({ type: 'state_patch', data: { markdown: 'more' }, baseVersion: before });
     await d.call('/get?saveLive=1');
     expect((await d.get()).version).toBe(before);
   });

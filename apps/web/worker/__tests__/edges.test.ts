@@ -25,7 +25,7 @@ describe('pokki_edges', () => {
     expect(edges(d1)[0]!.t).toBe(firstAt);
 
     // A live browser edit removing a node (no new version) updates the table too.
-    await d.live({ type: 'state_patch', data: { nodes: [node('n2', B)], edges: [] } });
+    await d.live({ type: 'state_patch', data: { nodes: [node('n2', B)], edges: [] }, baseVersion: (await d.get()).version });
     await d.settle();
     expect(edges(d1).map((e) => e.c)).toEqual([B]);
   });

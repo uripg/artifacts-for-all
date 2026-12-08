@@ -43,6 +43,8 @@ import { applyArtifactOps, getArtifact, listFormResponses, signInWith, updateArt
 import { setRenderToken, withRenderToken } from '../lib/renderToken.js';
 import { PageRuntimeContext } from '../lib/pageRuntime.js';
 import {
+  clearEditSecretForArtifact,
+  getEditSecretForArtifact,
   setEditSecretForArtifact,
   upsertRecentArtifact,
 } from '../lib/storage.js';
@@ -51,6 +53,9 @@ function parseEditSecretFromHash(): string | null {
   const match = /edit=([^&]+)/.exec(window.location.hash);
   return match ? decodeURIComponent(match[1]) : null;
 }
+
+const REPLACED_NOTE = 'Your last edit was replaced by a newer version of this Pokki.';
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 const CanvasStudio = lazy(() =>
   import('../studios/canvas/CanvasStudio.js').then((m) => ({ default: m.CanvasStudio })),
@@ -159,14 +164,14 @@ export function ArtifactPage({
   const [editSecret, setEditSecret] = useState<string | null>(() => {
     const secret = parseEditSecretFromHash();
     if (secret) setEditSecretForArtifact(artifactId, secret);
-    return secret;
+    return secret ?? getEditSecretForArtifact(artifactId);
   });
 
   useEffect(() => {
     const onHashChange = () => {
       const secret = parseEditSecretFromHash();
       if (secret) setEditSecretForArtifact(artifactId, secret);
-      setEditSecret(secret);
+      setEditSecret(secret ?? getEditSecretForArtifact(artifactId));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -178,8 +183,9 @@ export function ArtifactPage({
   const [formResponses, setFormResponses] = useState<FormResponse[]>([]);
   const [peers, setPeers] = useState<PeerPresence[]>([]);
   const [connected, setConnected] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [error, setError] = useState<{ message: string; signIn?: boolean } | null>(null);
+  const needsSignIn = Boolean(error?.signIn);
+  const [note, setNote] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<'none' | 'comments' | 'history' | 'ask'>('none');
   const [mayAsk, setMayAsk] = useState(false);
   const [asks, setAsks] = useState<AskMessage[]>([]);
@@ -190,8 +196,52 @@ export function ArtifactPage({
   const [focusComposerSeq, setFocusComposerSeq] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
+  // The socket has sent init (and accepted the edit secret, when there is one): edits go over it.
+  const liveRef = useRef(false);
   const lastCursorSentRef = useRef(0);
   const pendingPatchTimerRef = useRef<number | null>(null);
+  const pendingPatchRef = useRef<ArtifactData | null>(null);
+  const editSecretRef = useRef(editSecret);
+  editSecretRef.current = editSecret;
+  // The version a live edit was based on: the server refuses it if an agent wrote after that.
+  const versionRef = useRef(0);
+  useEffect(() => {
+    versionRef.current = artifact?.version ?? 0;
+  }, [artifact?.version]);
+
+  const saveOverHttp = useCallback(async (data: ArtifactData, message?: string) => {
+    // The API takes baseVersion (UpdateArtifactRequestSchema); updateArtifact's payload type predates it.
+    const payload = { data, message, baseVersion: versionRef.current || undefined };
+    const res = await updateArtifact(artifactId, payload, editSecretRef.current);
+    versionRef.current = res.version;
+    // Only the version: the data in the reply may be older than what was typed since.
+    setArtifact((prev) => (prev ? { ...prev, version: res.version, updatedAt: res.updatedAt } : prev));
+  }, [artifactId]);
+  const noteSaveError = useCallback((err: unknown) => {
+    const message = errorText(err);
+    setNote(/changed since/.test(message) ? REPLACED_NOTE : `Could not save your edit: ${message}`);
+  }, []);
+  const cancelPendingPatch = useCallback(() => {
+    if (pendingPatchTimerRef.current) clearTimeout(pendingPatchTimerRef.current);
+    pendingPatchTimerRef.current = null;
+    pendingPatchRef.current = null;
+  }, []);
+  // Sends the queued live edit with the version current now. 'auto' holds it while the socket
+  // connects (it goes out once live), 'now' never holds it (closing), 'http' awaits a PATCH.
+  const flushPatch = useCallback(async (mode: 'auto' | 'now' | 'http' = 'auto') => {
+    const data = pendingPatchRef.current;
+    const ws = wsRef.current;
+    if (!data) return;
+    if (mode !== 'http' && ws?.readyState === WebSocket.OPEN && liveRef.current) {
+      cancelPendingPatch();
+      ws.send(JSON.stringify({ type: 'state_patch', data, baseVersion: versionRef.current }));
+      return;
+    }
+    if (mode === 'auto' && ws && ws.readyState <= WebSocket.OPEN) return;
+    cancelPendingPatch();
+    if (mode === 'http') return saveOverHttp(data);
+    await saveOverHttp(data).catch(noteSaveError);
+  }, [cancelPendingPatch, saveOverHttp, noteSaveError]);
 
   useEffect(() => {
     setSelectedAnchor(null);
@@ -204,6 +254,7 @@ export function ArtifactPage({
     getArtifact(artifactId, editSecret)
       .then((res) => {
         if (!active) return;
+        setError(null);
         setRenderToken(res.id, res.renderToken);
         setArtifact(res);
         if (res.type === 'form') {
@@ -211,7 +262,9 @@ export function ArtifactPage({
             .then((rows) => {
               if (active) setFormResponses(rows);
             })
-            .catch(() => {});
+            .catch((err: unknown) => {
+              if (active) setNote(`Could not load form responses: ${errorText(err)}`);
+            });
         }
         if (!embed) {
           upsertRecentArtifact({
@@ -229,25 +282,40 @@ export function ArtifactPage({
       })
       .catch((err) => {
         if (!active) return;
-        setNeedsSignIn((err as { code?: string })?.code === 'SIGN_IN_REQUIRED');
-        setError(err instanceof Error ? err.message : 'Failed to load artifact');
+        setError({
+          message: err instanceof Error ? err.message : 'Failed to load artifact',
+          signIn: (err as { code?: string })?.code === 'SIGN_IN_REQUIRED',
+        });
       });
     return () => {
       active = false;
     };
   }, [artifactId, editSecret, embed]);
 
+  // No socket while the page shows its error (sign-in, deleted): it would only retry in vain.
+  const blocked = Boolean(error);
   useEffect(() => {
+    if (blocked) return;
     let closed = false;
     let reconnectTimer: number | undefined;
+    let attempt = 0;
 
     const connect = () => {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${window.location.host}/ws/p/${artifactId}`);
       wsRef.current = ws;
+      liveRef.current = false;
+      let gotInit = false;
+      let authed = !editSecret;
+      const markLive = () => {
+        if (!gotInit || !authed || wsRef.current !== ws) return;
+        liveRef.current = true;
+        attempt = 0;
+        setConnected(true);
+        void flushPatch(); // an edit queued while connecting
+      };
 
       ws.onopen = () => {
-        setConnected(true);
         if (editSecret) {
           ws.send(JSON.stringify({ type: 'auth', editSecret }));
         }
@@ -255,8 +323,15 @@ export function ArtifactPage({
 
       ws.onmessage = (event) => {
         if (typeof event.data !== 'string') return;
-        const msg = JSON.parse(event.data) as Record<string, unknown>;
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
         if (msg.type === 'init') {
+          // A queued local edit is newer than this state; it goes out once live.
+          const keepLocal = pendingPatchRef.current !== null;
           setMayAsk(msg.mayAsk === true);
           setComments((msg.comments as ArtifactComment[]) || []);
           setSuggestions((msg.suggestions as Suggestion[]) || []);
@@ -269,12 +344,15 @@ export function ArtifactPage({
               ? {
                   ...prev,
                   title: String(msg.title || prev.title),
-                  data: msg.data as ArtifactData,
+                  data: keepLocal ? prev.data : (msg.data as ArtifactData),
                   version: Number(msg.version || prev.version),
-                  canEdit: msg.role === 'editor' || prev.canEdit,
+                  // With an edit secret the role is settled by auth_ok / auth_error, which follow.
+                  canEdit: msg.role === 'editor' || (Boolean(editSecret) && prev.canEdit),
                 }
               : prev,
           );
+          gotInit = true;
+          markLive();
         } else if (msg.type === 'may_ask') {
           setMayAsk(msg.mayAsk === true);
         } else if (msg.type === 'ask') {
@@ -286,8 +364,19 @@ export function ArtifactPage({
           );
         } else if (msg.type === 'auth_ok') {
           setArtifact((prev) => (prev ? { ...prev, canEdit: true } : prev));
+          authed = true;
+          markLive();
         } else if (msg.type === 'auth_error') {
+          // Forget the bad secret everywhere it is kept, so a reload does not try it again.
+          cancelPendingPatch();
+          clearEditSecretForArtifact(artifactId);
+          if (parseEditSecretFromHash()) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+          setNote('This edit link no longer works; you can view and comment.');
           setEditSecret(null);
+        } else if (msg.type === 'error') {
+          setNote(msg.code === 'VERSION_CONFLICT' ? REPLACED_NOTE : String(msg.error || 'The server refused that change'));
         } else if (msg.type === 'auth_revoked') {
           setArtifact((prev) => (prev ? { ...prev, canEdit: false } : prev));
         } else if (msg.type === 'state_sync') {
@@ -333,11 +422,18 @@ export function ArtifactPage({
         }
       };
 
-      ws.onclose = () => {
-        setConnected(false);
-        if (!closed) {
-          reconnectTimer = window.setTimeout(connect, 1500);
+      ws.onclose = (ev) => {
+        if (wsRef.current === ws) {
+          liveRef.current = false;
+          setConnected(false);
         }
+        if (closed) return;
+        if (/deleted|expired/i.test(ev.reason)) {
+          setError({ message: /expired/i.test(ev.reason) ? 'This Pokki has expired.' : 'This Pokki was deleted.' });
+          return;
+        }
+        // Exponential backoff, capped at 30 s; a good init resets it.
+        reconnectTimer = window.setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++));
       };
     };
 
@@ -345,20 +441,17 @@ export function ArtifactPage({
     return () => {
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      void flushPatch('now'); // land a queued edit before this socket goes
+      liveRef.current = false;
+      setConnected(false);
       wsRef.current?.close();
     };
-  }, [artifactId, editSecret]);
+  }, [artifactId, editSecret, blocked, flushPatch, cancelPendingPatch]);
 
   const listenerName = peers.find((p) => p.listener)?.listener ?? null;
   useEffect(() => {
     if (listenerName) setLastAgentName(listenerName);
   }, [listenerName]);
-
-  // The version a live edit was based on: the server refuses it if an agent wrote after that.
-  const versionRef = useRef(0);
-  useEffect(() => {
-    versionRef.current = artifact?.version ?? 0;
-  }, [artifact?.version]);
 
   // Undo and redo of your own edits (T-047, T-048), in the studios with id-keyed lists. Doc, sheet,
   // app and the rest keep their editors' own undo.
@@ -367,7 +460,6 @@ export function ArtifactPage({
     dataRef.current = artifact?.data ?? null;
   }, [artifact?.data]);
   const undoEnabled = Boolean(artifact && !NATIVE_UNDO.has(artifact.type) && artifact.canEdit);
-  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     if (!note) return;
     const t = window.setTimeout(() => setNote(null), 4000);
@@ -378,23 +470,10 @@ export function ArtifactPage({
     getData: () => dataRef.current,
     onNote: setNote,
     apply: async (ops, label) => {
-      // Land a pending live edit first, so the guarded ops see it.
-      const ws = wsRef.current;
-      let flushed = false;
-      if (pendingPatchTimerRef.current && ws && ws.readyState === WebSocket.OPEN) {
-        clearTimeout(pendingPatchTimerRef.current);
-        pendingPatchTimerRef.current = null;
-        ws.send(JSON.stringify({ type: 'state_patch', data: dataRef.current, baseVersion: versionRef.current }));
-        flushed = true;
-        await new Promise((r) => setTimeout(r, 150));
-      }
-      // The flushed patch may land after the ops: then the guard sees our own older state; retry once.
-      const send = () => applyArtifactOps(artifactId, ops, editSecret, label);
-      const { version } = await send().catch(async (err: Error) => {
-        if (!flushed || !/has changed/.test(err.message)) throw err;
-        await new Promise((r) => setTimeout(r, 500));
-        return send();
-      });
+      // Land a pending live edit first, over HTTP and awaited, so the guarded ops see it.
+      await flushPatch('http');
+      const { version } = await applyArtifactOps(artifactId, ops, editSecret, label);
+      versionRef.current = version;
       const local = applyEditOps(dataRef.current, ops);
       if (local.ok) {
         dataRef.current = local.data as ArtifactData;
@@ -402,6 +481,13 @@ export function ArtifactPage({
       }
     },
   });
+  // Steps recorded with edit rights can't be replayed without them.
+  useEffect(() => {
+    if (!undoEnabled) history.reset();
+  }, [undoEnabled, history.reset]);
+  useEffect(() => {
+    if (!mayAsk) setDrawer((d) => (d === 'ask' ? 'none' : d));
+  }, [mayAsk]);
   const hk = useAppHotkeys();
   const undoOpts = { enabled: undoEnabled, ignoreInputs: true } as const; // fields keep their own undo
   useHotkey(hk['edit.undo'], () => void history.undo(), undoOpts);
@@ -435,49 +521,45 @@ export function ArtifactPage({
       if (undoEnabled) history.record(dataRef.current, nextData);
       dataRef.current = nextData;
       setArtifact((prev) => (prev ? { ...prev, data: nextData } : prev));
-      const baseVersion = versionRef.current;
 
-      const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        if (opts?.checkpoint) {
+      if (opts?.checkpoint) {
+        cancelPendingPatch(); // the checkpoint carries the whole state
+        const ws = wsRef.current;
+        if (ws?.readyState === WebSocket.OPEN && liveRef.current) {
           ws.send(
             JSON.stringify({
               type: 'state_patch',
               data: nextData,
-              baseVersion,
+              baseVersion: versionRef.current,
               checkpoint: true,
               message: opts.message || 'Updated canvas',
             }),
           );
-          return;
+        } else {
+          void saveOverHttp(nextData, opts.message).catch(noteSaveError);
         }
-        if (pendingPatchTimerRef.current) {
-          clearTimeout(pendingPatchTimerRef.current);
-        }
-        pendingPatchTimerRef.current = window.setTimeout(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'state_patch', data: nextData, baseVersion }));
-          }
-        }, 80);
-      } else {
-        void updateArtifact(
-          artifactId,
-          { data: nextData, message: opts?.message },
-          editSecret,
-        ).then(setArtifact);
+        return;
       }
+      // One send per burst of edits: the latest data, with the version current when it goes out.
+      pendingPatchRef.current = nextData;
+      if (pendingPatchTimerRef.current) clearTimeout(pendingPatchTimerRef.current);
+      pendingPatchTimerRef.current = window.setTimeout(() => void flushPatch(), liveRef.current ? 80 : 800);
     },
-    [artifactId, editSecret, undoEnabled, history.record],
+    [undoEnabled, history.record, cancelPendingPatch, saveOverHttp, noteSaveError, flushPatch],
   );
 
   const handleRenameTitle = async (nextTitle: string) => {
     if (!artifact?.canEdit) return;
-    const updated = await updateArtifact(
-      artifactId,
-      { title: nextTitle, message: `Renamed to "${nextTitle}"` },
-      editSecret,
-    );
-    setArtifact(updated);
+    try {
+      const updated = await updateArtifact(
+        artifactId,
+        { title: nextTitle, message: `Renamed to "${nextTitle}"` },
+        editSecret,
+      );
+      setArtifact(updated);
+    } catch (err) {
+      setNote(`Could not rename: ${errorText(err)}`);
+    }
   };
 
   const handlePresenceUpdate = useCallback(
@@ -542,7 +624,7 @@ export function ArtifactPage({
           <h1 className="font-display text-[34px] leading-none font-black">{needsSignIn ? 'SIGN IN TO VIEW' : "CAN'T OPEN THIS"}</h1>
           <Alert variant="destructive" className="text-left">
             <AlertCircleIcon />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{error.message}</AlertDescription>
           </Alert>
           {needsSignIn && (
             <div className="flex w-full flex-col gap-3">
@@ -982,7 +1064,12 @@ export function ArtifactPage({
             canEdit={artifact.canEdit}
             editSecret={editSecret}
             onClose={() => setDrawer('none')}
-            onRestored={(updated) => setArtifact(updated)}
+            onBeforeRestore={cancelPendingPatch}
+            onRestored={(updated) => {
+              history.reset();
+              versionRef.current = updated.version;
+              setArtifact(updated);
+            }}
           />
         )}
       </div>
@@ -1000,6 +1087,8 @@ export function ArtifactPage({
           canEdit={artifact.canEdit}
           onEditSecretRotated={(secret) => {
             setEditSecretForArtifact(artifactId, secret);
+            // Keep the address bar's edit link working after a reload.
+            if (parseEditSecretFromHash()) window.history.replaceState(null, '', `#edit=${encodeURIComponent(secret)}`);
             setEditSecret(secret);
           }}
           onClose={() => setShareOpen(false)}

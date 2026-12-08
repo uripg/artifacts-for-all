@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { MoonIcon, SunIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
+import { track } from '@/lib/observability';
 
 /** Signal's ink card: black on light, raised surface on dark. */
 export const INK_CARD = 'rounded-3xl bg-[#08090a] text-[#f2f3f5] dark:border dark:border-border dark:bg-card';
@@ -52,6 +53,7 @@ export function useCopy() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(key);
+      track('copied', { what: key });
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(null), 1500);
     } catch {

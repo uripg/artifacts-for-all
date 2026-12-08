@@ -35,13 +35,18 @@ export function OAuthConsentPage({ theme, onToggleTheme, onNavigate }: OAuthCons
     }
   })();
   const [auth, setAuth] = useState<AuthMeResponse | null>(null);
-  const [clientName, setClientName] = useState<string | null>(null);
+  // null while loading, false when the lookup failed: then the request can't be shown, so nothing is approved.
+  const [clientName, setClientName] = useState<string | false | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'approve' | 'deny' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void getMe().then(setAuth);
-    void oauthClientInfo(clientId).then((c) => setClientName(c?.client_name || 'An unnamed app'));
+    getMe().then(setAuth, () => setLoadError('Could not check your session. Reload the page to try again.'));
+    oauthClientInfo(clientId).then(
+      (c) => setClientName(c ? c.client_name || 'An unnamed app' : false),
+      () => setClientName(false),
+    );
   }, [clientId]);
 
   const decide = async (accept: boolean) => {
@@ -73,14 +78,19 @@ export function OAuthConsentPage({ theme, onToggleTheme, onNavigate }: OAuthCons
       </nav>
       <main className="flex flex-1 items-center justify-center px-5 pb-16">
         <div className="flex w-full max-w-[460px] flex-col gap-6 rounded-[28px] border border-border bg-card p-9">
-          {!auth || clientName === null ? (
+          {loadError ? (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{loadError}</AlertDescription>
+            </Alert>
+          ) : !auth || clientName === null ? (
             <div className="py-12 text-center font-mono text-[12px] text-muted-foreground">Checking the request...</div>
           ) : (
             <>
               <div className="flex flex-col gap-2.5">
                 <div className="font-display text-[20px] font-black tracking-[0.04em] dark:text-cta">CONNECT AN APP</div>
                 <h1 className="text-[30px] leading-[1.1] font-semibold tracking-[-0.02em]">
-                  {clientName} wants to use your Pokki account
+                  {clientName || 'An app'} wants to use your Pokki account
                 </h1>
                 {redirectHost && (
                   <p className="text-[15px] leading-[23px] text-muted-foreground">
@@ -90,6 +100,11 @@ export function OAuthConsentPage({ theme, onToggleTheme, onNavigate }: OAuthCons
               </div>
               {!user ? (
                 <ProviderButtons size="lg" enabled={auth.providers} onPick={(p) => void signInWith(p, window.location.pathname + window.location.search)} />
+              ) : clientName === false ? (
+                <Alert variant="destructive">
+                  <AlertCircleIcon />
+                  <AlertDescription>We could not look up this app, so it can't be approved. Start the connection again from the app.</AlertDescription>
+                </Alert>
               ) : (
                 <>
                   <ul className="flex flex-col gap-2.5" aria-label="What it can do">

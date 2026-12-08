@@ -11,7 +11,27 @@ const memo = new WeakMap<object, { catalog: PlanCatalog; at: number }>();
 // No plans to enforce: requests that need them answer 503 rather than guess limits.
 export class CatalogUnavailableError extends Error {}
 
-export async function refreshCatalog(env: Env): Promise<PlanCatalog | null> {
+const inflight = new WeakMap<object, Promise<PlanCatalog | null>>();
+
+// One refresh at a time per database: concurrent callers share the in-flight one.
+export function refreshCatalog(env: Env): Promise<PlanCatalog | null> {
+  const running = inflight.get(env.DB);
+  if (running) return running;
+  const p = fetchCatalog(env).finally(() => inflight.delete(env.DB));
+  inflight.set(env.DB, p);
+  return p;
+}
+
+// For webhooks: a failed refresh keeps the last good catalog and is logged, not thrown.
+export async function refreshCatalogQuietly(env: Env): Promise<void> {
+  try {
+    await refreshCatalog(env);
+  } catch (err) {
+    console.warn('Plan catalog refresh failed; keeping the last good catalog.', err);
+  }
+}
+
+async function fetchCatalog(env: Env): Promise<PlanCatalog | null> {
   if (!env.POLAR_ACCESS_TOKEN) return null;
   const products: PolarProductLike[] = [];
   for (let page = 1; page <= 5; page++) {

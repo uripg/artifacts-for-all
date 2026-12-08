@@ -86,6 +86,10 @@ export function DocStudio({
   const lastEmittedMdRef = useRef<string>(data.markdown || '');
   const isApplyingRemoteRef = useRef(false);
   const debounceRef = useRef<number | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  // Sends the debounced local edit now, read from the editor at send time.
+  const emitLocalRef = useRef<(() => void) | null>(null);
   const onPresenceRef = useRef(onPresenceUpdate);
   onPresenceRef.current = onPresenceUpdate;
   const onSelectionAnchorRef = useRef(onSelectionAnchorChange);
@@ -104,8 +108,22 @@ export function DocStudio({
     }
   };
   const [decideError, setDecideError] = useState<string | null>(null);
-  const decide = (id: string, action: 'accept' | 'reject') =>
-    decideSuggestion(artifactId, id, action, editSecret).then(() => setDecideError(null), (err: Error) => setDecideError(err.message));
+  // Decided ids stay marked until the suggestion leaves the list: a second click would answer 404.
+  const decidedRef = useRef(new Set<string>());
+  const [deciding, setDeciding] = useState<ReadonlySet<string>>(new Set());
+  const decide = async (id: string, action: 'accept' | 'reject') => {
+    if (decidedRef.current.has(id)) return;
+    decidedRef.current.add(id);
+    setDeciding(new Set(decidedRef.current));
+    try {
+      await decideSuggestion(artifactId, id, action, editSecret);
+      setDecideError(null);
+    } catch (err) {
+      decidedRef.current.delete(id);
+      setDeciding(new Set(decidedRef.current));
+      setDecideError(err instanceof Error ? err.message : String(err));
+    }
+  };
   const [selectionBubble, setSelectionBubble] = useState<{
     left: number;
     top: number;
@@ -202,16 +220,20 @@ export function DocStudio({
       },
     },
     onUpdate({ editor: ed }) {
-      if (!ed.isEditable) return;
-      const md = ed.getMarkdown();
-      lastEmittedMdRef.current = md;
+      // setContent of a remote change emits an update too: that is not a local edit to send back.
+      if (!ed.isEditable || isApplyingRemoteRef.current) return;
+      lastEmittedMdRef.current = ed.getMarkdown();
+      emitLocalRef.current = () => {
+        if (debounceRef.current) clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+        emitLocalRef.current = null;
+        if (ed.isDestroyed) return;
+        const md = ed.getMarkdown();
+        lastEmittedMdRef.current = md;
+        onChangeRef.current({ markdown: md, json: ed.getJSON() as Record<string, unknown> });
+      };
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = window.setTimeout(() => {
-        onChange({
-          markdown: md,
-          json: ed.getJSON() as Record<string, unknown>,
-        });
-      }, 220);
+      debounceRef.current = window.setTimeout(() => emitLocalRef.current?.(), 220);
     },
     onSelectionUpdate({ editor: ed }) {
       if (isApplyingRemoteRef.current) return;
@@ -245,8 +267,12 @@ export function DocStudio({
     }
   }, [editor, canEdit]);
 
+  useEffect(() => () => emitLocalRef.current?.(), []); // unmount: send what is still in the debounce
+
   useEffect(() => {
     if (!editor) return;
+    // A local edit still in its debounce wins: it goes out next and becomes the shared state.
+    if (emitLocalRef.current) return;
     const incoming = data.markdown || '';
     if (incoming !== lastEmittedMdRef.current && incoming !== editor.getMarkdown()) {
       lastEmittedMdRef.current = incoming;
@@ -679,8 +705,8 @@ export function DocStudio({
                 </div>
                 {canEdit && (
                   <div className="flex shrink-0 gap-1">
-                    <Button size="xs" variant="secondary" onClick={() => void decide(s.id, 'accept')}>Accept</Button>
-                    <Button size="xs" variant="ghost" onClick={() => void decide(s.id, 'reject')}>Reject</Button>
+                    <Button size="xs" variant="secondary" disabled={deciding.has(s.id)} onClick={() => void decide(s.id, 'accept')}>Accept</Button>
+                    <Button size="xs" variant="ghost" disabled={deciding.has(s.id)} onClick={() => void decide(s.id, 'reject')}>Reject</Button>
                   </div>
                 )}
               </div>

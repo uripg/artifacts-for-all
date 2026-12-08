@@ -9,7 +9,8 @@
     "build": "vite build",
     "typecheck": "tsc -b tsconfig.json",
     "test": "vitest run",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "vite build && pnpm run sourcemaps && wrangler deploy",
+    "sourcemaps": "SENTRY_ORG=pokkigroup SENTRY_PROJECT=pokki-app sentry sourcemap upload dist/worker && SENTRY_ORG=pokkigroup SENTRY_PROJECT=pokki-frontend sentry sourcemap upload dist/client && find dist/client -name '*.map' -delete"
   },
   "dependencies": {
     "@afa/shared": "workspace:*",
@@ -21,6 +22,8 @@
     "@modelcontextprotocol/server": "2.4.0",
     "@polar-sh/better-auth": "^3.0.0",
     "@polar-sh/sdk": "^1.5.0",
+    "@sentry/cloudflare": "11.24.0",
+    "@sentry/react": "11.24.0",
     "@tanstack/react-hotkeys": "^0.33.0",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-placeholder": "^3.35.2",
@@ -45,6 +48,7 @@
     "hono": "^4.7.4",
     "lucide-react": "^0.487.0",
     "parse5": "^8.1.1",
+    "posthog-js": "1.457.14",
     "pptxgenjs": "^4.0.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

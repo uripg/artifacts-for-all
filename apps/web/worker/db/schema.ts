@@ -13,6 +13,8 @@ export const user = sqliteTable('user', {
   polarSubscriptionId: text('polar_subscription_id'),
   subscriptionStatus: text('subscription_status'),
   currentPeriodEnd: integer('current_period_end'),
+  planProductId: text('plan_product_id'),
+  polarModifiedAt: integer('polar_modified_at'),
 });
 
 export const session = sqliteTable('session', {

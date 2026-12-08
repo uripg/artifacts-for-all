@@ -27,7 +27,8 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [withContext, setWithContext] = useState(true);
-  const [delivery, setDelivery] = useState<'listener' | 'webhook' | 'none' | null>(null);
+  const sendingRef = useRef(false); // Cmd+Enter skips the disabled button
+  const [viaWebhook, setViaWebhook] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -47,7 +48,8 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = body.trim();
-    if (!text) return;
+    if (!text || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -55,12 +57,13 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
         body: text,
         context: withContext && contextLabel ? contextLabel : undefined,
       });
-      setDelivery(sentTo ?? null);
+      setViaWebhook(sentTo === 'webhook');
       setBody('');
       if (!messages.some((m) => m.id === created.id)) onMessages([...messages, created]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send');
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
@@ -75,7 +78,7 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-1.5 rounded-full bg-cta" aria-hidden /> Listening now
               </span>
-            ) : delivery === 'webhook' ? (
+            ) : viaWebhook ? (
               'No agent is listening; your last ask went to the webhook.'
             ) : (
               `Offline. Asks wait here and reach ${name} when it listens again.`

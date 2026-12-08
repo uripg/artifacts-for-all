@@ -18,25 +18,33 @@ export function AccessSection({ artifactId }: { artifactId: string }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('viewer');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const reload = () =>
+  // Only the first load hides the section (not the owner); a later failed reload keeps the last settings.
+  useEffect(() => {
     getAccess(artifactId)
       .then(setSettings)
       .catch(() => setSettings(null));
-  useEffect(() => {
-    void reload();
   }, [artifactId]);
 
   if (!settings) return null;
 
   const run = async (fn: () => Promise<unknown>) => {
+    if (busy) return false;
     setError(null);
+    setBusy(true);
     try {
       await fn();
-      await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed');
+      return false;
+    } finally {
+      setBusy(false);
     }
+    await getAccess(artifactId).then(setSettings, (err) =>
+      setError(`Saved, but the list could not refresh: ${err instanceof Error ? err.message : 'request failed'}`),
+    );
+    return true;
   };
 
   return (
@@ -49,6 +57,7 @@ export function AccessSection({ artifactId }: { artifactId: string }) {
         <Switch
           id="require-sign-in"
           checked={settings.requireSignIn}
+          disabled={busy}
           onCheckedChange={(v: boolean) => void run(() => setRequireSignIn(artifactId, v))}
         />
       </div>
@@ -59,7 +68,7 @@ export function AccessSection({ artifactId }: { artifactId: string }) {
         className="flex gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() => addGrant(artifactId, email, role)).then(() => setEmail(''));
+          void run(() => addGrant(artifactId, email, role)).then((ok) => ok && setEmail(''));
         }}
       >
         <Input
@@ -83,7 +92,7 @@ export function AccessSection({ artifactId }: { artifactId: string }) {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Button type="submit" size="xs">
+        <Button type="submit" size="xs" disabled={busy}>
           Grant
         </Button>
       </form>
@@ -95,6 +104,7 @@ export function AccessSection({ artifactId }: { artifactId: string }) {
           <Button
             variant="ghost"
             size="xs"
+            disabled={busy}
             aria-label={`Remove ${g.email}`}
             onClick={() => void run(() => removeGrant(artifactId, g.email))}
           >

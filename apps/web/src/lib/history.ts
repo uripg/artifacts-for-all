@@ -157,6 +157,9 @@ export function useUndoHistory(opts: {
   const past = useRef<Step[]>([]);
   const future = useRef<Step[]>([]);
   const busy = useRef(false);
+  // Bumped by record() and reset(): an undo/redo that lands after one must not bring back stale steps.
+  const edits = useRef(0);
+  const resets = useRef(0);
   const o = useRef(opts);
   o.current = opts;
 
@@ -169,6 +172,14 @@ export function useUndoHistory(opts: {
     else if (merged) past.current[past.current.length - 1] = merged;
     else past.current = [...past.current, step].slice(-MAX_STEPS);
     future.current = [];
+    edits.current++;
+  }, []);
+
+  /** Forget both stacks (a version restore, edit rights lost). */
+  const reset = useCallback(() => {
+    past.current = [];
+    future.current = [];
+    resets.current++;
   }, []);
 
   const run = useCallback(async (direction: 'undo' | 'redo') => {
@@ -178,6 +189,16 @@ export function useUndoHistory(opts: {
     const step = from.current.pop();
     if (!step) return;
     busy.current = true;
+    const e0 = edits.current;
+    const r0 = resets.current;
+    const fromAt = from.current.length;
+    const toAt = to.current.length;
+    // Put the step back where it was taken from or headed to: edits recorded meanwhile stay on top,
+    // a future they cleared stays cleared, and nothing survives a reset().
+    const put = (stack: typeof past, at: number) => {
+      if (resets.current !== r0 || (stack === future && edits.current !== e0)) return;
+      stack.current.splice(Math.min(at, stack.current.length), 0, step);
+    };
     try {
       const { ops, conflicts } = stepOps(step, o.current.getData(), direction);
       if (conflicts.length) {
@@ -186,16 +207,16 @@ export function useUndoHistory(opts: {
       }
       if (!ops.length) return;
       await o.current.apply(ops, direction === 'undo' ? 'Undo' : 'Redo');
-      to.current.push(step);
+      put(to, toAt);
     } catch (err) {
       const changed = /has changed|already exists|duplicate id/.test(err instanceof Error ? err.message : '');
       // A conflict drops the step; any other failure (network, auth) keeps it to try again.
-      if (!changed) from.current.push(step);
+      if (!changed) put(from, fromAt);
       o.current.onNote(changed ? `Skipped an ${direction}: someone else changed that since` : `Could not ${direction}: ${(err as Error).message}`);
     } finally {
       busy.current = false;
     }
   }, []);
 
-  return { record, undo: useCallback(() => run('undo'), [run]), redo: useCallback(() => run('redo'), [run]) };
+  return { record, reset, undo: useCallback(() => run('undo'), [run]), redo: useCallback(() => run('redo'), [run]) };
 }

@@ -145,24 +145,30 @@ export function signedInScreen(o: { name: string; plan?: string; device: string;
 
 // --- 03 create + list ---------------------------------------------------------------------------
 
-export function createdScreen(o: { type: string; title: string; version: number; url: string; savedTo: string; expiresInDays?: number; plan?: string }): string {
+export function createdScreen(o: { type: string; title: string; version: number; url: string; savedTo: string; expiresIn?: string; plan?: string }): string {
   return lines(
     '',
     `  ${y('✓')} created ${chip(o.type.toUpperCase())} ${b(o.title)} ${m(`v${o.version}`)}`,
     `    ${yu(o.url)}`,
     `    ${m('private link · anyone you send it to sees changes live')}`,
-    o.expiresInDays ? `    ${m(`expires in ${o.expiresInDays}d${o.plan ? ` on ${o.plan}` : ''} ·`)} pokki upgrade ${m('to keep it')}` : null,
+    o.expiresIn ? `    ${m(`expires in ${o.expiresIn}${o.plan ? ` on ${o.plan}` : ''} ·`)} pokki upgrade ${m('to keep it')}` : null,
     `    ${m(`edit key saved to ${o.savedTo}`)}`,
     '',
   );
+}
+
+/** "3d" until a pokki expires (days rounded up), "expired" once it has. */
+export function expiryText(expiresAt: number, now = Date.now()): string {
+  const days = Math.ceil((expiresAt - now) / 86_400_000);
+  return days > 0 ? `${days}d` : 'expired';
 }
 
 export type ListItem = { id: string; type: string; title: string; storageBytes: number; expiresAt: number | null };
 export function listScreen(items: ListItem[], usage?: { activeArtifacts: number; limits: { maxArtifacts: number; name: string } }, now = Date.now()): string {
   if (!items.length) return lines('', `  ${m('No pokkis yet. Make one:')} pokki create doc --title "Spec"`, '');
   const rows = items.map((it) => {
-    const days = it.expiresAt ? Math.max(0, Math.ceil((it.expiresAt - now) / 86_400_000)) : 0;
-    return `  ${it.id.slice(0, 8)}  ${y('●')} ${pad(it.type, 9)} ${pad(cut(it.title, 30), 30)} ${pad(bytes(it.storageBytes), 8)}${it.expiresAt ? m(` ${days}d left`) : ''}`.trimEnd();
+    const left = it.expiresAt ? expiryText(it.expiresAt, now) : '';
+    return `  ${it.id.slice(0, 8)}  ${y('●')} ${pad(it.type, 9)} ${pad(cut(it.title, 30), 30)} ${pad(bytes(it.storageBytes), 8)}${left ? m(` ${left === 'expired' ? left : `${left} left`}`) : ''}`.trimEnd();
   });
   const total = usage ? ` · ${usage.activeArtifacts} of ${num(usage.limits.maxArtifacts)} pokkis on ${usage.limits.name}` : '';
   return lines(

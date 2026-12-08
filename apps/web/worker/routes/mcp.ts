@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 // The MCP SDK needs zod 4's JSON Schema export; the rest of the repo is on zod 3.
 import * as z from 'zod4';
+import { analyticsId, capture } from '../lib/analytics.js';
 import { internalCallers, loadUserProfile } from '../lib/auth.js';
 import { createBetterAuth, mcpResource } from '../lib/betterAuth.js';
 import { resolveAppOrigin } from '../lib/origin.js';
@@ -300,7 +301,28 @@ mcpRouter.post('/mcp', async (c) => {
       }
       const caller = { user, scopes: String(claims.scope ?? '').split(' ').filter(Boolean) };
       const api = apiAs(env, c.executionCtx, origin, caller, c.req.header('cf-connecting-ip') ?? null);
-      return createMcpHandler(() => pokkiServer(caller, api)).fetch(request);
+      const rpc = (await request.clone().json().catch(() => null)) as { method?: string; params?: { name?: unknown } } | null;
+      const started = Date.now();
+      const res = await createMcpHandler(() => pokkiServer(caller, api)).fetch(request);
+      if (rpc?.method === 'tools/call' && typeof rpc.params?.name === 'string') {
+        // PostHog MCP Analytics' event, sent by hand: never the arguments, response, intent or error text.
+        const raw = await res.clone().text().catch(() => '');
+        const body = raw.startsWith('{') ? raw : (raw.split('\n').find((l) => l.startsWith('data:'))?.slice(5) ?? '');
+        const msg = (() => { try { return JSON.parse(body) as { result?: { isError?: boolean }; error?: unknown }; } catch { return null; } })();
+        const isError = Boolean(msg?.error || msg?.result?.isError);
+        capture(env, c.executionCtx, '$mcp_tool_call', await analyticsId(user.id), {
+          $mcp_source: 'posthog_mcp_analytics',
+          $mcp_server_name: 'pokki',
+          $mcp_tool_name: rpc.params.name.slice(0, 40),
+          $mcp_duration_ms: Date.now() - started,
+          $mcp_is_error: isError,
+          $mcp_error_type: isError ? (msg?.error ? 'protocol' : 'tool') : undefined,
+          $mcp_protocol_version: c.req.header('mcp-protocol-version') ?? undefined,
+          $mcp_client_user_agent: c.req.header('user-agent')?.slice(0, 120),
+          write_scope: caller.scopes.includes('pokki:write'),
+        });
+      }
+      return res;
     },
     { resource: mcpResource(origin) },
   );

@@ -1473,6 +1473,18 @@ export interface PeerPresence {
   };
 }
 
+/** A Polar subscription's status, as the webhooks write it; null without a subscription. */
+export type SubscriptionStatus =
+  | 'incomplete'
+  | 'incomplete_expired'
+  | 'trialing'
+  | 'active'
+  | 'past_due'
+  | 'canceled'
+  | 'unpaid'
+  | 'paused'
+  | 'trial_ended';
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -1481,7 +1493,7 @@ export interface UserProfile {
   provider: string;
   plan: string; // a plan key from the Polar catalog
   planProductId?: string | null;
-  subscriptionStatus: string | null;
+  subscriptionStatus: SubscriptionStatus | null;
   currentPeriodEnd: number | null;
   createdAt: number;
 }

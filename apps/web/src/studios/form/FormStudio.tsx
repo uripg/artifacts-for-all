@@ -102,6 +102,8 @@ export function FormStudio({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedOk, setSubmittedOk] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -114,6 +116,30 @@ export function FormStudio({
   const [newFieldOptions, setNewFieldOptions] = useState('Option A, Option B, Option C');
 
   const selectedField = data.fields.find((f) => f.id === selectedFieldId) || null;
+
+  // A first answer starts another response, so the last one's "saved" note goes.
+  useEffect(() => {
+    if (Object.keys(answers).length > 0) setSubmittedOk(false);
+  }, [answers]);
+
+  // Edit access can be lost while the builder is open.
+  useEffect(() => {
+    if (!canEdit && tab === 'builder') setTab('fill');
+  }, [canEdit, tab]);
+
+  const clearResponses = async () => {
+    if (clearing || !window.confirm(`Delete all ${responses.length} responses? This can't be undone.`)) return;
+    setClearError(null);
+    setClearing(true);
+    try {
+      await clearFormResponses(artifactId, editSecret);
+      onResponsesChange([]);
+    } catch (err) {
+      setClearError(err instanceof Error ? err.message : 'Could not clear the responses');
+    } finally {
+      setClearing(false);
+    }
+  };
 
   useEffect(() => {
     if (!jumpAnchor?.seq) return;
@@ -599,14 +625,13 @@ export function FormStudio({
                           type="button"
                           variant="destructive"
                           size="xs"
-                          onClick={async () => {
-                            await clearFormResponses(artifactId, editSecret);
-                            onResponsesChange([]);
-                          }}
+                          disabled={clearing || responses.length === 0}
+                          onClick={() => void clearResponses()}
                         >
-                          Clear All
+                          {clearing ? 'Clearing...' : 'Clear All'}
                         </Button>
                       )}
+                      {clearError && <p role="alert" className="text-xs text-destructive">{clearError}</p>}
                     </CardHeader>
                     <CardContent>
                       <Table>

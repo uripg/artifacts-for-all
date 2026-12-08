@@ -64,7 +64,14 @@ export function usePicker(
     const onMessage = (ev: MessageEvent) => {
       if (ev.source !== iframeRef.current?.contentWindow) return;
       const m = ev.data;
-      if (!m || typeof m !== 'object' || m.source !== 'afa-app-sandbox' || m.kind !== 'picked') return;
+      if (!m || typeof m !== 'object' || m.source !== 'afa-app-sandbox') return;
+      // A reloaded frame starts with no picker and no pick; dropping both also unmarks it in pickingFrames.
+      if (m.kind === 'ready') {
+        setActive(false);
+        setHasPick(false);
+        return;
+      }
+      if (m.kind !== 'picked') return;
       setActive(false);
       setHasPick(true);
       onPicked({
