@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PLAN_LIMITS, type PlanTier, type UserProfile } from '@afa/shared';
+import type { CatalogPlan, UserProfile } from '@afa/shared';
 import { AlertCircleIcon, ArrowUpRightIcon, CheckIcon, CopyIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -15,7 +15,7 @@ import {
   useCopy,
 } from '@/components/brand/site';
 import { KINDS } from '../lib/kinds.js';
-import { createBillingCheckout, createBillingPortal, getMe } from '../lib/api.js';
+import { createBillingCheckout, createBillingPortal, getMe, listPlans } from '../lib/api.js';
 import { getRecentArtifacts } from '../lib/storage.js';
 
 interface HomePageProps {
@@ -47,6 +47,11 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
   const [user, setUser] = useState<UserProfile | null>(null);
   const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('month');
   const [checkoutBusyTier, setCheckoutBusyTier] = useState<string | null>(null);
+  const [plans, setPlans] = useState<CatalogPlan[] | null>(null);
+  useEffect(() => {
+    if (initialSection === 'pricing') void listPlans().then(setPlans).catch(() => setPlans([]));
+  }, [initialSection]);
+  const freePlan = plans?.find((p) => p.free);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [recents] = useState(() => getRecentArtifacts());
   const { copied, copy } = useCopy();
@@ -66,15 +71,17 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
   const startCreate = () =>
     onNavigate(user ? '/dashboard?new=1' : `/sign-in?next=${encodeURIComponent('/dashboard?new=1')}`);
 
-  const handleCheckout = async (tier: 'maker' | 'pro') => {
+  const handleCheckout = async (plan: CatalogPlan) => {
+    const price = plan.prices[billingInterval] ?? plan.prices.month ?? plan.prices.year;
+    if (!price) return;
     setBillingMsg(null);
     if (!user) {
       onNavigate(`/sign-in?next=${encodeURIComponent('/pricing')}`);
       return;
     }
-    setCheckoutBusyTier(tier);
+    setCheckoutBusyTier(plan.tier);
     try {
-      window.location.href = await createBillingCheckout(tier, billingInterval);
+      window.location.href = await createBillingCheckout(price.productId);
     } catch (err) {
       setBillingMsg(err instanceof Error ? err.message : 'Could not open checkout');
     } finally {
@@ -206,9 +213,11 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
         <section id="pricing" className="flex scroll-mt-8 flex-col gap-7">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <SectionHead label="PRICING" title="Keep your Pokkis for good">
-              Start free with 14-day automatic pruning, or upgrade through Polar for permanent Pokkis and more storage.
+              {freePlan?.retentionDays
+                ? `Start free with ${freePlan.retentionDays}-day automatic pruning, or upgrade through Polar for more room.`
+                : 'Start free, or upgrade through Polar for more room.'}
             </SectionHead>
-            <BillingToggle value={billingInterval} onChange={setBillingInterval} />
+            <BillingToggle value={billingInterval} onChange={setBillingInterval} plans={plans ?? []} />
           </div>
           {billingMsg && (
             <Alert variant="destructive">
@@ -216,16 +225,16 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               <AlertDescription>{billingMsg}</AlertDescription>
             </Alert>
           )}
-          <div className="grid gap-4 md:grid-cols-3">
-            {(['free', 'maker', 'pro'] as PlanTier[]).map((tierKey) => (
+          <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+            {(plans ?? []).map((plan) => (
               <PlanCard
-                key={tierKey}
-                tier={tierKey}
+                key={plan.tier}
+                plan={plan}
                 interval={billingInterval}
-                current={user?.plan === tierKey}
-                busy={checkoutBusyTier === tierKey}
+                current={user?.plan === plan.tier}
+                busy={checkoutBusyTier === plan.tier}
                 onFree={() => !user && onNavigate('/sign-in')}
-                onUpgrade={() => void handleCheckout(tierKey as 'maker' | 'pro')}
+                onUpgrade={() => (plan.team ? onNavigate(user ? '/dashboard' : '/sign-in') : void handleCheckout(plan))}
                 onManage={() => void handleOpenPortal()}
               />
             ))}
@@ -289,9 +298,21 @@ function PlanRow({ k, v }: { k: string; v: string }) {
   );
 }
 
+const money = (cents: number, currency: string) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+
+/** A plan's price for an interval as Polar has it, e.g. "$15/mo" or "$180/yr per seat". */
+export function planPrice(plan: CatalogPlan, interval: 'month' | 'year', withSeat = true): string {
+  if (plan.free) return money(0, plan.prices.month?.currency ?? 'usd');
+  const price = plan.prices[interval] ?? plan.prices.month ?? plan.prices.year;
+  if (!price) return '';
+  const unit = (price === plan.prices.year ? '/yr' : '/mo') + (price.perSeat && withSeat ? ' per seat' : '');
+  return money(price.amount, price.currency) + unit;
+}
+
 /** One plan, with the right action for who's looking: sign in, upgrade, or manage billing. */
 export function PlanCard({
-  tier,
+  plan,
   interval,
   current,
   busy,
@@ -303,7 +324,7 @@ export function PlanCard({
 }: {
   onUpgradeYearly?: () => void;
   compact?: boolean;
-  tier: PlanTier;
+  plan: CatalogPlan;
   interval: 'month' | 'year';
   current: boolean;
   busy: boolean;
@@ -311,17 +332,17 @@ export function PlanCard({
   onUpgrade: () => void;
   onManage: () => void;
 }) {
-  const limits = PLAN_LIMITS[tier];
-  const price =
-    tier === 'free' ? '$0' : interval === 'year' ? `$${limits.priceYearlyUsd}/yr` : `$${limits.priceMonthlyUsd}/mo`;
-  const highlighted = compact ? current : current || tier === 'maker';
-  const kept = limits.retentionDays ? `kept ${limits.retentionDays} days` : 'kept for good';
+  const price = planPrice(plan, interval, false);
+  const highlighted = compact ? current : current || plan.highlight;
+  const kept = plan.retentionDays ? `kept ${plan.retentionDays} days` : 'kept for good';
+  const perSeat = plan.team ? ' per seat' : '';
   const summary = [
-    `${limits.maxArtifacts.toLocaleString()} Pokkis`,
-    `${formatBytesShort(limits.maxStorageBytes)} storage`,
-    `${formatBytesShort(limits.maxUploadBytes)} uploads`,
+    `${plan.maxArtifacts.toLocaleString()} Pokkis${perSeat}`,
+    `${formatBytesShort(plan.maxStorageBytes)} storage${perSeat}`,
+    `${formatBytesShort(plan.maxUploadBytes)} uploads`,
     kept,
-  ].filter(Boolean).join(' · ');
+    ...plan.benefits,
+  ].join(' · ');
   return (
     <div
       className={cn(
@@ -331,28 +352,31 @@ export function PlanCard({
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[16px] font-semibold">{limits.name}</span>
+          <span className="text-[16px] font-semibold">{plan.name}</span>
           {current ? (
             <span className="font-mono text-[11px] font-bold text-muted-foreground">CURRENT</span>
           ) : (
-            tier === 'maker' && !compact && (
+            plan.highlight && !compact && (
               <span className="rounded-full bg-cta px-2.5 py-0.5 font-mono text-[11px] font-bold text-cta-foreground">
                 POPULAR
               </span>
             )
           )}
         </div>
-        <div className="font-display text-[40px] leading-none font-black">{price}</div>
+        <div className="flex flex-col gap-1">
+          <div className="font-display text-[40px] leading-none font-black">{price}</div>
+          {plan.team && <span className="text-[13px] text-muted-foreground">per seat</span>}
+        </div>
         {compact ? (
           <p className="text-[14px] leading-[21px] text-muted-foreground">
-            {tier !== 'free' && interval === 'month' && (
+            {!plan.free && interval === 'month' && plan.prices.year && (
               <>
                 {onUpgradeYearly && !current ? (
                   <button type="button" onClick={onUpgradeYearly} className="font-semibold text-foreground underline underline-offset-2">
-                    or ${limits.priceYearlyUsd}/yr
+                    or {planPrice(plan, 'year')}
                   </button>
                 ) : (
-                  <>or ${limits.priceYearlyUsd}/yr</>
+                  <>or {planPrice(plan, 'year')}</>
                 )}
                 {' · '}
               </>
@@ -361,14 +385,20 @@ export function PlanCard({
           </p>
         ) : (
         <ul className="flex flex-col gap-2 text-[14px] text-muted-foreground">
-          <PlanRow k="Active Pokkis" v={limits.maxArtifacts.toLocaleString()} />
-          <PlanRow k="Kept for" v={limits.retentionDays ? `${limits.retentionDays} days` : 'For good'} />
-          <PlanRow k="Storage" v={formatBytesShort(limits.maxStorageBytes)} />
-          <PlanRow k="Max upload" v={formatBytesShort(limits.maxUploadBytes)} />
+          <PlanRow k={`Active Pokkis${perSeat}`} v={plan.maxArtifacts.toLocaleString()} />
+          <PlanRow k="Kept for" v={plan.retentionDays ? `${plan.retentionDays} days` : 'For good'} />
+          <PlanRow k={`Storage${perSeat}`} v={formatBytesShort(plan.maxStorageBytes)} />
+          <PlanRow k="Max upload" v={formatBytesShort(plan.maxUploadBytes)} />
+          {plan.benefits.map((b) => (
+            <li key={b} className="flex items-center gap-2">
+              <CheckIcon className="size-4 shrink-0" />
+              <span>{b}</span>
+            </li>
+          ))}
         </ul>
         )}
       </div>
-      {tier === 'free' ? (
+      {plan.free ? (
         compact ? null : <Button size="lg" variant="outline" disabled={current} onClick={onFree}>
           {current ? 'Current plan' : 'Start free'}
         </Button>
@@ -376,18 +406,33 @@ export function PlanCard({
         <Button
           size="lg"
           className={compact ? 'self-start' : undefined}
-          variant={compact ? (current ? 'outline' : 'default') : tier === 'maker' && !current ? 'default' : 'outline'}
+          variant={compact ? (current ? 'outline' : 'default') : plan.highlight && !current ? 'default' : 'outline'}
           disabled={busy}
           onClick={current ? onManage : onUpgrade}
         >
-          {busy ? 'Opening Polar...' : current ? 'Manage billing' : `Upgrade to ${limits.name}`}
+          {busy ? 'Opening Polar...' : current ? 'Manage billing' : plan.team ? 'Start a team' : `Upgrade to ${plan.name}`}
         </Button>
       )}
     </div>
   );
 }
 
-export function BillingToggle({ value, onChange }: { value: 'month' | 'year'; onChange: (v: 'month' | 'year') => void }) {
+export function BillingToggle({
+  value,
+  onChange,
+  plans,
+}: {
+  value: 'month' | 'year';
+  onChange: (v: 'month' | 'year') => void;
+  plans: CatalogPlan[];
+}) {
+  // The best yearly saving any plan offers, from Polar's prices.
+  const save = Math.max(
+    0,
+    ...plans.map((p) =>
+      p.prices.month && p.prices.year && p.prices.month.amount > 0 ? Math.round((1 - p.prices.year.amount / (12 * p.prices.month.amount)) * 100) : 0,
+    ),
+  );
   return (
     <div role="group" aria-label="Billing interval" className="flex items-center gap-1 rounded-full border border-border bg-card p-1">
       {(['month', 'year'] as const).map((v) => (
@@ -398,7 +443,7 @@ export function BillingToggle({ value, onChange }: { value: 'month' | 'year'; on
           aria-pressed={value === v}
           onClick={() => onChange(v)}
         >
-          {v === 'month' ? 'Monthly' : 'Yearly (20% off)'}
+          {v === 'month' ? 'Monthly' : save > 0 ? `Yearly (save up to ${save}%)` : 'Yearly'}
         </Button>
       ))}
     </div>

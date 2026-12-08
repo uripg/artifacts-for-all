@@ -1,19 +1,10 @@
-import {
-  PLAN_LIMITS,
-  type AccountUsage,
-  type PlanLimits,
-  type PlanTier,
-  type UserProfile,
-} from '@afa/shared';
+import { planFor, teamLimits, type AccountUsage, type PlanLimits, type UserProfile } from '@afa/shared';
 import type { Env } from '../types.js';
-import {
-  createBetterAuth,
-  normalizePlanTier,
-  syncUserPokkiRetention,
-} from './betterAuth.js';
+import { createBetterAuth, syncUserPokkiRetention } from './betterAuth.js';
+import { getCatalog } from './catalog.js';
 import { randomToken, sha256Hex } from './crypto.js';
 
-export { normalizePlanTier, syncUserPokkiRetention };
+export { syncUserPokkiRetention };
 
 interface UserRow {
   id: string;
@@ -22,6 +13,7 @@ interface UserRow {
   image: string | null;
   provider_id?: string | null;
   plan: string;
+  plan_product_id?: string | null;
   polar_customer_id: string | null;
   polar_subscription_id: string | null;
   subscription_status: string | null;
@@ -37,7 +29,8 @@ function mapUserRow(row: UserRow): UserProfile {
     name: row.name,
     avatarUrl: row.image,
     provider: row.provider_id || 'google',
-    plan: normalizePlanTier(row.plan),
+    plan: row.plan,
+    planProductId: row.plan_product_id ?? null,
     subscriptionStatus: row.subscription_status,
     currentPeriodEnd: row.current_period_end,
     createdAt: Number(row.created_at),
@@ -121,19 +114,19 @@ export async function getUserUsage(env: Env, user: UserProfile): Promise<Account
     .bind(user.id, now)
     .first<{ cnt: number; bytes: number }>();
 
-  const plan: PlanTier = user.plan;
+  const plan = planFor(await getCatalog(env), { plan: user.plan, productId: user.planProductId });
   return {
-    plan,
-    limits: PLAN_LIMITS[plan],
+    plan: plan.tier,
+    limits: plan,
     activeArtifacts: Number(row?.cnt ?? 0),
     storageBytes: Number(row?.bytes ?? 0),
   };
 }
 
-// Workspace pokkis use pooled limits instead of their creator's plan: Pro limits per paid seat.
-export function workspaceLimits(seats: number): PlanLimits {
-  const pro = PLAN_LIMITS.pro;
-  return { ...pro, name: 'Team', maxArtifacts: pro.maxArtifacts * seats, maxStorageBytes: pro.maxStorageBytes * seats };
+// Workspace pokkis use pooled limits instead of their creator's plan: the Team plan's per-seat
+// limits (from the Polar catalog) times the paid seats.
+export async function workspaceLimits(env: Env, seats: number): Promise<PlanLimits> {
+  return teamLimits(await getCatalog(env), seats);
 }
 
 export async function getWorkspaceUsage(
@@ -150,7 +143,7 @@ export async function getWorkspaceUsage(
     .bind(workspaceId)
     .first<{ seats: number; cnt: number; bytes: number }>();
   if (!row) return null;
-  return { limits: workspaceLimits(Number(row.seats)), activeArtifacts: Number(row.cnt), storageBytes: Number(row.bytes) };
+  return { limits: await workspaceLimits(env, Number(row.seats)), activeArtifacts: Number(row.cnt), storageBytes: Number(row.bytes) };
 }
 
 export async function createCliToken(

@@ -1,0 +1,50 @@
+import { catalogFromProducts, type PlanCatalog, type PolarProductLike } from '@afa/shared';
+import type { Env } from '../types.js';
+import { polarRequest } from './teamBilling.js';
+
+// The plan catalog (T-055): read from Polar, kept in D1, served from D1 for a few minutes, and
+// served stale when Polar is unreachable. There is no built-in fallback: plans exist only in Polar.
+const TTL_MS = 5 * 60_000;
+const MEMO_MS = 30_000;
+const memo = new WeakMap<object, { catalog: PlanCatalog; at: number }>();
+
+export async function refreshCatalog(env: Env): Promise<PlanCatalog | null> {
+  if (!env.POLAR_ACCESS_TOKEN) return null;
+  const products: PolarProductLike[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const res = await polarRequest<{ items: PolarProductLike[]; pagination: { max_page: number } }>(
+      env,
+      `/v1/products/?is_archived=false&limit=100&page=${page}`,
+    );
+    products.push(...res.items);
+    if (page >= res.pagination.max_page) break;
+  }
+  const plans = catalogFromProducts(products, (msg) => console.warn(msg));
+  // A catalog without a free plan would leave signed-out and lapsed users without limits: keep the last good one.
+  if (!plans.some((p) => p.free)) throw new Error('Polar has no $0 plan product with pokki metadata');
+  const catalog: PlanCatalog = { plans, fetchedAt: Date.now() };
+  await env.DB.prepare(
+    'INSERT INTO plan_catalog (id, json, fetched_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json, fetched_at = excluded.fetched_at',
+  )
+    .bind(JSON.stringify(catalog), catalog.fetchedAt)
+    .run();
+  memo.set(env.DB, { catalog, at: Date.now() });
+  return catalog;
+}
+
+export async function getCatalog(env: Env): Promise<PlanCatalog> {
+  const hit = memo.get(env.DB);
+  if (hit && Date.now() - hit.at < MEMO_MS) return hit.catalog;
+  const row = await env.DB.prepare('SELECT json FROM plan_catalog WHERE id = 1').first<{ json: string }>();
+  let catalog = row ? (JSON.parse(row.json) as PlanCatalog) : null;
+  if (!catalog || Date.now() - catalog.fetchedAt > TTL_MS) {
+    try {
+      catalog = (await refreshCatalog(env)) ?? catalog;
+    } catch (err) {
+      console.warn('Plan catalog refresh failed; serving the last good catalog.', err);
+    }
+  }
+  if (!catalog) throw new Error('No plan catalog yet: Polar is unreachable and none is cached.');
+  memo.set(env.DB, { catalog, at: Date.now() });
+  return catalog;
+}

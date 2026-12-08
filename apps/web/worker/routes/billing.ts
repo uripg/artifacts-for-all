@@ -1,33 +1,36 @@
-import { PLAN_LIMITS } from '@afa/shared';
 import { Hono } from 'hono';
 import type { Env } from '../types.js';
 import { resolveAuthUserCached, workspaceRole } from '../lib/access.js';
 import { resolveAppOrigin } from '../lib/origin.js';
-import { createTeamCheckout, findTeamProduct } from '../lib/teamBilling.js';
+import { createPlanCheckout, createTeamCheckout, findTeamProduct } from '../lib/teamBilling.js';
+import { getCatalog } from '../lib/catalog.js';
+import { planOfProduct } from '../lib/betterAuth.js';
 
 export const billingRouter = new Hono<{ Bindings: Env }>();
 
-billingRouter.get('/plans', (c) => {
-  return c.json({
-    plans: Object.values(PLAN_LIMITS),
-    polarConfigured: Boolean(
-      c.env.POLAR_ACCESS_TOKEN &&
-        (c.env.POLAR_MAKER_MONTHLY_PRODUCT_ID ||
-          c.env.POLAR_MAKER_YEARLY_PRODUCT_ID ||
-          c.env.POLAR_PRO_MONTHLY_PRODUCT_ID ||
-          c.env.POLAR_PRO_YEARLY_PRODUCT_ID),
-    ),
-    checkoutSlugs: {
-      maker: {
-        month: 'maker-monthly',
-        year: 'maker-yearly',
-      },
-      pro: {
-        month: 'pro-monthly',
-        year: 'pro-yearly',
-      },
-    },
+// Plans, prices, limits and benefits as Polar has them (T-055), in catalog order.
+billingRouter.get('/plans', async (c) => {
+  const catalog = await getCatalog(c.env);
+  return c.json({ plans: catalog.plans, polarConfigured: Boolean(c.env.POLAR_ACCESS_TOKEN) });
+});
+
+// Checkout for a personal plan; the product must be a paid, non-team plan in the catalog.
+billingRouter.post('/checkout', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required.' }, 401);
+  const body = (await c.req.json().catch(() => null)) as { productId?: unknown } | null;
+  const productId = typeof body?.productId === 'string' ? body.productId : '';
+  const plan = planOfProduct((await getCatalog(c.env)).plans, productId);
+  if (!plan || plan.free || plan.team) return c.json({ error: 'That is not a plan on sale' }, 400);
+  if (!c.env.POLAR_ACCESS_TOKEN) return c.json({ error: 'Billing is not configured' }, 503);
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  const url = await createPlanCheckout(c.env, {
+    productId,
+    userId: auth.user.id,
+    email: auth.user.email,
+    successUrl: `${appOrigin}/dashboard?upgraded=1`,
   });
+  return c.json({ url });
 });
 
 // Team plan checkout for a workspace (owner only). Seats and price come from Polar.

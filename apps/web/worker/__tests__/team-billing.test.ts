@@ -57,17 +57,11 @@ describe('Team plan seats (Polar)', () => {
     expect((await put('mem@x.dev', 'editor')).status).toBe(201);
   });
 
-  it('opens a seat checkout for the Polar Team product, naming the workspace', async () => {
+  it('opens a seat checkout for the Team product from the Polar catalog, naming the workspace', async () => {
     const { env } = setup();
     const calls: Array<{ url: string; body?: unknown }> = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (url.includes('/v1/products/')) {
-        return Response.json({ items: [
-          { id: 'pro-m', is_archived: false, recurring_interval: 'month', metadata: { tier: 'pro' } },
-          { id: 'team-y', is_archived: false, recurring_interval: 'year', metadata: { tier: 'team' } },
-        ] });
-      }
       return Response.json({ url: 'https://sandbox.polar.sh/checkout/abc' });
     });
     const benv = { ...env, POLAR_ACCESS_TOKEN: 'x', POLAR_SERVER: 'sandbox' };
@@ -76,7 +70,7 @@ describe('Team plan seats (Polar)', () => {
     expect(await res.json()).toEqual({ url: 'https://sandbox.polar.sh/checkout/abc' });
     expect(calls.at(-1)).toMatchObject({
       url: 'https://sandbox-api.polar.sh/v1/checkouts/',
-      body: { products: ['team-y'], seats: 3, external_customer_id: 'u1', metadata: { workspace_id: W } },
+      body: { products: ['prod-team-y'], seats: 3, external_customer_id: 'u1', metadata: { workspace_id: W } },
     });
   });
 });

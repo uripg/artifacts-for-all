@@ -43,8 +43,6 @@ import {
   CanvasDataSchema,
   CanvasNodeSchema,
   CommentAnchorSchema,
-  PLAN_LIMITS,
-  PlanTierSchema,
   SheetDataSchema,
   SlidesDataSchema,
   a1ToRowCol,
@@ -104,14 +102,6 @@ describe('@afa/shared', () => {
     });
   });
 
-  it('validates plan tiers and quota limits', () => {
-    expect(PlanTierSchema.options).toEqual(['free', 'maker', 'pro']);
-    expect(PLAN_LIMITS.free.maxArtifacts).toBe(15);
-    expect(PLAN_LIMITS.free.retentionDays).toBe(14);
-    expect(PLAN_LIMITS.maker.priceMonthlyUsd).toBe(5);
-    expect(PLAN_LIMITS.maker.retentionDays).toBeNull();
-    expect(PLAN_LIMITS.pro.maxArtifacts).toBe(1000);
-  });
 
   it('converts A1 coordinates and multi-letter columns cleanly', () => {
     expect(a1ToRowCol('A1')).toEqual({ row: 0, col: 0 });

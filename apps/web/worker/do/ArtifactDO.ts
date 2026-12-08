@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { signWebhook, validateWebhookUrl } from '../lib/webhooks.js';
 import { NO_UPGRADE_HEADER } from '../lib/access.js';
+import { getCatalog } from '../lib/catalog.js';
 import {
   KV_MAX_KEYS,
   ROOM_MAX_PAYLOAD_BYTES,
@@ -14,6 +15,7 @@ import {
   resolveCommentIdentity,
 } from '../lib/commentIdentity.js';
 import {
+  planFor,
   type AppData,
   type ArtifactComment,
   type ArtifactData,
@@ -766,10 +768,12 @@ export class ArtifactDO extends DurableObject<Env> {
     const id = this.getMeta('id');
     const ownerId = this.getMeta('owner_id');
     if (ownerId && this.env.DB) {
-      const user = await this.env.DB.prepare('SELECT plan FROM user WHERE id = ?')
+      const user = await this.env.DB.prepare('SELECT plan, plan_product_id FROM user WHERE id = ?')
         .bind(ownerId)
-        .first<{ plan: string }>();
-      if (user && (user.plan === 'maker' || user.plan === 'pro')) {
+        .first<{ plan: string; plan_product_id: string | null }>();
+      // The owner's plan keeps pokkis for good (per the Polar catalog): drop the expiry instead.
+      const plan = user ? planFor(await getCatalog(this.env), { plan: user.plan, productId: user.plan_product_id }) : null;
+      if (plan && plan.retentionDays === null) {
         this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
         return;
       }

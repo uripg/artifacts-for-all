@@ -1,54 +1,27 @@
-import { PLAN_LIMITS, type PlanTier, PlanTierSchema } from '@afa/shared';
-import { polar, checkout, portal, webhooks } from '@polar-sh/better-auth';
+import { freePlan, type CatalogPlan, type PlanLimits } from '@afa/shared';
+import { polar, portal, webhooks } from '@polar-sh/better-auth';
 import { createPolarCore } from '@polar-sh/sdk/2026-10';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/d1';
 import { authSchema } from '../db/schema.js';
 import type { Env } from '../types.js';
+import { getCatalog, refreshCatalog } from './catalog.js';
 import { resolveAppOrigin } from './origin.js';
 import { applyTeamSubscription } from './teamBilling.js';
 
-export function normalizePlanTier(raw?: string | null): PlanTier {
-  const parsed = PlanTierSchema.safeParse(raw);
-  return parsed.success ? parsed.data : 'free';
-}
+export async function syncUserPokkiRetention(env: Env, userId: string, plan: PlanLimits): Promise<void> {
+  const nextExpiresAt = plan.retentionDays ? Date.now() + plan.retentionDays * 86_400_000 : null;
 
-export function inferTierFromProductId(env: Env, productId?: string | null): PlanTier | null {
-  if (!productId) return null;
-  if (
-    productId === env.POLAR_PRO_MONTHLY_PRODUCT_ID ||
-    productId === env.POLAR_PRO_YEARLY_PRODUCT_ID
-  ) {
-    return 'pro';
-  }
-  if (
-    productId === env.POLAR_MAKER_MONTHLY_PRODUCT_ID ||
-    productId === env.POLAR_MAKER_YEARLY_PRODUCT_ID
-  ) {
-    return 'maker';
-  }
-  return null;
-}
-
-export async function syncUserPokkiRetention(
-  env: Env,
-  userId: string,
-  plan: PlanTier,
-): Promise<void> {
-  const limits = PLAN_LIMITS[plan];
-  const nextExpiresAt = limits.retentionDays
-    ? Date.now() + limits.retentionDays * 86_400_000
-    : null;
-
+  // Workspace pokkis follow the workspace's plan, not their creator's.
   await env.DB.prepare(
-    'UPDATE pokkis SET expires_at = ? WHERE owner_id = ? AND deleted_at IS NULL',
+    'UPDATE pokkis SET expires_at = ? WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL',
   )
     .bind(nextExpiresAt, userId)
     .run();
 
   const rows = await env.DB.prepare(
-    'SELECT id FROM pokkis WHERE owner_id = ? AND deleted_at IS NULL',
+    'SELECT id FROM pokkis WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL',
   )
     .bind(userId)
     .all<{ id: string }>();
@@ -67,6 +40,12 @@ export async function syncUserPokkiRetention(
   );
 }
 
+// The catalog plan a Polar product belongs to (by its monthly or yearly price), if any.
+export function planOfProduct(plans: CatalogPlan[], productId?: string | null): CatalogPlan | null {
+  if (!productId) return null;
+  return plans.find((p) => p.prices.month?.productId === productId || p.prices.year?.productId === productId) ?? null;
+}
+
 export async function applyPolarPlanUpdate(
   env: Env,
   opts: {
@@ -76,40 +55,30 @@ export async function applyPolarPlanUpdate(
     subscriptionId?: string | null;
     subscriptionStatus?: string | null;
     productId?: string | null;
-    productName?: string | null;
-    metadataTier?: string | null;
     currentPeriodEndIso?: string | null;
-    forcePlan?: PlanTier | null;
+    forceFree?: boolean;
   },
 ): Promise<void> {
-  let userRow: { id: string; plan: string } | null = null;
+  let userRow: { id: string; plan: string; plan_product_id: string | null } | null = null;
+  const pick = 'SELECT id, plan, plan_product_id FROM user WHERE';
   if (opts.externalUserId) {
-    userRow = await env.DB.prepare('SELECT id, plan FROM user WHERE id = ?')
-      .bind(opts.externalUserId)
-      .first<{ id: string; plan: string }>();
+    userRow = await env.DB.prepare(`${pick} id = ?`).bind(opts.externalUserId).first();
   }
   if (!userRow && opts.polarCustomerId) {
-    userRow = await env.DB.prepare('SELECT id, plan FROM user WHERE polar_customer_id = ?')
-      .bind(opts.polarCustomerId)
-      .first<{ id: string; plan: string }>();
+    userRow = await env.DB.prepare(`${pick} polar_customer_id = ?`).bind(opts.polarCustomerId).first();
   }
   if (!userRow && opts.email) {
-    userRow = await env.DB.prepare('SELECT id, plan FROM user WHERE email = ?')
-      .bind(opts.email.trim().toLowerCase())
-      .first<{ id: string; plan: string }>();
+    userRow = await env.DB.prepare(`${pick} email = ?`).bind(opts.email.trim().toLowerCase()).first();
   }
   if (!userRow) return;
 
-  let nextPlan: PlanTier = opts.forcePlan ?? normalizePlanTier(userRow.plan);
-  if (!opts.forcePlan) {
-    const inferred =
-      inferTierFromProductId(env, opts.productId) ||
-      (opts.metadataTier === 'pro' || opts.metadataTier === 'maker' ? opts.metadataTier : null) ||
-      (opts.productName && /pro/i.test(opts.productName) ? 'pro' : opts.productName ? 'maker' : null);
-    if (inferred) {
-      nextPlan = inferred;
-    }
-  }
+  // The plan is whatever the catalog says this product is; an unknown product keeps the current plan.
+  const catalog = await getCatalog(env);
+  const bought = opts.forceFree ? null : planOfProduct(catalog.plans, opts.productId);
+  const plan = opts.forceFree
+    ? freePlan(catalog)
+    : bought ?? planOfProduct(catalog.plans, userRow.plan_product_id) ?? catalog.plans.find((p) => p.tier === userRow!.plan) ?? freePlan(catalog);
+  const productId = opts.forceFree ? null : bought ? opts.productId! : userRow.plan_product_id;
 
   const periodEndMs = opts.currentPeriodEndIso ? Date.parse(opts.currentPeriodEndIso) : null;
   const now = Date.now();
@@ -117,6 +86,7 @@ export async function applyPolarPlanUpdate(
   await env.DB.prepare(
     `UPDATE user
      SET plan = ?,
+         plan_product_id = ?,
          polar_customer_id = COALESCE(?, polar_customer_id),
          polar_subscription_id = COALESCE(?, polar_subscription_id),
          subscription_status = ?,
@@ -125,7 +95,8 @@ export async function applyPolarPlanUpdate(
      WHERE id = ?`,
   )
     .bind(
-      nextPlan,
+      plan.tier,
+      productId,
       opts.polarCustomerId ?? null,
       opts.subscriptionId ?? null,
       opts.subscriptionStatus ?? null,
@@ -135,24 +106,7 @@ export async function applyPolarPlanUpdate(
     )
     .run();
 
-  await syncUserPokkiRetention(env, userRow.id, nextPlan);
-}
-
-function getConfiguredPolarProducts(env: Env): Array<{ productId: string; slug: string }> {
-  const list: Array<{ productId: string; slug: string }> = [];
-  if (env.POLAR_MAKER_MONTHLY_PRODUCT_ID) {
-    list.push({ productId: env.POLAR_MAKER_MONTHLY_PRODUCT_ID, slug: 'maker-monthly' });
-  }
-  if (env.POLAR_MAKER_YEARLY_PRODUCT_ID) {
-    list.push({ productId: env.POLAR_MAKER_YEARLY_PRODUCT_ID, slug: 'maker-yearly' });
-  }
-  if (env.POLAR_PRO_MONTHLY_PRODUCT_ID) {
-    list.push({ productId: env.POLAR_PRO_MONTHLY_PRODUCT_ID, slug: 'pro-monthly' });
-  }
-  if (env.POLAR_PRO_YEARLY_PRODUCT_ID) {
-    list.push({ productId: env.POLAR_PRO_YEARLY_PRODUCT_ID, slug: 'pro-yearly' });
-  }
-  return list;
+  await syncUserPokkiRetention(env, userRow.id, plan);
 }
 
 export function createBetterAuth(env: Env, request?: Request) {
@@ -169,19 +123,8 @@ export function createBetterAuth(env: Env, request?: Request) {
       environment: env.POLAR_SERVER === 'sandbox' ? 'sandbox' : 'production',
     });
 
-    const products = getConfiguredPolarProducts(env);
+    // Checkouts go through /api/v1/billing (products come from the catalog), so no checkout plugin here.
     const polarPlugins = [];
-
-    if (products.length > 0) {
-      polarPlugins.push(
-        checkout({
-          products,
-          successUrl: '/?upgraded=1&checkout_id={CHECKOUT_ID}',
-          authenticatedUsersOnly: true,
-          theme: 'dark',
-        }),
-      );
-    }
 
     polarPlugins.push(portal({ returnUrl: baseURL, theme: 'dark' }));
 
@@ -199,8 +142,6 @@ export function createBetterAuth(env: Env, request?: Request) {
               subscriptionId: sub.id,
               subscriptionStatus: sub.status,
               productId: sub.product_id,
-              productName: sub.product?.name ?? null,
-              metadataTier: typeof sub.metadata?.tier === 'string' ? sub.metadata.tier : null,
               currentPeriodEndIso: sub.current_period_end,
             });
           },
@@ -216,10 +157,8 @@ export function createBetterAuth(env: Env, request?: Request) {
               subscriptionId: sub.id,
               subscriptionStatus: sub.status,
               productId: sub.product_id,
-              productName: sub.product?.name ?? null,
-              metadataTier: typeof sub.metadata?.tier === 'string' ? sub.metadata.tier : null,
               currentPeriodEndIso: sub.current_period_end,
-              forcePlan: downgraded ? 'free' : null,
+              forceFree: downgraded,
             });
           },
           onSubscriptionCanceled: async (payload) => {
@@ -233,7 +172,7 @@ export function createBetterAuth(env: Env, request?: Request) {
               subscriptionStatus: sub.status,
               productId: sub.product_id,
               currentPeriodEndIso: sub.current_period_end,
-              forcePlan: sub.ended_at ? 'free' : null,
+              forceFree: Boolean(sub.ended_at),
             });
           },
           onSubscriptionRevoked: async (payload) => {
@@ -247,9 +186,14 @@ export function createBetterAuth(env: Env, request?: Request) {
               subscriptionStatus: sub.status,
               productId: sub.product_id,
               currentPeriodEndIso: sub.current_period_end,
-              forcePlan: 'free',
+              forceFree: true,
             });
           },
+          // Plans, prices and benefits live in Polar: a change there refreshes the catalog now.
+          onProductCreated: async () => void (await refreshCatalog(env)),
+          onProductUpdated: async () => void (await refreshCatalog(env)),
+          onBenefitCreated: async () => void (await refreshCatalog(env)),
+          onBenefitUpdated: async () => void (await refreshCatalog(env)),
           onCustomerStateChanged: async (payload) => {
             const state = payload.data;
             // Team subscriptions pay for workspaces; the personal plan follows the others only.
@@ -262,7 +206,7 @@ export function createBetterAuth(env: Env, request?: Request) {
               subscriptionStatus: activeSub ? activeSub.status : 'none',
               productId: activeSub?.product_id ?? null,
               currentPeriodEndIso: activeSub?.current_period_end ?? null,
-              forcePlan: activeSub ? null : 'free',
+              forceFree: !activeSub,
             });
           },
         }),

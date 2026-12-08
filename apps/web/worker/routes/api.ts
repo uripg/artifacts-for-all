@@ -17,7 +17,9 @@ import {
   DocUpdateMarkdownRequestSchema,
   FormSubmitResponseRequestSchema,
   MediaUpsertItemRequestSchema,
-  PLAN_LIMITS,
+  freePlan,
+  planFor,
+  type PlanLimits,
   ReviewUpsertFileRequestSchema,
   SheetUpdateCellsRequestSchema,
   SlidesUpsertSlideRequestSchema,
@@ -50,7 +52,6 @@ import type { Env } from '../types.js';
 import {
   getUserUsage,
   getWorkspaceUsage,
-  normalizePlanTier,
   resolveAuthUser,
   workspaceLimits,
 } from '../lib/auth.js';
@@ -61,6 +62,7 @@ import {
   isPokkiOwner,
 } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
+import { getCatalog } from '../lib/catalog.js';
 import {
   isGrantRole,
   normalizeEmail,
@@ -169,23 +171,23 @@ async function resolveOwnerForQuota(
   env: Env,
   request: Request,
   id?: string,
-): Promise<{ ownerId: string; plan: 'free' | 'maker' | 'pro' } | null> {
+): Promise<{ ownerId: string; limits: PlanLimits } | null> {
   const auth = await resolveAuthUser(request, env);
   if (id && env.DB) {
     const row = await env.DB.prepare(
-      `SELECT u.id, u.plan
+      `SELECT u.id, u.plan, u.plan_product_id
        FROM pokkis p
        JOIN user u ON u.id = p.owner_id
        WHERE p.id = ? AND p.deleted_at IS NULL`,
     )
       .bind(id)
-      .first<{ id: string; plan: string }>();
+      .first<{ id: string; plan: string; plan_product_id: string | null }>();
     if (row) {
-      return { ownerId: row.id, plan: normalizePlanTier(row.plan) };
+      return { ownerId: row.id, limits: planFor(await getCatalog(env), { plan: row.plan, productId: row.plan_product_id }) };
     }
   }
   if (auth) {
-    return { ownerId: auth.user.id, plan: auth.user.plan };
+    return { ownerId: auth.user.id, limits: planFor(await getCatalog(env), { plan: auth.user.plan, productId: auth.user.planProductId }) };
   }
   return null;
 }
@@ -270,7 +272,7 @@ export async function createCanvasSubArtifact(params: {
     const ws = await env.DB.prepare('SELECT w.seats FROM pokkis p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?')
       .bind(parentId)
       .first<{ seats: number }>();
-    const limits = ws ? workspaceLimits(Number(ws.seats)) : PLAN_LIMITS[ownerInfo.plan];
+    const limits = ws ? await workspaceLimits(env, Number(ws.seats)) : ownerInfo.limits;
     const now = Date.now();
     const children = await countTreeChildren(env.DB, parentId);
     if (children >= limits.maxChildrenPerPokki) {
@@ -1793,7 +1795,7 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
   const ownerInfo = await resolveOwnerForQuota(c.env, c.req.raw, id);
   const wsId = (await getPokkiRow(c.env, id))?.workspace_id ?? null;
   const pool = wsId ? await getWorkspaceUsage(c.env, wsId) : null;
-  const limits = pool?.limits ?? PLAN_LIMITS[ownerInfo?.plan ?? 'free'];
+  const limits = pool?.limits ?? ownerInfo?.limits ?? freePlan(await getCatalog(c.env));
   let usedBytes = pool?.storageBytes ?? 0;
   if (!pool && ownerInfo && c.env.DB) {
     const now = Date.now();

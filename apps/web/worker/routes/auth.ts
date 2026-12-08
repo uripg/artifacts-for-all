@@ -16,13 +16,7 @@ function getProviderAvailability(env: Env) {
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
     cloudflare: Boolean(env.CLOUDFLARE_CLIENT_ID && env.CLOUDFLARE_CLIENT_SECRET),
-    polar: Boolean(
-      env.POLAR_ACCESS_TOKEN &&
-        (env.POLAR_MAKER_MONTHLY_PRODUCT_ID ||
-          env.POLAR_MAKER_YEARLY_PRODUCT_ID ||
-          env.POLAR_PRO_MONTHLY_PRODUCT_ID ||
-          env.POLAR_PRO_YEARLY_PRODUCT_ID),
-    ),
+    polar: Boolean(env.POLAR_ACCESS_TOKEN),
   };
 }
 

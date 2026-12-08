@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PlanLimits } from './plans.js';
 
 export const ArtifactTypeSchema = z.enum([
   'canvas',
@@ -1446,76 +1447,21 @@ export interface PeerPresence {
   };
 }
 
-export const PlanTierSchema = z.enum(['free', 'maker', 'pro']);
-export type PlanTier = z.infer<typeof PlanTierSchema>;
-
-export interface PlanLimits {
-  tier: PlanTier;
-  name: string;
-  priceMonthlyUsd: number;
-  priceYearlyUsd: number;
-  // Top-level pokkis only; children inside a canvas do not count (D-01).
-  maxArtifacts: number;
-  // Fair-use ceiling on children under one top-level pokki (D-01).
-  maxChildrenPerPokki: number;
-  maxStorageBytes: number;
-  maxUploadBytes: number;
-  retentionDays: number | null;
-}
-
-const MB = 1024 * 1024;
-const GB = 1024 * MB;
-
-export const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
-  free: {
-    tier: 'free',
-    name: 'Free',
-    priceMonthlyUsd: 0,
-    priceYearlyUsd: 0,
-    maxArtifacts: 15,
-    maxChildrenPerPokki: 100,
-    maxStorageBytes: 250 * MB,
-    maxUploadBytes: 10 * MB,
-    retentionDays: 14,
-  },
-  maker: {
-    tier: 'maker',
-    name: 'Maker',
-    priceMonthlyUsd: 5,
-    priceYearlyUsd: 48,
-    maxArtifacts: 150,
-    maxChildrenPerPokki: 10_000,
-    maxStorageBytes: 5 * GB,
-    maxUploadBytes: 50 * MB,
-    retentionDays: null,
-  },
-  pro: {
-    tier: 'pro',
-    name: 'Pro',
-    priceMonthlyUsd: 15,
-    priceYearlyUsd: 144,
-    maxArtifacts: 1000,
-    maxChildrenPerPokki: 10_000,
-    maxStorageBytes: 50 * GB,
-    maxUploadBytes: 100 * MB,
-    retentionDays: null,
-  },
-};
-
 export interface UserProfile {
   id: string;
   email: string;
   name: string;
   avatarUrl: string | null;
   provider: string;
-  plan: PlanTier;
+  plan: string; // a plan key from the Polar catalog
+  planProductId?: string | null;
   subscriptionStatus: string | null;
   currentPeriodEnd: number | null;
   createdAt: number;
 }
 
 export interface AccountUsage {
-  plan: PlanTier;
+  plan: string;
   limits: PlanLimits;
   activeArtifacts: number;
   storageBytes: number;

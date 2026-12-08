@@ -6,6 +6,7 @@ import type {
   ArtifactView,
   AskMessage,
   AssetMeta,
+  CatalogPlan,
   CanvasCreateSubArtifactRequest,
   CliTokenSummary,
   CommentAnchor,
@@ -95,23 +96,24 @@ export async function approveDeviceCode(
   return data;
 }
 
-export async function createBillingCheckout(
-  tier: 'maker' | 'pro',
-  interval: 'month' | 'year',
-): Promise<string> {
-  const slug = `${tier}-${interval === 'year' ? 'yearly' : 'monthly'}`;
-  const res = await authClient.checkout({
-    slug,
-    redirect: false,
+// Plans, prices and benefits as Polar has them (T-055).
+export async function listPlans(): Promise<CatalogPlan[]> {
+  const res = await fetch('/api/v1/billing/plans', { credentials: 'same-origin' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not load plans');
+  return data.plans;
+}
+
+export async function createBillingCheckout(productId: string): Promise<string> {
+  const res = await fetch('/api/v1/billing/checkout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ productId }),
   });
-  if (res?.error) {
-    throw new Error(res.error.message || 'Failed to start Polar checkout');
-  }
-  const url = (res?.data as { url?: string } | undefined)?.url;
-  if (!url) {
-    throw new Error('Polar.sh billing is not configured yet.');
-  }
-  return url;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.url) throw new Error(data.error || 'Could not open checkout');
+  return data.url;
 }
 
 export async function createBillingPortal(): Promise<string> {

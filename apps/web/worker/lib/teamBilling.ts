@@ -1,10 +1,11 @@
 import type { Env } from '../types.js';
+import { getCatalog } from './catalog.js';
 
-// Team plan (T-038): a workspace's seats are a Polar seat-based subscription. Which products are
-// Team products, and their prices, live in Polar (product metadata tier=team), not in code.
+// Team plan (T-038): a workspace's seats are a Polar seat-based subscription. The Team product and
+// its price come from the Polar catalog (the seat-based plan), not from code.
 const polarBase = (env: Env) => (env.POLAR_SERVER === 'sandbox' ? 'https://sandbox-api.polar.sh' : 'https://api.polar.sh');
 
-async function polar<T>(env: Env, path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+export async function polarRequest<T>(env: Env, path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const res = await fetch(`${polarBase(env)}${path}`, {
     method: init?.method ?? 'GET',
     headers: {
@@ -18,23 +19,27 @@ async function polar<T>(env: Env, path: string, init?: { method?: string; body?:
   return (await res.json()) as T;
 }
 
-interface PolarProduct {
-  id: string;
-  is_archived: boolean;
-  recurring_interval: string | null;
-  metadata: Record<string, unknown>;
+export async function findTeamProduct(env: Env, interval: 'month' | 'year'): Promise<string | null> {
+  const catalog = await getCatalog(env);
+  return catalog.plans.find((p) => p.team)?.prices[interval]?.productId ?? null;
 }
 
-export async function findTeamProduct(env: Env, interval: 'month' | 'year'): Promise<string | null> {
-  const { items } = await polar<{ items: PolarProduct[] }>(env, '/v1/products/?is_archived=false&limit=100');
-  return items.find((p) => p.metadata?.tier === 'team' && p.recurring_interval === interval && !p.is_archived)?.id ?? null;
+export async function createPlanCheckout(
+  env: Env,
+  input: { productId: string; userId: string; email: string; successUrl: string },
+): Promise<string> {
+  const checkout = await polarRequest<{ url: string }>(env, '/v1/checkouts/', {
+    method: 'POST',
+    body: { products: [input.productId], external_customer_id: input.userId, customer_email: input.email, success_url: input.successUrl },
+  });
+  return checkout.url;
 }
 
 export async function createTeamCheckout(
   env: Env,
   input: { productId: string; seats: number; workspaceId: string; userId: string; email: string; successUrl: string },
 ): Promise<string> {
-  const checkout = await polar<{ url: string }>(env, '/v1/checkouts/', {
+  const checkout = await polarRequest<{ url: string }>(env, '/v1/checkouts/', {
     method: 'POST',
     body: {
       products: [input.productId],

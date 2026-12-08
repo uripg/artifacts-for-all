@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { inferTierFromProductId, normalizePlanTier } from '../lib/betterAuth.js';
 import {
   hmacSha256Base64,
   randomHumanCode,
@@ -187,22 +186,5 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     expect(await verifyRenderToken('other', 'pokki-a', t, now)).toBe(false);
     expect(await verifyRenderToken('secret', 'pokki-a', t, now + 61)).toBe(false);
     expect(await verifyRenderToken('secret', 'pokki-a', 'garbage', now)).toBe(false);
-  });
-
-  it('infers Maker and Pro tiers from Polar product IDs', () => {
-    const env: Env = {
-      ...createMockEnv(),
-      POLAR_MAKER_MONTHLY_PRODUCT_ID: 'prod_maker_m',
-      POLAR_MAKER_YEARLY_PRODUCT_ID: 'prod_maker_y',
-      POLAR_PRO_MONTHLY_PRODUCT_ID: 'prod_pro_m',
-      POLAR_PRO_YEARLY_PRODUCT_ID: 'prod_pro_y',
-    };
-    expect(inferTierFromProductId(env, 'prod_maker_m')).toBe('maker');
-    expect(inferTierFromProductId(env, 'prod_maker_y')).toBe('maker');
-    expect(inferTierFromProductId(env, 'prod_pro_m')).toBe('pro');
-    expect(inferTierFromProductId(env, 'prod_pro_y')).toBe('pro');
-    expect(inferTierFromProductId(env, 'prod_unknown')).toBeNull();
-    expect(normalizePlanTier('maker')).toBe('maker');
-    expect(normalizePlanTier('invalid')).toBe('free');
   });
 });

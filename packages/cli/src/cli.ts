@@ -343,7 +343,7 @@ Usage:
   pokki whoami [--json]
   pokki usage [--json]
   pokki list [--json]
-  pokki upgrade [maker|pro] [--yearly]
+  pokki upgrade   (open plans and pricing)
   pokki skill
   pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id>] [--json]
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
@@ -602,12 +602,9 @@ async function main() {
   }
 
   if (cmd === 'upgrade') {
-    const args = subcmd ? [subcmd, ...rest] : rest;
-    const { positionals, flags } = parseFlags(args);
-    const tier = positionals[0] === 'pro' ? 'pro' : 'maker';
-    const interval = flags.yearly ? 'year' : 'month';
+    // Plans and prices live in Polar and show on the pricing page.
     const pricingUrl = `${cfg.url}/pricing`;
-    console.log(`Open pricing & Polar checkout (${tier} / ${interval}): ${pricingUrl}`);
+    console.log(`Plans and pricing: ${pricingUrl}`);
     tryOpenBrowser(pricingUrl);
     return;
   }

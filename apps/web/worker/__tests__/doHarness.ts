@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { catalogFromProducts, type PolarProductLike } from '@afa/shared';
 import { DatabaseSync } from 'node:sqlite';
 import { sha256Hex } from '../lib/crypto.js';
 
@@ -28,10 +29,31 @@ export const ALL_MIGRATIONS = readdirSync(new URL('../../migrations/', import.me
   .filter((f) => f.endsWith('.sql'))
   .sort();
 
+// Polar products as the plan catalog reads them (T-055); tests change these to change plans.
+const seat = (amount: number) => [{ amount_type: 'seat_based', price_currency: 'usd', tiers: { type: 'volume', tiers: [{ bound: null, unit_amount: amount }] } }];
+const fixed = (amount: number) => [{ amount_type: 'fixed', price_amount: amount, price_currency: 'usd' }];
+const meta = (tier: string, pokkis: number, mb: number, upload: number, children: number, retention?: number) => ({
+  tier, pokki_max_pokkis: pokkis, pokki_storage_mb: mb, pokki_upload_mb: upload, pokki_max_children: children,
+  ...(retention ? { pokki_retention_days: retention } : {}),
+});
+export const TEST_PRODUCTS: PolarProductLike[] = [
+  { id: 'prod-free', name: 'Free', recurring_interval: 'month', metadata: meta('free', 15, 250, 10, 100, 14), prices: fixed(0) },
+  { id: 'prod-maker-m', name: 'Maker (Monthly)', recurring_interval: 'month', metadata: meta('maker', 150, 5120, 50, 10_000), prices: fixed(500) },
+  { id: 'prod-maker-y', name: 'Maker (Yearly)', recurring_interval: 'year', metadata: meta('maker', 150, 5120, 50, 10_000), prices: fixed(4800) },
+  { id: 'prod-pro-m', name: 'Pro (Monthly)', recurring_interval: 'month', metadata: meta('pro', 1000, 51_200, 100, 10_000), prices: fixed(1500) },
+  { id: 'prod-pro-y', name: 'Pro (Yearly)', recurring_interval: 'year', metadata: meta('pro', 1000, 51_200, 100, 10_000), prices: fixed(14_400) },
+  { id: 'prod-team-m', name: 'Team (Monthly)', recurring_interval: 'month', metadata: meta('team', 1000, 51_200, 100, 10_000), prices: seat(1800) },
+  { id: 'prod-team-y', name: 'Team (Yearly)', recurring_interval: 'year', metadata: meta('team', 1000, 51_200, 100, 10_000), prices: seat(18_000) },
+];
+
 export function fakeD1(migrations: string[] = []) {
   const db = new DatabaseSync(':memory:');
   for (const m of migrations) {
     db.exec(readFileSync(new URL(`../../migrations/${m}`, import.meta.url).pathname, 'utf8'));
+  }
+  if (migrations.includes('0012_plan_catalog.sql')) {
+    const catalog = { plans: catalogFromProducts(TEST_PRODUCTS), fetchedAt: Date.now() };
+    db.prepare('INSERT INTO plan_catalog (id, json, fetched_at) VALUES (1, ?, ?)').run(JSON.stringify(catalog), catalog.fetchedAt);
   }
   const stmt = (sql: string, args: unknown[] = []) => ({
     sql,

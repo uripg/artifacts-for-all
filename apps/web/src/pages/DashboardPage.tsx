@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AccountUsage, ArtifactType, CliTokenSummary, OwnedPokkiSummary, PlanTier, UserProfile } from '@afa/shared';
+import type { AccountUsage, ArtifactType, CatalogPlan, CliTokenSummary, OwnedPokkiSummary, UserProfile } from '@afa/shared';
 import { AlertCircleIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -42,6 +42,7 @@ import {
   listCliTokens,
   createWorkspace,
   listMyPokkis,
+  listPlans,
   listWorkspaces,
   logout,
   type WorkspaceSummary,
@@ -74,6 +75,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
   const [busyTier, setBusyTier] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [plans, setPlans] = useState<CatalogPlan[]>([]);
   const [wsId, setWsId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('workspace'));
   const [newWsOpen, setNewWsOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
@@ -98,6 +100,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
       listWorkspaces().catch(() => []),
     ]);
     setWorkspaces(wss);
+    void listPlans().then(setPlans).catch(() => setPlans([]));
     if (list) {
       setPokkis(list.pokkis);
       setUsage(list.usage);
@@ -139,11 +142,13 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
     return d !== null && d <= EXPIRY_WARN_DAYS;
   }).length;
 
-  const checkout = async (tier: 'maker' | 'pro', interval: 'month' | 'year' = 'month') => {
+  const checkout = async (plan: CatalogPlan, interval: 'month' | 'year' = 'month') => {
+    const price = plan.prices[interval] ?? plan.prices.month ?? plan.prices.year;
+    if (!price) return;
     setMsg(null);
-    setBusyTier(tier);
+    setBusyTier(plan.tier);
     try {
-      window.location.href = await createBillingCheckout(tier, interval);
+      window.location.href = await createBillingCheckout(price.productId);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Could not open checkout');
     } finally {
@@ -331,7 +336,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             </span>
           </Tile>
           <Tile label="PLAN" big={limits.name}>
-            {user.plan === 'free' ? (
+            {plans.find((p) => p.tier === usage.plan)?.free !== false ? (
               <Button className="self-start" onClick={() => scrollTo('plan')}>Upgrade</Button>
             ) : (
               <Button variant="outline" className="self-start" onClick={() => void portal()}>Manage billing</Button>
@@ -537,17 +542,17 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
         <section id="plan" className="flex scroll-mt-6 flex-col gap-4">
           <SubHead title="Plan" text="Upgrade or change plans through Polar. Paid Pokkis are kept for good." />
           <div className="grid gap-3.5 md:grid-cols-3">
-            {(['free', 'maker', 'pro'] as PlanTier[]).map((tier) => (
+            {plans.filter((p) => !p.team).map((plan) => (
               <PlanCard
-                key={tier}
-                tier={tier}
+                key={plan.tier}
+                plan={plan}
                 interval="month"
                 compact
-                onUpgradeYearly={tier === 'free' ? undefined : () => void checkout(tier as 'maker' | 'pro', 'year')}
-                current={user.plan === tier}
-                busy={busyTier === tier}
+                onUpgradeYearly={plan.free ? undefined : () => void checkout(plan, 'year')}
+                current={usage.plan === plan.tier}
+                busy={busyTier === plan.tier}
                 onFree={() => void portal()}
-                onUpgrade={() => void checkout(tier as 'maker' | 'pro')}
+                onUpgrade={() => void checkout(plan)}
                 onManage={() => void portal()}
               />
             ))}
