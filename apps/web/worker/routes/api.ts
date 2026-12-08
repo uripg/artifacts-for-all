@@ -31,6 +31,10 @@ import {
   TEMPLATE_MAX_BYTES,
   parseArtifactData,
   PatchRequestSchema,
+  toAgentMarkdown,
+  type ArtifactComment,
+  type ArtifactView,
+  type FormResponse,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
@@ -619,8 +623,42 @@ apiRouter.post('/artifacts', async (c) => {
   );
 });
 
+const markdown = (text: string, status = 200) =>
+  new Response(text, { status, headers: { 'Content-Type': 'text/markdown; charset=utf-8', Vary: 'Accept' } });
+
+// The agent view: compact Markdown of a pokki with its open comments. Same access rules as the API.
+export async function renderAgentView(env: Env, request: Request, id: string): Promise<Response> {
+  const stub = getArtifactStub(env, id);
+  if (!stub) return markdown('Invalid Pokki ID.\n', 400);
+  const access = await resolveAccess(env, request, id);
+  if (access.gated && !roleAllows(access.role, 'viewer')) {
+    return markdown('This Pokki requires sign-in with an invited account. Run `pokki login`, then `pokki get <id>`.\n', 401);
+  }
+  const headers = await withOwnerHeaders(env, request, id);
+  const [res, commentsRes] = await Promise.all([
+    forwardToDo(stub, '/get', 'GET', headers),
+    forwardToDo(stub, '/comments', 'GET', headers),
+  ]);
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    return markdown(`${err.error ?? 'Could not load this Pokki'}\n`, res.status);
+  }
+  const view = (await res.json()) as ArtifactView;
+  const comments = commentsRes.ok
+    ? (((await commentsRes.json()) as { comments?: ArtifactComment[] }).comments ?? [])
+    : [];
+  let responses: FormResponse[] | undefined;
+  if (view.type === 'form') {
+    const r = await forwardToDo(stub, '/form/responses', 'GET', headers);
+    responses = r.ok ? (((await r.json()) as { responses?: FormResponse[] }).responses ?? []) : [];
+  }
+  const files = new URL(request.url).searchParams.get('files')?.split(',').filter(Boolean);
+  return markdown(toAgentMarkdown({ ...view, comments, responses, files }));
+}
+
 apiRouter.get('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
+  if (c.req.query('format') === 'md') return renderAgentView(c.env, c.req.raw, id);
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);

@@ -30,6 +30,16 @@ export function buildOgTags(meta: OgMeta): string {
     .join('');
 }
 
+// Lets agents that fetch a pokki link find its Markdown view. Only the id: never the title,
+// which a sign-in-only pokki must not leak.
+export function agentViewLinks(id: string): { head: string; body: string } {
+  const href = `/p/${escapeAttr(id)}.md`;
+  return {
+    head: `<link rel="alternate" type="text/markdown" href="${href}" />`,
+    body: `<noscript>Agents: read this pokki as Markdown at ${href} (or send Accept: text/markdown).</noscript>`,
+  };
+}
+
 const TYPE_LABELS: Record<string, string> = {
   canvas: 'Canvas',
   doc: 'Doc',

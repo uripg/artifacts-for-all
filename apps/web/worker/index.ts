@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Env } from './types.js';
-import { apiRouter, getArtifactStub, serveArtifactAsset } from './routes/api.js';
+import { apiRouter, getArtifactStub, renderAgentView, serveArtifactAsset } from './routes/api.js';
 import { authRouter } from './routes/auth.js';
 import { billingRouter } from './routes/billing.js';
 import { sandboxRouter } from './routes/sandbox.js';
 import { createBetterAuth } from './lib/betterAuth.js';
 import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
-import { buildOgTags, pokkiOgMeta } from './lib/og.js';
+import { agentViewLinks, buildOgTags, pokkiOgMeta } from './lib/og.js';
 import { NO_UPGRADE_HEADER, resolveAccess, roleAllows } from './lib/access.js';
 import { isValidUuid } from '@afa/shared';
 
@@ -110,6 +110,17 @@ const handleWs = async (id: string, request: Request, env: Env) => {
 app.get('/ws/p/:id', (c) => handleWs(c.req.param('id'), c.req.raw, c.env));
 app.get('/ws/a/:id', (c) => handleWs(c.req.param('id'), c.req.raw, c.env));
 
+// Agent view: /p/<id>.md, or the pokki link itself with Accept: text/markdown.
+for (const prefix of ['/p', '/a']) {
+  app.use(`${prefix}/:id`, async (c, next) => {
+    const raw = c.req.param('id');
+    if (c.req.method !== 'GET') return next();
+    if (raw.endsWith('.md')) return renderAgentView(c.env, c.req.raw, raw.slice(0, -3));
+    if (c.req.header('Accept')?.includes('text/markdown')) return renderAgentView(c.env, c.req.raw, raw);
+    return next();
+  });
+}
+
 app.get('/p/:id/assets/:assetId', (c) => {
   return serveArtifactAsset(c.req.raw, c.env, c.req.param('id'), c.req.param('assetId'));
 });
@@ -152,10 +163,16 @@ app.all('*', async (c) => {
       row = found && Number(found.require_sign_in) !== 1 ? found : null;
     }
     const tags = buildOgTags(pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`));
+    const agent = match && isValidUuid(match[1]) ? agentViewLinks(match[1]) : null;
     return new HTMLRewriter()
       .on('head', {
         element(el) {
-          el.append(tags, { html: true });
+          el.append(tags + (agent?.head ?? ''), { html: true });
+        },
+      })
+      .on('body', {
+        element(el) {
+          if (agent) el.prepend(agent.body, { html: true });
         },
       })
       .transform(res);

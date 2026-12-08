@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
-    "mtime": 1796689797.0326002,
-    "seen": 1796690577.8727262,
-    "ast_hash": "9c65b66cbd8e551fb74fcf2941c7bfb2",
+    "mtime": 1796693237.0114398,
+    "seen": 1796693315.2707381,
+    "ast_hash": "26912ef76765479349e7badac53a8a94",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/crypto.ts": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796692421.4344525,
-    "seen": 1796692510.353582,
-    "ast_hash": "98b195fbd61d5db239f6900708731e39",
+    "mtime": 1796693236.8334408,
+    "seen": 1796693315.2709172,
+    "ast_hash": "11de407cfef74ff671be7882472141ab",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -648,9 +648,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/lib/og.ts": {
-    "mtime": 1796689797.0326002,
-    "seen": 1796690577.872842,
-    "ast_hash": "e86604c41001220bc2ee0dd1e5fc33fb",
+    "mtime": 1796693236.6784418,
+    "seen": 1796693315.270841,
+    "ast_hash": "936f987f91ededf18b6ef5fe1399898a",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/runtime.ts": {
@@ -735,6 +735,12 @@
     "mtime": 1796693160.9058971,
     "seen": 1796693191.014953,
     "ast_hash": "5967d80211dcf9f81bcdf624f12c3b7f",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/agent-view.test.ts": {
+    "mtime": 1796693237.0494397,
+    "seen": 1796693315.270635,
+    "ast_hash": "3475748a353f96553bfeeacdff8dc133",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
