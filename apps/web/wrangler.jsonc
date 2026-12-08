@@ -43,7 +43,7 @@
   "routes": [
     { "pattern": "pokki.me", "custom_domain": true },
     { "pattern": "www.pokki.me", "custom_domain": true },
-    { "pattern": "sandbox.pokki.me/*", "zone_name": "pokki.me" },
+    { "pattern": "sandbox.pokki.me", "custom_domain": true },
     { "pattern": "artifacts.kedalen.dev", "custom_domain": true },
     { "pattern": "artifacts-sandbox.kedalen.dev/*", "zone_name": "kedalen.dev" }
   ],
