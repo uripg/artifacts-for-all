@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796697494.97884,
-    "seen": 1796697676.6333897,
-    "ast_hash": "896dc70a5e07464ae8c549c0ecba6d4a",
+    "mtime": 1796697858.9320328,
+    "seen": 1796697897.6915627,
+    "ast_hash": "6bfeee7f4fc91e9dbcba469ac3b4dba4",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796697566.5004911,
-    "seen": 1796697676.6336863,
-    "ast_hash": "23251f120686629b28c9aa2d163e7a9a",
+    "mtime": 1796697770.1924798,
+    "seen": 1796697897.6917686,
+    "ast_hash": "bc059c069c5f4c658067b89a3641b20a",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796697518.1877272,
-    "seen": 1796697676.633801,
-    "ast_hash": "5fa69f9ac0db28ad8c77f402154496e0",
+    "mtime": 1796697789.7323816,
+    "seen": 1796697897.6918805,
+    "ast_hash": "798f9bf79e93dbe9c4dd226a24fc99b1",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
-    "mtime": 1796694787.734841,
-    "seen": 1796694958.9252944,
-    "ast_hash": "718933cdf4d476c96afea6cc69ba4e09",
+    "mtime": 1796697719.638733,
+    "seen": 1796697897.692088,
+    "ast_hash": "c3a516f673c387750fa9c4a1b5bc59ca",
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "skills/artifacts-for-all/SKILL.md": {
-    "mtime": 1796696760.9100492,
-    "seen": 1796696799.3613796,
-    "ast_hash": "7720964077b22f8b6c571c0e89a84245",
+    "mtime": 1796697789.7632546,
+    "seen": 1796697897.6922739,
+    "ast_hash": "5bbf3895d32cfa68e6f70d1be10141e0",
     "semantic_hash": ""
   },
   "apps/web/src/lib/authClient.ts": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/agentView.ts": {
-    "mtime": 1796694125.288192,
-    "seen": 1796694212.8194127,
-    "ast_hash": "b0296fdabfbabb5930dfec9ccf98f353",
+    "mtime": 1796697719.4637337,
+    "seen": 1796697897.692027,
+    "ast_hash": "3f42586254bb413457c6eee446828283",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/agent-view.test.ts": {
@@ -834,9 +834,15 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/outline.test.ts": {
-    "mtime": 1796697641.3382158,
-    "seen": 1796697676.6332755,
-    "ast_hash": "6daa703d701a71415fd2bc303a5e3d2b",
+    "mtime": 1796697797.600342,
+    "seen": 1796697897.6914814,
+    "ast_hash": "b5412d9a9ec6cd6417d64d3fad9c8b4a",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/__tests__/summary.test.ts": {
+    "mtime": 1796697789.7860444,
+    "seen": 1796697897.6920059,
+    "ast_hash": "536c03a16ffcf58b8349ce1ad5fd76d7",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

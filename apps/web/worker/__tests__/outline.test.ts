@@ -10,7 +10,7 @@ vi.mock('../lib/auth.js', () => ({
 const { apiRouter } = await import('../routes/api.js');
 const { fakeD1, makeDO, WRITE_TOKEN } = await import('./doHarness.js');
 
-const MIGRATIONS = ['0001_init.sql', '0002_better_auth.sql', '0003_access.sql', '0004_types.sql', '0005_edges.sql', '0006_card_stats.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_better_auth.sql', '0003_access.sql', '0004_types.sql', '0005_edges.sql', '0006_card_stats.sql', '0007_summaries.sql'];
 const seedOwner = (d1: ReturnType<typeof fakeD1>) =>
   d1.db.exec("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('u1', 'Uri', 'u1@x.dev', 1, 1, 1)");
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -86,6 +86,20 @@ describe('card and outline', () => {
   });
 });
 
+describe('summaries on cards', () => {
+  it('shows written, stale and derived summaries', async () => {
+    const env = tree(3);
+    const db = (env.DB as ReturnType<typeof fakeD1>).db;
+    db.prepare("UPDATE pokkis SET summary = 'Q3 plan', summary_version = 7 WHERE id = ?").run(ROOT);
+    db.prepare("UPDATE pokkis SET summary = 'Old words', summary_version = 1, version = 9 WHERE id = ?").run(uid(3));
+    db.prepare("UPDATE pokkis SET derived_summary = 'Intro: Hello.' WHERE id = ?").run(uid(1));
+    expect((await get(env, 'format=card')).text).toBe(`${ROOT} [canvas] Launch board · v7 · 2 children · — Q3 plan\n`);
+    const out = (await get(env, 'format=outline')).text;
+    expect(out).toContain('Child number 3 · v9 · — summary from v1: Old words');
+    expect(out).toContain('Child number 1 · v2 · 2 children · — Intro: Hello.');
+  });
+});
+
 describe('card stats mirror', () => {
   it('keeps title, version and open comments current in D1', async () => {
     const d1 = fakeD1(MIGRATIONS);
@@ -96,6 +110,11 @@ describe('card stats mirror', () => {
     await d.write('/update', { title: 'New title', data: { markdown: 'y' } }, 'PATCH');
     await d.call('/comments', 'POST', { body: 'Fix this' }, { 'X-Write-Token': WRITE_TOKEN });
     await d.settle();
-    expect(d1.db.prepare('SELECT title, version, open_comments FROM pokkis WHERE id = ?').get(id)).toEqual({ title: 'New title', version: 2, open_comments: 1 });
+    expect(d1.db.prepare('SELECT title, version, open_comments, derived_summary FROM pokkis WHERE id = ?').get(id)).toEqual({ title: 'New title', version: 2, open_comments: 1, derived_summary: 'y' });
+    // A summary alone is not a new version and is recorded against the current one.
+    const res = await d.write('/update', { summary: 'What it is' }, 'PATCH');
+    expect(((await res.json()) as { version: number; summary: string })).toMatchObject({ version: 2, summary: 'What it is' });
+    await d.settle();
+    expect(d1.db.prepare('SELECT summary, summary_version FROM pokkis WHERE id = ?').get(id)).toEqual({ summary: 'What it is', summary_version: 2 });
   });
 });

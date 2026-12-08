@@ -35,6 +35,8 @@ export interface AgentViewInput {
   files?: string[];
   // Open comments are placed under the block they are anchored to; resolved ones are left out.
   comments?: ArtifactComment[];
+  // One line saying what is inside (written, derived or marked stale); see cardSummary.
+  summary?: string;
 }
 
 const EDIT_HINTS: Partial<Record<ArtifactType, string>> = {
@@ -412,13 +414,57 @@ const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   media: renderMedia,
 };
 
+// A one-line summary when none was written: counts of child pokkis for a canvas, otherwise the
+// first heading and first sentence of the agent view.
+export function deriveSummary(type: ArtifactType, data: unknown): string {
+  const cut = (s: string) => (s.length > 160 ? `${s.slice(0, 159)}…` : s);
+  if (type === 'canvas') {
+    const nodes = ((data as { nodes?: Array<{ kind: string; artifactType?: string }> })?.nodes ?? []);
+    const counts = new Map<string, number>();
+    for (const n of nodes) if (n.kind === 'artifact' && n.artifactType) counts.set(n.artifactType, (counts.get(n.artifactType) ?? 0) + 1);
+    if (!counts.size) return nodes.length ? `${nodes.length} note${nodes.length === 1 ? '' : 's'}` : '';
+    return [...counts].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${t}${n === 1 ? '' : 's'}`).join(', ');
+  }
+  let body: string;
+  try {
+    body = renderAgentBody({ type, data });
+  } catch {
+    return '';
+  }
+  const clean = (l: string) => l.replace(/\s*\{#[^}]*\}/g, '').replace(/^#+\s*|^[-*>]\s+|^\d+\.\s+/, '').trim();
+  const lines = body.split('\n');
+  const heading = lines.find((l) => /^#{1,6} /.test(l));
+  let inFence = false;
+  const prose = lines.find((l) => {
+    if (/^`{3,}/.test(l)) inFence = !inFence;
+    return !inFence && !/^`{3,}|^#|^\||^\s*$|^---/.test(l) && clean(l).length > 0;
+  });
+  const sentence = prose ? clean(prose).split(/(?<=[.!?])\s/)[0]! : '';
+  const head = heading ? clean(heading) : '';
+  return flat(cut(head && sentence ? `${head}: ${sentence}` : head || sentence));
+}
+
+// What a card shows: the written summary (marked when more than 3 versions old), else the derived one.
+export function cardSummary(s: {
+  version: number;
+  summary?: string | null;
+  summaryVersion?: number | null;
+  derived?: string | null;
+}): string {
+  if (s.summary) {
+    const v = s.summaryVersion ?? s.version;
+    return s.version - v > 3 ? `summary from v${v}: ${s.summary}` : s.summary;
+  }
+  return s.derived ?? '';
+}
+
 export function agentViewHeader(input: AgentViewInput, extra: string[] = []): string {
   return [
     '---',
     `pokki: ${input.id}`,
     `type: ${input.type}`,
     `version: ${input.version}`,
-    'summary: -',
+    `summary: ${input.summary ? flat(input.summary) : '-'}`,
     ...extra,
     `edit: ${EDIT_HINTS[input.type] ?? 'pokki push <id> --file data.json'}`,
     '---',

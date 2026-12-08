@@ -320,7 +320,7 @@ Usage:
   pokki list [--json]
   pokki upgrade [maker|pro] [--yearly]
   pokki skill
-  pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
+  pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--json]
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
@@ -332,7 +332,8 @@ Usage:
   pokki get <id> --card     (one line: id, type, title, version, children, open comments)
   pokki get <id> --outline [--depth 1-5] [--page N] [--filter "type=doc,sheet status=open"]
       (the pokkis under a canvas, 100 per page)
-  pokki push <id> --file <path> [--title <title>] [--message <msg>] [--base <version>]
+  pokki push <id> --file <path> [--title <title>] [--summary "one line"] [--message <msg>] [--base <version>]
+  pokki push <id> --summary "one line"   (set only the summary shown on cards; no new version)
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
   pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]   (atomic structured edits: replace, set, insert, remove)
   pokki set <id> <pointer> <value> [--base <version>]   (one field, e.g. pokki set <id> /cards/c2/title '"Ship it"')
@@ -609,7 +610,7 @@ async function main() {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ type, title, data, author: cfg.user?.name || 'pokki-cli' }),
+      body: JSON.stringify({ type, title, data, summary: strFlag(flags, 'summary'), author: cfg.user?.name || 'pokki-cli' }),
     });
 
     const id = String(res.data.id);
@@ -658,15 +659,14 @@ async function main() {
     if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
     const filePath = strFlag(flags, 'file');
-    if (!filePath) throw new Error('Missing --file <path>');
+    const summary = strFlag(flags, 'summary');
+    if (!filePath && !summary) throw new Error('Missing --file <path> (or --summary "one line" to set only the summary)');
     const headers = authWriteHeaders(cfg, id, flags);
 
-    const raw = await fs.readFile(filePath, 'utf8');
     let data: unknown;
-    if (filePath.endsWith('.md')) {
-      data = { markdown: raw };
-    } else {
-      data = JSON.parse(raw);
+    if (filePath) {
+      const raw = await fs.readFile(filePath, 'utf8');
+      data = filePath.endsWith('.md') ? { markdown: raw } : JSON.parse(raw);
     }
 
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, {
@@ -675,6 +675,7 @@ async function main() {
       body: JSON.stringify({
         title: strFlag(flags, 'title'),
         data,
+        summary,
         message: strFlag(flags, 'message') || 'CLI push',
         author: 'pokki-cli',
         baseVersion: baseVersion(flags),

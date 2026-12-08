@@ -1187,6 +1187,7 @@ export const ArtifactSummarySchema = z.object({
   unresolvedCommentCount: z.number().int().nonnegative(),
   canEdit: z.boolean(),
   viewRev: z.number().int().optional(),
+  summary: z.string().optional(),
   expiresAt: z.number().int().nullable().optional(),
   ownerId: z.string().nullable().optional(),
   requireSignIn: z.boolean().optional(),
@@ -1200,11 +1201,14 @@ export const CreateArtifactRequestSchema = z.object({
   data: z.unknown().optional(),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
+  // One line on what is inside, shown on cards and in the agent view header.
+  summary: z.string().trim().min(1).max(200).optional(),
 });
 export type CreateArtifactRequest = z.infer<typeof CreateArtifactRequestSchema>;
 
 export const UpdateArtifactRequestSchema = z.object({
   title: z.string().min(1).max(200).optional(),
+  summary: z.string().trim().min(1).max(200).optional(),
   data: z.unknown().optional(),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),

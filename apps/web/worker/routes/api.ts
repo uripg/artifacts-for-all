@@ -34,6 +34,8 @@ import {
   OpsRequestSchema,
   toAgentMarkdown,
   flatLine,
+  deriveSummary,
+  cardSummary,
   agentViewHeader,
   agentViewSection,
   describeChanges,
@@ -298,11 +300,13 @@ export async function createCanvasSubArtifact(params: {
 
   if (ownerInfo && env.DB) {
     const now = Date.now();
+    const child = (await childRes.clone().json().catch(() => ({}))) as { data?: unknown };
     await env.DB.prepare(
-      `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at, derived_summary)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
     )
-      .bind(childId, ownerInfo.ownerId, input.type, input.title, childEditSecret, childExpiresAt, now, now)
+      .bind(childId, ownerInfo.ownerId, input.type, input.title, childEditSecret, childExpiresAt, now, now,
+        deriveSummary(input.type, child.data) || null)
       .run();
   }
 
@@ -609,6 +613,7 @@ apiRouter.post('/artifacts', async (c) => {
       expiresAt,
       author: parsed.data.author || auth.user.name,
       message: parsed.data.message,
+      summary: parsed.data.summary,
     }),
   });
 
@@ -617,14 +622,20 @@ apiRouter.post('/artifacts', async (c) => {
     return c.json(err, doRes.status as 400 | 409 | 500);
   }
 
+  const artifact = (await doRes.json()) as ArtifactView;
+  // The row is written after the object's own card sync ran (no row yet), so it carries the card fields.
   await c.env.DB.prepare(
-    `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at,
+       summary, summary_version, derived_summary)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, auth.user.id, parsed.data.type, parsed.data.title, editSecret, expiresAt, now, now)
+    .bind(
+      id, auth.user.id, parsed.data.type, parsed.data.title, editSecret, expiresAt, now, now,
+      parsed.data.summary ? flatLine(parsed.data.summary) : null,
+      parsed.data.summary ? 1 : null,
+      deriveSummary(parsed.data.type, artifact.data) || null,
+    )
     .run();
-
-  const artifact = await doRes.json();
   const { url, editUrl } = buildArtifactUrls(appOrigin, id, editSecret);
 
   return c.json(
@@ -725,15 +736,26 @@ interface CardRow {
   title: string;
   version: number;
   open_comments: number;
+  summary?: string | null;
+  summary_version?: number | null;
+  derived_summary?: string | null;
   parent_id?: string;
 }
+const CARD_COLS = 'p.id, p.type, p.title, p.version, p.open_comments, p.summary, p.summary_version, p.derived_summary';
 
 function cardLine(row: CardRow, children?: number): string {
+  const summary = cardSummary({
+    version: row.version,
+    summary: row.summary,
+    summaryVersion: row.summary_version,
+    derived: row.derived_summary,
+  });
   return [
     `${row.id} [${row.type}] ${flatLine(row.title)}`,
     `v${row.version}`,
     children ? `${children} ${children === 1 ? 'child' : 'children'}` : '',
     row.open_comments ? `${row.open_comments} open` : '',
+    summary ? `— ${flatLine(summary)}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -742,7 +764,7 @@ function cardLine(row: CardRow, children?: number): string {
 async function visibleChildren(env: Env, parents: string[], caller: string): Promise<CardRow[]> {
   if (!parents.length) return [];
   const res = await env.DB.prepare(
-    `SELECT e.parent_id, p.id, p.type, p.title, p.version, p.open_comments
+    `SELECT e.parent_id, ${CARD_COLS}
      FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND p.deleted_at IS NULL
      WHERE e.parent_id IN (SELECT value FROM json_each(?2)) AND ${VISIBLE_SQL}
      ORDER BY e.created_at, p.title`,
@@ -774,7 +796,7 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
   }
   const params = new URL(request.url).searchParams;
   const caller = (await resolveAuthUserCached(request, env))?.user.id ?? '';
-  let root = await env.DB.prepare('SELECT id, type, title, version, open_comments FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+  let root = await env.DB.prepare(`SELECT ${CARD_COLS} FROM pokkis p WHERE p.id = ? AND p.deleted_at IS NULL`)
     .bind(id)
     .first<CardRow>();
   if (!root) {
@@ -783,7 +805,7 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
     const res = stub ? await forwardToDo(stub, '/get', 'GET', await withOwnerHeaders(env, request, id)) : null;
     if (!res?.ok) return markdown('No such Pokki.\n', 404);
     const v = (await res.json()) as ArtifactView & { unresolvedCommentCount?: number };
-    root = { id, type: v.type, title: v.title, version: v.version, open_comments: v.unresolvedCommentCount ?? 0 };
+    root = { id, type: v.type, title: v.title, version: v.version, open_comments: v.unresolvedCommentCount ?? 0, summary: v.summary };
   }
   if (params.get('format') === 'card') {
     const n = (await childCounts(env, [id], caller)).get(id);

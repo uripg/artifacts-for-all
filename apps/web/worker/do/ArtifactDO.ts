@@ -70,6 +70,9 @@ import {
   AskSettingsRequestSchema,
   CreateAskRequestSchema,
   ReplyAskRequestSchema,
+  cardSummary,
+  deriveSummary,
+  flatLine,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -244,6 +247,12 @@ export class ArtifactDO extends DurableObject<Env> {
     return done;
   }
 
+  private setSummary(summary: string | undefined, version: number): void {
+    if (!summary?.trim()) return;
+    this.setMeta('summary', flatLine(summary).slice(0, 200));
+    this.setMeta('summary_version', String(version));
+  }
+
   // Mirrors title, version and open comments into the D1 pokkis row (cards and outlines read it).
   private syncCard(): void {
     const id = this.getMeta('id');
@@ -253,12 +262,17 @@ export class ArtifactDO extends DurableObject<Env> {
     const open = Number(
       this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM comments WHERE resolved = 0').toArray()[0]?.n ?? 0,
     );
-    const key = JSON.stringify([version, open, title]);
+    const summary = this.getMeta('summary') || null;
+    const summaryVersion = summary ? Number(this.getMeta('summary_version') || version) : null;
+    const derived = deriveSummary(this.getMeta('type') as ArtifactType, this.getCurrentState().data) || null;
+    const key = JSON.stringify([version, open, title, summary, summaryVersion, derived]);
     if (this.getMeta('card_synced') === key) return;
     this.setMeta('card_synced', key);
     this.ctx.waitUntil(
-      this.env.DB.prepare('UPDATE pokkis SET title = ?, version = ?, open_comments = ? WHERE id = ?')
-        .bind(title, version, open, id)
+      this.env.DB.prepare(
+        'UPDATE pokkis SET title = ?, version = ?, open_comments = ?, summary = ?, summary_version = ?, derived_summary = ? WHERE id = ?',
+      )
+        .bind(title, version, open, summary, summaryVersion, derived, id)
         .run()
         .catch((err: unknown) => {
           this.setMeta('card_synced', '');
@@ -618,11 +632,18 @@ export class ArtifactDO extends DurableObject<Env> {
     const assets = this.getAllAssets();
     const comments = this.getAllComments();
     const unresolvedCommentCount = comments.filter((c) => !c.resolved).length;
+    const summary = cardSummary({
+      version,
+      summary: this.getMeta('summary'),
+      summaryVersion: Number(this.getMeta('summary_version') || version),
+      derived: deriveSummary(type, data),
+    });
 
     return {
       id,
       type,
       title,
+      summary,
       version,
       createdAt,
       updatedAt,
@@ -726,6 +747,7 @@ export class ArtifactDO extends DurableObject<Env> {
         expiresAt?: number | null;
         author?: string;
         message?: string;
+        summary?: string;
       };
 
       const now = Date.now();
@@ -751,6 +773,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.setMeta('id', body.id);
       this.setMeta('type', body.type);
       this.setMeta('title', body.title);
+      this.setSummary(body.summary, 1);
       this.setMeta('created_at', String(now));
       this.setMeta('current_version', '1');
       this.setMeta('write_token_hash', body.writeTokenHash);
@@ -814,9 +837,16 @@ export class ArtifactDO extends DurableObject<Env> {
         author?: string;
         message?: string;
         baseVersion?: number;
+        summary?: string;
       };
       const stale = this.staleBase(typeof body.baseVersion === 'number' ? body.baseVersion : undefined);
       if (stale) return stale;
+      if (body.summary && body.data === undefined && !body.title) {
+        // A summary describes the content; setting one alone is not a new version.
+        this.setSummary(body.summary, Number(this.getMeta('current_version') || '1'));
+        this.bumpViewRev(); // the cached agent view header shows the summary
+        return Response.json(this.buildSummary(true));
+      }
       const type = this.getMeta('type') as ArtifactType;
       const current = this.getCurrentState();
       const nextTitle = body.title?.trim() || this.getMeta('title') || 'Untitled';
@@ -836,6 +866,7 @@ export class ArtifactDO extends DurableObject<Env> {
       }
 
       this.setMeta('title', nextTitle);
+      if (body.summary) this.setSummary(body.summary, Number(this.getMeta('current_version') || '1') + 1);
       const { version, updatedAt } = this.persistNextVersion(
         nextData,
         body.author || 'agent',
