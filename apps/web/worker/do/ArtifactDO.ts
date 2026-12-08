@@ -62,6 +62,8 @@ import {
   PatchRequestSchema,
   applyTextPatch,
   describeChanges,
+  applyEditOps,
+  OpsRequestSchema,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -874,6 +876,51 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/ops' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      const parsed = OpsRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) {
+        return Response.json({ error: 'Invalid ops payload', details: parsed.error.flatten() }, { status: 400 });
+      }
+      const stale = this.staleBase(parsed.data.base);
+      if (stale) return stale;
+      const type = this.getMeta('type') as ArtifactType;
+      const current = this.getCurrentState().data;
+      const escapeToken = (s: string) => s.replace(/~/g, '~0').replace(/\//g, '~1');
+      const textPointer =
+        type === 'doc' ? '/markdown' : type === 'app' ? `/files/${escapeToken((current as AppData).entryFile)}/content` : undefined;
+      const applied = applyEditOps(current, parsed.data.ops, textPointer);
+      if (!applied.ok) {
+        const op = parsed.data.ops[applied.index]!;
+        return Response.json(
+          { error: `op ${applied.index} (${op.op}): ${applied.error}`, opIndex: applied.index },
+          { status: 400 },
+        );
+      }
+      let next: ArtifactData;
+      try {
+        next = parseArtifactData(type, applied.data);
+      } catch (err) {
+        const issue = (err as { errors?: Array<{ path: (string | number)[]; message: string }> }).errors?.[0];
+        const where = issue ? `/${issue.path.join('/')}: ${issue.message}` : 'invalid';
+        return Response.json({ error: `the result is not valid ${type} data (${where})` }, { status: 400 });
+      }
+      const selfId = this.getMeta('id')?.toLowerCase();
+      if (type === 'canvas' && (next as CanvasData).nodes.some((n) => n.kind === 'artifact' && n.artifactId.toLowerCase() === selfId)) {
+        return Response.json({ error: 'Cannot link a canvas artifact to itself' }, { status: 400 });
+      }
+      const n = parsed.data.ops.length;
+      const { version, updatedAt } = this.persistNextVersion(
+        next,
+        parsed.data.author || 'agent',
+        parsed.data.message || `Applied ${n} edit${n === 1 ? '' : 's'}`,
+      );
+      this.broadcastJson({ type: 'state_sync', title: this.getMeta('title'), data: next, version, updatedAt });
+      return Response.json({ version });
     }
 
     if (path === '/patch' && request.method === 'POST') {

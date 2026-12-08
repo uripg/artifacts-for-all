@@ -1302,6 +1302,32 @@ export const PatchRequestSchema = z.object({
 });
 export type PatchRequest = z.infer<typeof PatchRequestSchema>;
 
+// Structured edits (POST /artifacts/:id/ops): JSON pointers (RFC 6901); an array segment may also
+// be an element's id (or an app file's path), e.g. /cards/c2/title or /files/index.html/content.
+const PointerSchema = z.string().regex(/^(\/.*)?$/, 'pointer must be "" or start with "/"');
+export const EditOpSchema = z.discriminatedUnion('op', [
+  z.object({
+    op: z.literal('replace'),
+    find: z.string().min(1),
+    replace: z.string(),
+    all: z.boolean().optional(),
+    // Defaults to the doc's markdown or the app's entry file.
+    pointer: PointerSchema.optional(),
+  }),
+  z.object({ op: z.literal('set'), pointer: PointerSchema, value: z.unknown() }),
+  z.object({ op: z.literal('insert'), pointer: PointerSchema, value: z.unknown() }),
+  z.object({ op: z.literal('remove'), pointer: PointerSchema }),
+]);
+export type EditOp = z.infer<typeof EditOpSchema>;
+
+export const OpsRequestSchema = z.object({
+  base: z.number().int().positive().optional(),
+  ops: z.array(EditOpSchema).min(1).max(200),
+  author: z.string().min(1).max(80).optional(),
+  message: z.string().max(300).optional(),
+});
+export type OpsRequest = z.infer<typeof OpsRequestSchema>;
+
 export const AppUpsertFileRequestSchema = z.object({
   file: AppFileSchema,
   entryFile: z.string().optional(),

@@ -1,3 +1,5 @@
+import type { EditOp } from './types.js';
+
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
 const ASSET_URI_RE = /(?:pokki-asset|afa-asset):\/\/([a-zA-Z0-9_-]+)/g;
 const UUID_V4_RE =
@@ -94,4 +96,109 @@ export function rowColToA1(row: number, col: number): string {
     c = Math.floor((c - 1) / 26);
   }
   return `${letters}${row + 1}`;
+}
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function parsePointer(pointer: string): string[] {
+  if (pointer === '') return [];
+  const tokens = pointer.slice(1).split('/').map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'));
+  for (const t of tokens) if (FORBIDDEN_KEYS.has(t)) throw new Error(`"${t}" is not allowed in a pointer`);
+  return tokens;
+}
+
+type Container = Record<string, unknown> | unknown[];
+
+function isContainer(v: unknown): v is Container {
+  return typeof v === 'object' && v !== null;
+}
+
+// An array segment: a numeric index, or the id (or path) of an element.
+function arrayIndex(arr: unknown[], token: string): number {
+  if (/^(0|[1-9]\d*)$/.test(token)) return Number(token) < arr.length ? Number(token) : -1;
+  return arr.findIndex(
+    (el) => isContainer(el) && !Array.isArray(el) && (el.id === token || el.path === token),
+  );
+}
+
+function walk(root: unknown, tokens: string[], pointer: string): Container {
+  let cur = root;
+  for (const t of tokens) {
+    if (Array.isArray(cur)) {
+      const i = arrayIndex(cur, t);
+      if (i < 0) throw new Error(`no such path ${pointer}`);
+      cur = cur[i];
+    } else if (isContainer(cur) && Object.prototype.hasOwnProperty.call(cur, t)) {
+      cur = (cur as Record<string, unknown>)[t];
+    } else {
+      throw new Error(`no such path ${pointer}`);
+    }
+  }
+  if (!isContainer(cur)) throw new Error(`no such path ${pointer}`);
+  return cur;
+}
+
+function applyOne(root: { v: unknown }, op: EditOp, textPointer?: string): void {
+  const pointer = op.op === 'replace' ? (op.pointer ?? textPointer) : op.pointer;
+  if (pointer === undefined) throw new Error('replace needs a pointer on this type');
+  const tokens = parsePointer(pointer);
+  if ((op.op === 'set' || op.op === 'insert') && op.value === undefined) throw new Error('value is required');
+  if (!tokens.length) {
+    if (op.op !== 'set') throw new Error(`${op.op} needs a pointer below the root`);
+    root.v = op.value;
+    return;
+  }
+  const parent = walk(root.v, tokens.slice(0, -1), pointer);
+  const key = tokens[tokens.length - 1]!;
+  if (Array.isArray(parent)) {
+    if (op.op === 'insert') {
+      const at = key === '-' ? parent.length : /^\d+$/.test(key) && Number(key) <= parent.length ? Number(key) : -1;
+      if (at < 0) throw new Error(`insert into an array needs an index up to ${parent.length} or "-"`);
+      parent.splice(at, 0, op.value);
+      return;
+    }
+    const i = arrayIndex(parent, key);
+    if (i < 0) throw new Error(`no such path ${pointer}`);
+    if (op.op === 'remove') parent.splice(i, 1);
+    else if (op.op === 'set') parent[i] = op.value;
+    else parent[i] = replaceText(parent[i], op, pointer);
+    return;
+  }
+  const has = Object.prototype.hasOwnProperty.call(parent, key);
+  if (op.op === 'insert') {
+    if (has) throw new Error(`${pointer} already exists; use set`);
+    parent[key] = op.value;
+  } else if (op.op === 'set') {
+    parent[key] = op.value;
+  } else if (!has) {
+    throw new Error(`no such path ${pointer}`);
+  } else if (op.op === 'remove') {
+    delete parent[key];
+  } else {
+    parent[key] = replaceText(parent[key], op, pointer);
+  }
+}
+
+function replaceText(value: unknown, op: Extract<EditOp, { op: 'replace' }>, pointer: string): string {
+  if (typeof value !== 'string') throw new Error(`${pointer} is not text`);
+  const res = applyTextPatch(value, op.find, op.replace, op.all);
+  if (!res.ok) throw new Error(res.error);
+  return res.text;
+}
+
+// Applies every op to a copy, or none: the first failing op is reported by index.
+export function applyEditOps(
+  data: unknown,
+  ops: EditOp[],
+  textPointer?: string,
+): { ok: true; data: unknown } | { ok: false; index: number; error: string } {
+  const root = { v: structuredClone(data) };
+  for (let i = 0; i < ops.length; i++) {
+    try {
+      applyOne(root, ops[i]!, textPointer);
+    } catch (err) {
+      return { ok: false, index: i, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  return { ok: true, data: root.v };
 }

@@ -31,6 +31,7 @@ import {
   TEMPLATE_MAX_BYTES,
   parseArtifactData,
   PatchRequestSchema,
+  OpsRequestSchema,
   toAgentMarkdown,
   type ArtifactComment,
   type ArtifactView,
@@ -984,6 +985,19 @@ apiRouter.post('/artifacts/:id/patch', async (c) => {
   }
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/patch', 'POST', headers, parsed.data);
+});
+
+// Structured edits applied atomically in one version; answers { version } only.
+apiRouter.post('/artifacts/:id/ops', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const parsed = OpsRequestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid ops payload', details: parsed.error.flatten() }, 400);
+  }
+  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
+  return forwardToDo(stub, '/ops', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/doc/markdown', async (c) => {
