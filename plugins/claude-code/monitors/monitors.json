@@ -1,0 +1,7 @@
+[
+  {
+    "name": "pokki-watch",
+    "command": "id=$(cat .pokki-watch 2>/dev/null) || exit 0; exec pokki watch \"$id\" --json",
+    "description": "Comments and edits on the Pokki named in .pokki-watch"
+  }
+]

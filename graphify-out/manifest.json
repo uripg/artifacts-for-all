@@ -1025,6 +1025,24 @@
     "ast_hash": "61e9c176d98f6834a162c2bd6f4e1cf3",
     "semantic_hash": ""
   },
+  "plugins/claude-code/.claude-plugin/plugin.json": {
+    "mtime": 1796702349.2084951,
+    "seen": 1796702501.3433077,
+    "ast_hash": "172027c80298336310a564abdb78f051",
+    "semantic_hash": ""
+  },
+  "plugins/claude-code/monitors/monitors.json": {
+    "mtime": 1796702349.259495,
+    "seen": 1796702501.3433094,
+    "ast_hash": "57ca515b7a950b49c17df37c429df691",
+    "semantic_hash": ""
+  },
+  "plugins/claude-code/README.md": {
+    "mtime": 1796702458.173957,
+    "seen": 1796702501.3434727,
+    "ast_hash": "a79848b6fc77c5a62d7dcc2f1909346d",
+    "semantic_hash": ""
+  },
   "pnpm-lock.yaml": {
     "mtime": 1796698811.2930644,
     "seen": 1796698928.350307,
