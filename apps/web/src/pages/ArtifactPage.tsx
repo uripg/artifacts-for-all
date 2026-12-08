@@ -865,7 +865,7 @@ export function ArtifactPage({
   return (
     <div
       data-chrome-idle={chromeIdle || undefined}
-      className="flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
+      className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
     >
       {!embed && (
         <div data-chrome>
@@ -892,9 +892,10 @@ export function ArtifactPage({
         />
         </div>
       )}
-      {!embed && artifact.unclaimed && <UnclaimedBanner expiresAt={artifact.expiresAt} />}
-
-      <div className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible">
+      <div
+        className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible"
+        data-chrome-pane={embed ? undefined : drawer === 'none' ? '' : 'drawer'}
+      >
         <main className="min-w-0 flex-1 print:overflow-visible">
           <PageRuntimeContext.Provider value={runtimeHost}>
           <Suspense
@@ -1082,6 +1083,7 @@ export function ArtifactPage({
           />
         )}
       </div>
+      {!embed && artifact.unclaimed && <UnclaimedBanner expiresAt={artifact.expiresAt} />}
 
       {note && (
         <div role="status" className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
@@ -1112,7 +1114,7 @@ function UnclaimedBanner({ expiresAt }: { expiresAt?: number | null }) {
   const left = expiresAt ? Math.max(0, expiresAt - Date.now()) : null;
   const inTime = left === null ? '' : left >= 3_600_000 ? ` · expires in ${Math.floor(left / 3_600_000)} h` : ` · expires in ${Math.max(1, Math.ceil(left / 60_000))} min`;
   return (
-    <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 border-b border-dotted border-warn-dot px-4 py-1.5 font-mono text-[11px] print:hidden">
+    <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 border-t border-dotted border-warn-dot px-4 py-1.5 font-mono text-[11px] print:hidden">
       <span className="inline-flex items-center gap-1.5 text-warn">
         <span className="size-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
         Unclaimed{inTime}

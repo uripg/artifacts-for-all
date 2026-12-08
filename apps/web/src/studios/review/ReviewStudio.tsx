@@ -456,7 +456,7 @@ export function ReviewStudio({
           setContextMenu({ x: e.clientX, y: e.clientY });
         }}
       >
-        <div data-chrome className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+        <div data-chrome className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2">
           <div className="min-w-0 flex-1">
             <div className="truncate text-xs font-medium">{data.summary || 'Code review'}</div>
             {activeStep && (

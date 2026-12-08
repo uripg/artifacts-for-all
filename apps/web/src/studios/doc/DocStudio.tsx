@@ -433,7 +433,7 @@ export function DocStudio({
   const inTable = editor.isActive('table');
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-muted/30">
+    <div className="relative flex h-full flex-col overflow-hidden bg-muted/30">
       {canEdit && (
         <div data-chrome className="print:hidden flex flex-wrap items-center gap-1 border-b border-border bg-background px-4 py-2">
           <DropdownMenu>

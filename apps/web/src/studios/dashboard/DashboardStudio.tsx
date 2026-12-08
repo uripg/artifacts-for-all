@@ -561,7 +561,7 @@ export function DashboardStudio({
   };
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
+    <div className="relative flex h-full flex-col bg-background text-foreground">
       {/* Toolbar & Filters */}
       <div data-chrome className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">

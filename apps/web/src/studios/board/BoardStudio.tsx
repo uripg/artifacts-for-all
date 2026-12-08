@@ -608,7 +608,7 @@ export function BoardStudio({
   }, [filteredCards]);
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
+    <div className="relative flex h-full flex-col bg-background text-foreground">
       {/* Toolbar */}
       <div data-chrome className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2">
         <div className="flex flex-wrap items-center gap-2">

@@ -116,7 +116,7 @@ export function AppStudio({
     label: string;
     presetId?: string;
   } | null>(null);
-  const [consoleOpen, setConsoleOpen] = useState(true);
+  const [consoleOpen, setConsoleOpen] = useState(false);
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -318,7 +318,7 @@ export function AppStudio({
 
   return (
     <div
-      className="flex h-full flex-col bg-background text-foreground"
+      className="relative flex h-full flex-col bg-background text-foreground"
       onContextMenu={(e) => {
         e.preventDefault();
         setContextMenu({ x: e.clientX, y: e.clientY });
@@ -555,7 +555,7 @@ export function AppStudio({
         {viewMode !== 'code' && (
           <div className="relative flex min-w-0 flex-1 flex-col bg-muted/30">
             {pickedSelector && (
-              <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2">
+              <div className="pointer-events-none absolute top-3 left-1/2 z-40 -translate-x-1/2">
                 <SelectionActionBar className="afa-app-selection-actions">
                   <Badge variant="secondary" className="max-w-80 justify-start font-mono text-[11px]" title={pickedSelector.selector}>
                     <span className="truncate">{pickedSelector.label}</span>
@@ -603,7 +603,7 @@ export function AppStudio({
             </div>
 
             {consoleOpen && (
-              <div data-chrome className="flex h-36 shrink-0 flex-col border-t border-border bg-background">
+              <div data-chrome="bottom" className="flex h-36 shrink-0 flex-col border-t border-border bg-background">
                 <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <TerminalIcon className="size-3" /> Sandbox Console ({logs.length})
