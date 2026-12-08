@@ -402,15 +402,15 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796694673.2862751,
-    "seen": 1796694758.0966897,
-    "ast_hash": "e4c5a838502ed02f23bf183b6ef825fd",
+    "mtime": 1796694838.363636,
+    "seen": 1796694958.9247928,
+    "ast_hash": "1932885b9ebfcd13abbff20e92e0e5ba",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
-    "mtime": 1796693237.0114398,
-    "seen": 1796693315.2707381,
-    "ast_hash": "26912ef76765479349e7badac53a8a94",
+    "mtime": 1796694813.0387394,
+    "seen": 1796694958.924794,
+    "ast_hash": "db558e4de62e2e6796848208a07177d9",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/crypto.ts": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
-    "mtime": 1796693942.455264,
-    "seen": 1796694014.4979823,
-    "ast_hash": "5619d1098510479ca7bfe7bfb07ce303",
+    "mtime": 1796694787.734841,
+    "seen": 1796694958.9252944,
+    "ast_hash": "718933cdf4d476c96afea6cc69ba4e09",
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
@@ -642,9 +642,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/lib/commentIdentity.ts": {
-    "mtime": 1796689797.0326002,
-    "seen": 1796690577.8727884,
-    "ast_hash": "c9a62327fd6732df08aa8ad6388f3446",
+    "mtime": 1796694787.778841,
+    "seen": 1796694958.9248555,
+    "ast_hash": "f09cb452c4be4c4128c543005a62a34a",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/og.ts": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/doHarness.ts": {
-    "mtime": 1796694687.960222,
-    "seen": 1796694758.096555,
-    "ast_hash": "22ab77ad17dd171b2bff3469415cd7a1",
+    "mtime": 1796694922.1892812,
+    "seen": 1796694958.9247098,
+    "ast_hash": "f93b768a920aa818b886d4811f71ba8f",
     "semantic_hash": ""
   },
   "packages/shared/src/diff.ts": {
@@ -795,6 +795,12 @@
     "mtime": 1796694688.0002217,
     "seen": 1796694758.0965188,
     "ast_hash": "1d8cf518b76b8c04ace449654809cba0",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/do-asks.test.ts": {
+    "mtime": 1796694868.4705105,
+    "seen": 1796694958.9246242,
+    "ast_hash": "ab783dc40217ba95e357626b72598646",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

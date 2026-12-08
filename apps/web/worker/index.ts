@@ -9,6 +9,7 @@ import { createBetterAuth } from './lib/betterAuth.js';
 import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
 import { agentViewLinks, buildOgTags, pokkiOgMeta } from './lib/og.js';
 import { NO_UPGRADE_HEADER, resolveAccess, roleAllows } from './lib/access.js';
+import { ASKER_ROLE_HEADER } from './lib/commentIdentity.js';
 import { isValidUuid } from '@afa/shared';
 
 export { ArtifactDO } from './do/ArtifactDO.js';
@@ -97,7 +98,9 @@ const handleWs = async (id: string, request: Request, env: Env) => {
   const headers = new Headers(request.headers);
   headers.delete('X-Edit-Secret');
   headers.delete(NO_UPGRADE_HEADER);
+  headers.delete(ASKER_ROLE_HEADER);
   if (access.editSecret) headers.set('X-Edit-Secret', access.editSecret);
+  if (access.role === 'owner' || access.role === 'editor') headers.set(ASKER_ROLE_HEADER, access.role);
   // On gated pokkis only the gate decides who edits; links and tokens can't promote a socket.
   if (access.gated) {
     headers.delete('X-Write-Token');

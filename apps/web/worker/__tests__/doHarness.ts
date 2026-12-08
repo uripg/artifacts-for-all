@@ -24,11 +24,12 @@ function fakeSql(db: DatabaseSync) {
 export async function makeDO(type: string, data?: unknown) {
   const { ArtifactDO } = await import('../do/ArtifactDO.js');
   const db = new DatabaseSync(':memory:');
+  const sockets: unknown[] = [];
   const ctx = {
     storage: { sql: fakeSql(db), setAlarm: async () => {}, deleteAlarm: async () => {} },
     blockConcurrencyWhile: async (fn: () => Promise<unknown>) => fn(),
     waitUntil: () => {},
-    getWebSockets: () => [],
+    getWebSockets: () => sockets,
     acceptWebSocket: () => {},
   };
   const instance = new ArtifactDO(ctx as never, {} as never);
@@ -59,5 +60,25 @@ export async function makeDO(type: string, data?: unknown) {
     send: (m: string) => sent.push(JSON.parse(m) as Record<string, unknown>),
   };
   const live = (msg: unknown) => instance.webSocketMessage(socket as never, JSON.stringify(msg));
-  return { instance, id, call, write, get, live, sent };
+  // Hibernatable sockets the DO can see: attachment as the worker/DO would set it.
+  type Peer = { sent: Record<string, unknown>[]; att: Record<string, unknown> };
+  const connect = (attachment: Record<string, unknown>) => {
+    const s = {
+      att: { color: '#000', ...attachment } as Record<string, unknown>,
+      sent: [] as Record<string, unknown>[],
+      deserializeAttachment: () => s.att,
+      serializeAttachment: (a: Record<string, unknown>) => {
+        s.att = a;
+      },
+      send: (m: string) => s.sent.push(JSON.parse(m) as Record<string, unknown>),
+    };
+    sockets.push(s);
+    return s as Peer;
+  };
+  const message = (s: Peer, msg: unknown) => instance.webSocketMessage(s as never, JSON.stringify(msg));
+  const disconnect = async (s: Peer) => {
+    sockets.splice(sockets.indexOf(s), 1);
+    await instance.webSocketClose(s as never);
+  };
+  return { instance, id, call, write, get, live, sent, connect, message, disconnect };
 }

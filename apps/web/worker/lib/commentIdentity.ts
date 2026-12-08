@@ -1,5 +1,7 @@
 // Identity for comments is decided server-side: the client-sent author/role are only hints.
 export const VERIFIED_USER_HEADER = 'X-Pokki-Verified-User';
+// Set only by the worker: the caller's access role ('owner' | 'editor'), for listener-mode asks.
+export const ASKER_ROLE_HEADER = 'X-Pokki-Asker-Role';
 
 export interface VerifiedUser {
   name: string;

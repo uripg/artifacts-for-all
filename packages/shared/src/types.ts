@@ -1328,6 +1328,25 @@ export const OpsRequestSchema = z.object({
 });
 export type OpsRequest = z.infer<typeof OpsRequestSchema>;
 
+// Listener mode: a person asks the agent that made a pokki; sender and role are set server-side.
+export type AskRole = 'owner' | 'editor' | 'agent';
+export interface AskMessage {
+  id: string;
+  threadId: string;
+  sender: string;
+  role: AskRole;
+  body: string;
+  // Where the ask points, e.g. "index.html:L42" or "card-c2".
+  context: string | null;
+  createdAt: number;
+}
+export const CreateAskRequestSchema = z.object({
+  body: z.string().trim().min(1).max(4000),
+  context: z.string().trim().max(200).optional(),
+});
+export const ReplyAskRequestSchema = z.object({ body: z.string().trim().min(1).max(4000) });
+export const AskSettingsRequestSchema = z.object({ editorsMayAsk: z.boolean() });
+
 export const AppUpsertFileRequestSchema = z.object({
   file: AppFileSchema,
   entryFile: z.string().optional(),
@@ -1391,6 +1410,8 @@ export interface PeerPresence {
   name: string;
   color: string;
   role: 'viewer' | 'editor';
+  // Set when this peer is an agent listening for asks (pokki listen), e.g. "Claude Code".
+  listener?: string;
   cursor?: { x: number; y: number; sheetId?: string; sheetName?: string } | null;
   docSelection?: { from: number; to: number };
   sheetSelection?: {

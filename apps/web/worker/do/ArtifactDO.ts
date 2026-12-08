@@ -8,6 +8,7 @@ import {
   validateKvKey,
 } from '../lib/runtime.js';
 import {
+  ASKER_ROLE_HEADER,
   VERIFIED_USER_HEADER,
   decodeVerifiedUser,
   resolveCommentIdentity,
@@ -64,6 +65,11 @@ import {
   describeChanges,
   applyEditOps,
   OpsRequestSchema,
+  type AskMessage,
+  type AskRole,
+  AskSettingsRequestSchema,
+  CreateAskRequestSchema,
+  ReplyAskRequestSchema,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -71,6 +77,12 @@ import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
 interface WsAttachment {
   clientId: string;
   role: 'viewer' | 'editor';
+  // From the worker at upgrade: who may ask (owner, editor grant).
+  askRole?: 'owner' | 'editor';
+  // Authenticated with the pokki's write token (the agent session that made it).
+  writer?: boolean;
+  // Set by a 'listen' message: the agent's name, shown as "Ask <name>".
+  listener?: string;
   noUpgrade?: boolean;
   name: string;
   color: string;
@@ -166,6 +178,15 @@ export class ArtifactDO extends DurableObject<Env> {
           value TEXT NOT NULL,
           updated_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS asks (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          sender TEXT NOT NULL,
+          role TEXT NOT NULL,
+          body TEXT NOT NULL,
+          context TEXT,
+          created_at INTEGER NOT NULL
+        );
       `);
     });
   }
@@ -228,6 +249,65 @@ export class ArtifactDO extends DurableObject<Env> {
       },
       { status: 409 },
     );
+  }
+
+  // Who may ask (D-02): the owner, and editor grants when the owner allows it. The role comes from
+  // the worker (ASKER_ROLE_HEADER / socket attachment), never from the client.
+  private mayAsk(role: string | null | undefined): role is 'owner' | 'editor' {
+    return role === 'owner' || (role === 'editor' && this.getMeta('ask_editors') === '1');
+  }
+
+  private getAsks(threadId?: string): AskMessage[] {
+    const rows = this.sql
+      .exec<{ id: string; thread_id: string; sender: string; role: string; body: string; context: string | null; created_at: number }>(
+        threadId
+          ? 'SELECT * FROM asks WHERE thread_id = ? ORDER BY created_at, rowid'
+          : 'SELECT * FROM asks ORDER BY created_at, rowid',
+        ...(threadId ? [threadId] : []),
+      )
+      .toArray();
+    return rows.map((r) => ({
+      id: r.id,
+      threadId: r.thread_id,
+      sender: r.sender,
+      role: r.role as AskRole,
+      body: r.body,
+      context: r.context,
+      createdAt: r.created_at,
+    }));
+  }
+
+  // The latest message of each thread still waiting on the agent.
+  private pendingAsks(): AskMessage[] {
+    const last = new Map<string, AskMessage>();
+    for (const m of this.getAsks()) last.set(m.threadId, m);
+    return [...last.values()].filter((m) => m.role !== 'agent');
+  }
+
+  private addAsk(threadId: string, sender: string, role: AskRole, body: string, context: string | null): AskMessage {
+    const message: AskMessage = { id: crypto.randomUUID(), threadId, sender, role, body, context, createdAt: Date.now() };
+    this.sql.exec(
+      'INSERT INTO asks (id, thread_id, sender, role, body, context, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      message.id,
+      threadId,
+      sender,
+      role,
+      body,
+      context,
+      message.createdAt,
+    );
+    // Asks are between the owner and their agent: only askers and listeners receive them.
+    const payload = JSON.stringify({ type: 'ask', message });
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as WsAttachment | null;
+      if (!att || !(att.listener || this.mayAsk(att.askRole))) continue;
+      try {
+        ws.send(payload);
+      } catch {
+        // closing socket
+      }
+    }
+    return message;
   }
 
   // Changes whenever comments or form responses change; keys the agent-view cache with the version.
@@ -449,6 +529,7 @@ export class ArtifactDO extends DurableObject<Env> {
           name: att.name,
           color: att.color,
           role: att.role,
+          listener: att.listener,
           cursor: att.cursor,
           docSelection: att.docSelection,
           sheetSelection: att.sheetSelection,
@@ -529,6 +610,7 @@ export class ArtifactDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM yjs_updates');
     this.sql.exec('DELETE FROM form_responses');
     this.sql.exec('DELETE FROM kv');
+    this.sql.exec('DELETE FROM asks');
     this.sql.exec('DELETE FROM sub_artifact_secrets');
     this.sql.exec('DELETE FROM meta');
     this.setMeta('deleted', '1');
@@ -596,6 +678,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM yjs_updates');
       this.sql.exec('DELETE FROM form_responses');
       this.sql.exec('DELETE FROM kv');
+    this.sql.exec('DELETE FROM asks');
       this.sql.exec('DELETE FROM sub_artifact_secrets');
 
       this.setMeta('initialized', '1');
@@ -910,6 +993,70 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ artifact: this.buildSummary(true) });
+    }
+
+    if (path === '/asks' && request.method === 'GET') {
+      const role = request.headers.get(ASKER_ROLE_HEADER);
+      if (!this.mayAsk(role) && !(await this.checkWriteToken(request))) {
+        return Response.json({ error: 'Only the owner and their agent can read asks' }, { status: 403 });
+      }
+      const thread = url.searchParams.get('thread') || undefined;
+      return Response.json({
+        messages: this.getAsks(thread),
+        editorsMayAsk: this.getMeta('ask_editors') === '1',
+        listeners: this.getPeers().filter((p) => p.listener).map((p) => p.listener),
+      });
+    }
+
+    if (path === '/asks' && request.method === 'POST') {
+      const role = request.headers.get(ASKER_ROLE_HEADER);
+      if (!this.mayAsk(role)) {
+        return Response.json(
+          { error: 'Only the owner (or editors, when the owner allows it) can ask the agent', code: 'ASK_FORBIDDEN' },
+          { status: 403 },
+        );
+      }
+      const parsed = CreateAskRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return Response.json({ error: 'Invalid ask', details: parsed.error.flatten() }, { status: 400 });
+      const verified = decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER));
+      const seq = Number(this.getMeta('ask_seq') || '0') + 1;
+      this.setMeta('ask_seq', String(seq));
+      const message = this.addAsk(
+        `a${seq}`,
+        verified?.name ?? (role === 'owner' ? 'Owner' : 'Editor'),
+        role,
+        parsed.data.body,
+        parsed.data.context || null,
+      );
+      return Response.json({ message });
+    }
+
+    const replyMatch = path.match(/^\/asks\/([a-z0-9]+)\/replies$/);
+    if (replyMatch && request.method === 'POST') {
+      const threadId = replyMatch[1]!;
+      if (!this.getAsks(threadId).length) return Response.json({ error: `No ask thread ${threadId}` }, { status: 404 });
+      const verified = decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER));
+      const role = request.headers.get(ASKER_ROLE_HEADER);
+      // People reply as themselves; the agent replies with the write token or the owner's CLI login.
+      let label: AskRole | null = null;
+      if (verified?.method === 'session') label = this.mayAsk(role) ? role : null;
+      else if (await this.checkWriteToken(request)) label = 'agent';
+      else if (verified?.method === 'cli_token' && role === 'owner') label = 'agent';
+      if (!label) return Response.json({ error: 'Not allowed to reply in this thread' }, { status: 403 });
+      const parsed = ReplyAskRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return Response.json({ error: 'Invalid reply', details: parsed.error.flatten() }, { status: 400 });
+      const sender = verified?.name ?? 'Agent';
+      return Response.json({ message: this.addAsk(threadId, sender, label, parsed.data.body, null) });
+    }
+
+    if (path === '/asks/settings' && request.method === 'POST') {
+      if (request.headers.get(ASKER_ROLE_HEADER) !== 'owner') {
+        return Response.json({ error: 'Only the owner can change who may ask' }, { status: 403 });
+      }
+      const parsed = AskSettingsRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return Response.json({ error: 'Invalid settings' }, { status: 400 });
+      this.setMeta('ask_editors', parsed.data.editorsMayAsk ? '1' : '0');
+      return Response.json({ editorsMayAsk: parsed.data.editorsMayAsk });
     }
 
     if (path === '/ops' && request.method === 'POST') {
@@ -1677,6 +1824,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM yjs_updates');
       this.sql.exec('DELETE FROM form_responses');
       this.sql.exec('DELETE FROM kv');
+    this.sql.exec('DELETE FROM asks');
       this.sql.exec('DELETE FROM sub_artifact_secrets');
       this.sql.exec('DELETE FROM meta');
       this.setMeta('deleted', '1');
@@ -1710,8 +1858,10 @@ export class ArtifactDO extends DurableObject<Env> {
 
     const canEdit = await this.canEditRequest(request);
     const clientId = crypto.randomUUID().slice(0, 8);
+    const askRole = request.headers.get(ASKER_ROLE_HEADER);
     const attachment: WsAttachment = {
       clientId,
+      askRole: askRole === 'owner' || askRole === 'editor' ? askRole : undefined,
       noUpgrade: request.headers.get(NO_UPGRADE_HEADER) === '1',
       role: canEdit ? 'editor' : 'viewer',
       name: canEdit ? 'Editor' : 'Viewer',
@@ -1805,6 +1955,7 @@ export class ArtifactDO extends DurableObject<Env> {
       }
       if (valid) {
         att.role = 'editor';
+        if (!att.noUpgrade && writeToken && !(await this.checkEditSecret(secret))) att.writer = true;
         if (att.name === 'Viewer') att.name = 'Editor';
         ws.serializeAttachment(att);
         ws.send(JSON.stringify({ type: 'auth_ok', role: 'editor' }));
@@ -1831,6 +1982,23 @@ export class ArtifactDO extends DurableObject<Env> {
       const payload = JSON.stringify(msg.payload ?? null);
       if (new TextEncoder().encode(payload).length > ROOM_MAX_PAYLOAD_BYTES) return;
       this.broadcastJson({ type: 'room', from: att.clientId, payload: msg.payload ?? null }, ws);
+      return;
+    }
+
+    if (msg.type === 'listen') {
+      // Only the agent session that made the pokki (write token) or the owner's own login may listen.
+      if (!att.writer && att.askRole !== 'owner') {
+        ws.send(JSON.stringify({ type: 'error', code: 'LISTEN_FORBIDDEN', error: 'Listening needs the write token or the owner' }));
+        return;
+      }
+      att.listener = (typeof msg.name === 'string' && msg.name.trim().slice(0, 40)) || 'Agent';
+      att.name = att.listener;
+      ws.serializeAttachment(att);
+      ws.send(JSON.stringify({ type: 'listen_ok', asks: this.pendingAsks() }));
+      this.broadcastJson(
+        { type: 'peer_updated', peer: { clientId: att.clientId, name: att.name, color: att.color, role: att.role, listener: att.listener } },
+        ws,
+      );
       return;
     }
 
