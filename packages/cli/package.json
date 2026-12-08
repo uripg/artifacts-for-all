@@ -27,6 +27,7 @@
     "polar"
   ],
   "scripts": {
+    "test": "node --test src/*.test.ts",
     "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.js --banner:js=\"#!/usr/bin/env node\" && chmod +x dist/cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

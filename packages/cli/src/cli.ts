@@ -3,7 +3,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { runChannel } from './channel.js';
+import * as ui from './ui.js';
 import {
   ArtifactTypeSchema,
   type ArtifactType,
@@ -167,9 +169,9 @@ async function apiJson(
       const diff = typeof data.changedSince === 'string' ? data.changedSince.split('\n') : [];
       const shown = diff.slice(0, 12);
       if (diff.length > shown.length) shown.push(`… ${diff.length - shown.length} more lines`);
-      throw Object.assign(new Error([`conflict: ${data.error}`, ...shown].join('\n')), { keepLines: true });
+      throw Object.assign(new Error([`conflict: ${data.error}`, ...shown].join('\n')), { keepLines: true, status: res.status, code: data.code, data });
     }
-    throw Object.assign(new Error(String(data.error || `HTTP ${res.status}: ${text.trim()}`)), { status: res.status });
+    throw Object.assign(new Error(String(data.error || `HTTP ${res.status}: ${text.trim()}`)), { status: res.status, code: data.code, data });
   }
   return { status: res.status, data };
 }
@@ -192,7 +194,19 @@ async function apiText(url: string, init: RequestInit): Promise<string> {
 
 // Every command answers in one line; --json prints compact JSON (--json --pretty to indent).
 function emit(flags: Record<string, string | boolean>, data: unknown, line: string): void {
+  if (!flags.json && STYLED && line.startsWith('ok ')) return void console.log(ui.okScreen(line));
   console.log(flags.json ? JSON.stringify(data, undefined, flags.pretty ? 2 : undefined) : line);
+}
+
+// A person at a terminal gets the styled screens; agents, pipes and --json get the plain lines.
+const STYLED = ui.isStyled();
+const HOME = os.homedir();
+function cliVersion(): string {
+  try {
+    return String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  } catch {
+    return '';
+  }
 }
 
 function versionOf(data: Record<string, unknown>): string {
@@ -417,6 +431,11 @@ async function readArtifactDataFile(type: ArtifactType, filePath: string): Promi
 async function main() {
   const [, , cmd] = process.argv;
   let [, , , subcmd, ...rest] = process.argv;
+  if (!cmd && STYLED) {
+    const home = await loadConfig();
+    console.log(ui.homeScreen({ version: cliVersion(), user: home.accessToken && home.user ? home.user : null, kinds: ArtifactTypeSchema.options }));
+    return;
+  }
   if (!cmd || cmd === '--help' || cmd === '-h') {
     printHelp();
     return;
@@ -487,15 +506,29 @@ async function main() {
     const intervalMs = Math.max(1500, Number(startRes.data.intervalSec || 2) * 1000);
     const expiresInSec = Number(startRes.data.expiresInSec || 600);
 
-    console.log('');
-    console.log(`  Pokki CLI Authentication`);
-    console.log(`  Verification Code: ${userCode}`);
-    console.log(`  Open in browser:   ${verificationUrl}`);
-    console.log('');
-    tryOpenBrowser(verificationUrl);
-    console.log('  Waiting for browser approval...');
-
     const deadline = Date.now() + expiresInSec * 1000;
+    let spin: ReturnType<typeof setInterval> | undefined;
+    if (STYLED) {
+      console.log(ui.loginScreen(userCode, verificationUrl));
+      let frame = 0;
+      const draw = () => process.stdout.write(`\r\x1b[2K${ui.waitingLine(frame++, (deadline - Date.now()) / 1000)}`);
+      draw();
+      spin = setInterval(draw, 100);
+    } else {
+      console.log('');
+      console.log(`  Pokki CLI Authentication`);
+      console.log(`  Verification Code: ${userCode}`);
+      console.log(`  Open in browser:   ${verificationUrl}`);
+      console.log('');
+    }
+    tryOpenBrowser(verificationUrl);
+    if (!STYLED) console.log('  Waiting for browser approval...');
+    const stopSpin = () => {
+      if (!spin) return;
+      clearInterval(spin);
+      process.stdout.write('\r\x1b[2K');
+    };
+
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, intervalMs));
       const pollRes = await fetch(`${targetUrl}/api/v1/auth/device/poll`, {
@@ -514,13 +547,19 @@ async function main() {
         };
       };
       if (pollRes.status === 410 || pollJson.status === 'expired') {
+        stopSpin();
         throw new Error('Device code expired. Please run `pokki login` again.');
       }
       if (pollJson.status === 'approved' && pollJson.token) {
+        stopSpin();
         cfg.url = targetUrl;
         cfg.accessToken = pollJson.token;
         cfg.user = pollJson.user;
         await saveConfig(cfg);
+        if (STYLED) {
+          console.log(ui.signedInScreen({ name: pollJson.user?.name || pollJson.user?.email || 'you', plan: pollJson.usage?.plan ?? pollJson.user?.plan, device: label, savedTo: ui.tilde(getConfigPath(), HOME) }));
+          return;
+        }
         console.log(`\n  Signed in as ${pollJson.user?.name || ''} (${pollJson.user?.email || 'account'})`);
         if (pollJson.usage) {
           const ttlNote = pollJson.usage.limits.retentionDays
@@ -534,6 +573,7 @@ async function main() {
         return;
       }
     }
+    stopSpin();
     throw new Error('Timed out waiting for browser authorization.');
   }
 
@@ -548,6 +588,10 @@ async function main() {
   if (cmd === 'whoami' || cmd === 'usage') {
     const { flags } = parseFlags(subcmd ? [subcmd, ...rest] : rest);
     const token = requireAuthToken(cfg);
+    // The plan catalog (prices, the next plan up) only matters to the styled screen.
+    const plansReq = STYLED && !flags.json
+      ? fetch(`${cfg.url}/api/v1/billing/plans`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      : Promise.resolve(null);
     const res = await apiJson(`${cfg.url}/api/v1/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -568,6 +612,11 @@ async function main() {
         aiCreditsPerMonth?: number;
       };
     };
+    if (STYLED && !flags.json) {
+      const plans = ((await plansReq) as { plans?: ui.PlanLike[] } | null)?.plans;
+      console.log(ui.usageScreen({ name: u.name || u.email, tier: String((res.data.usage as { plan?: string }).plan ?? u.plan), usage, plans }));
+      return;
+    }
     emit(
       flags,
       res.data,
@@ -594,6 +643,10 @@ async function main() {
       expiresAt: number | null;
       storageBytes: number;
     }>) || [];
+    if (STYLED) {
+      console.log(ui.listScreen(items, res.data.usage as never));
+      return;
+    }
     if (items.length === 0) {
       console.log('No active Pokkis yet. Create one with `pokki create doc --title "Spec"`.');
       return;
@@ -609,8 +662,9 @@ async function main() {
 
   if (cmd === 'upgrade') {
     // Plans and prices live in Polar and show on the pricing page.
-    const pricingUrl = `${cfg.url}/pricing`;
-    console.log(`Plans and pricing: ${pricingUrl}`);
+    const tier = subcmd && !subcmd.startsWith('--') ? subcmd : '';
+    const pricingUrl = `${cfg.url}/pricing${tier ? `?plan=${encodeURIComponent(tier)}` : ''}`;
+    console.log(STYLED ? `\n  ${ui.y('●')} opening the pricing page ${ui.m('·')} ${ui.yu(pricingUrl)}\n` : `Plans and pricing: ${pricingUrl}`);
     tryOpenBrowser(pricingUrl);
     return;
   }
@@ -664,6 +718,19 @@ async function main() {
     // The view URL holds the id; the edit link is the same URL plus #edit=<secret>.
     // Kept under 120 characters (T-009): the type is known to the caller, expiry is shown in days.
     const days = res.data.expiresAt ? Math.max(1, Math.ceil((Number(res.data.expiresAt) - Date.now()) / 86_400_000)) : 0;
+    if (STYLED && !flags.json) {
+      console.log(
+        ui.createdScreen({
+          type,
+          title,
+          version: Number(res.data.version ?? 1),
+          url: String(res.data.url),
+          savedTo: ui.tilde(getConfigPath(), HOME),
+          expiresInDays: days || undefined,
+        }),
+      );
+      return;
+    }
     emit(flags, res.data, `created ${res.data.url}#edit=${res.data.editSecret}${days ? ` · ${days}d` : ''}`);
     return;
   }
@@ -1464,9 +1531,11 @@ async function main() {
     const f = (s: unknown) => flatLine(String(s ?? ''));
     let ready = false;
     let attempt = 0;
+    let title = id.slice(0, 8);
+    const styled = STYLED && !flags.json;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
-        console.log('nothing yet');
+        console.log(styled ? ui.nothingYetLine() : 'nothing yet');
         resolve();
       }, timeoutMs);
       let ping: ReturnType<typeof setInterval> | undefined;
@@ -1496,6 +1565,7 @@ async function main() {
             return;
           }
           if (msg.type === 'init') {
+            if (typeof msg.title === 'string' && msg.title) title = flatLine(msg.title);
             for (const c of (msg.comments as Array<{ id: string }>) || []) seen.add(c.id);
             if (writeToken) send({ type: 'auth', writeToken });
             else send({ type: 'listen', name });
@@ -1506,13 +1576,15 @@ async function main() {
             ws.close();
             done(new Error('Listening needs the write token of the session that made this pokki, or pokki login as its owner.'));
           } else if (msg.type === 'listen_ok' || msg.type === 'ask') {
-            if (!ready && !flags.json) console.error(`listening on ${id.slice(0, 8)} as ${name}`);
+            if (!ready && styled) console.log(ui.listeningLine(title, f(name), timeoutMs));
+            else if (!ready && !flags.json) console.error(`listening on ${id.slice(0, 8)} as ${name}`);
             ready = true;
             const asks = msg.type === 'ask' ? [msg.message] : (msg.asks as unknown[]);
             for (const a of asks as Array<{ id: string; threadId: string; sender: string; role: string; body: string; context: string | null }>) {
               if (a.role === 'agent' || seen.has(a.id)) continue;
               seen.add(a.id);
               if (flags.json) console.log(JSON.stringify({ event: 'ask', ...a }));
+              else if (styled) console.log(ui.askScreen({ ...a, threadId: f(a.threadId), sender: f(a.sender), role: f(a.role), context: a.context ? f(a.context) : null, body: flatLine(a.body) }, id));
               else console.log(`ask #${f(a.threadId)} from ${oneLine(a.sender)} (${f(a.role)})${a.context ? ` on ${oneLine(a.context)}` : ''}: ${oneLine(a.body)}`);
               if (once) {
                 ws.onclose = null;
@@ -1527,6 +1599,7 @@ async function main() {
               if (seen.has(c.id)) continue;
               seen.add(c.id);
               if (flags.json) console.log(JSON.stringify({ event: 'comment', untrusted: true, ...c }));
+              else if (styled) console.log(ui.untrustedScreen({ id: f(c.id), author: f(c.author), role: f(c.role), body: flatLine(c.body) }));
               else console.log(`untrusted feedback #${f(c.id.slice(0, 8))} from ${oneLine(c.author)} (${f(c.role)}): ${oneLine(c.body)}`);
             }
           }
@@ -1557,6 +1630,7 @@ async function main() {
       headers: authWriteHeaders(cfg, id, flags),
       body: JSON.stringify({ body }),
     });
+    if (STYLED && !flags.json) return void console.log(ui.repliedLine(thread));
     emit(flags, res.data, `ok said #${thread}`);
     return;
   }
@@ -1799,6 +1873,10 @@ async function main() {
 
 main().catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);
+  if (ui.isStyled(process.stderr)) {
+    console.error(ui.errorScreen({ ...(err as object), message: msg }));
+    process.exit(1);
+  }
   console.error((err as { keepLines?: boolean }).keepLines ? msg : `Error: ${msg.replace(/\s*\n\s*/g, ' ')}`);
   process.exit(1);
 });
