@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { signWebhook, validateWebhookUrl } from '../lib/webhooks.js';
+import { fetchLiveRows, LIVE_HEADER_RE, LiveDataError, openSecret, sealSecret } from '../lib/liveData.js';
 import { NO_UPGRADE_HEADER } from '../lib/access.js';
 import { getCatalog } from '../lib/catalog.js';
 import {
@@ -124,6 +125,8 @@ function pickColor(seed: string): string {
 
 export class ArtifactDO extends DurableObject<Env> {
   private sql: SqlStorage;
+  // Live dashboard rows, kept briefly so many viewers opening at once fetch the source once.
+  private liveCache = new Map<string, { at: number; body: unknown }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -2003,6 +2006,48 @@ export class ArtifactDO extends DurableObject<Env> {
         }
       }
       return Response.json({ ok: true });
+    }
+
+    const liveMatch = path.match(/^\/live\/([^/]{1,200})(\/secret)?$/);
+    if (liveMatch) {
+      const datasetId = decodeURIComponent(liveMatch[1]!);
+      const material = this.env.BETTER_AUTH_SECRET;
+      const key = `live_secret:${datasetId}`;
+      if (liveMatch[2]) {
+        if (!(await this.canEditRequest(request))) return Response.json({ error: 'Unauthorized' }, { status: 403 });
+        if (request.method === 'DELETE') {
+          this.sql.exec('DELETE FROM meta WHERE key = ?', key);
+          this.liveCache.delete(datasetId);
+          return Response.json({ ok: true });
+        }
+        if (request.method !== 'PUT') return Response.json({ error: 'Method not allowed' }, { status: 405 });
+        const body = (await request.json().catch(() => null)) as { header?: unknown; value?: unknown } | null;
+        const header = typeof body?.header === 'string' ? body.header : 'Authorization';
+        const value = body?.value;
+        if (!LIVE_HEADER_RE.test(header) || typeof value !== 'string' || !value || value.length > 4096 || /[\r\n]/.test(value)) {
+          return Response.json({ error: 'Invalid secret header or value' }, { status: 400 });
+        }
+        if (!material) return Response.json({ error: 'Secrets are not configured on this server' }, { status: 500 });
+        this.setMeta(key, await sealSecret(material, { header, value }));
+        this.liveCache.delete(datasetId);
+        return Response.json({ ok: true, header });
+      }
+      if (request.method !== 'GET') return Response.json({ error: 'Method not allowed' }, { status: 405 });
+      const state = this.getCurrentState().data as { datasets?: { id: string; live?: { url: string } }[] };
+      const live = this.getMeta('type') === 'dashboard' ? state.datasets?.find((d) => d.id === datasetId)?.live : undefined;
+      if (!live) return Response.json({ error: 'No live source for this dataset' }, { status: 404 });
+      const cached = this.liveCache.get(datasetId);
+      if (cached && Date.now() - cached.at < 30_000) return Response.json(cached.body);
+      try {
+        const sealed = this.getMeta(key);
+        const secret = sealed && material ? await openSecret(material, sealed) : null;
+        const body = { ...(await fetchLiveRows(live.url, secret)), fetchedAt: Date.now() };
+        this.liveCache.set(datasetId, { at: Date.now(), body });
+        return Response.json(body);
+      } catch (err) {
+        if (err instanceof LiveDataError) return Response.json({ error: err.message }, { status: err.status });
+        return Response.json({ error: 'Could not load live data' }, { status: 502 });
+      }
     }
 
     if (path === '/webhook') {

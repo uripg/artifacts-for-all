@@ -790,6 +790,7 @@ export function ArtifactPage({
             )}
             {artifact.type === 'dashboard' && (
               <DashboardStudio
+                artifactId={artifact.id}
                 data={artifact.data as DashboardData}
                 canEdit={artifact.canEdit}
                 peers={peers}

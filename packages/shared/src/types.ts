@@ -292,6 +292,9 @@ export const DashboardDatasetSchema = z.object({
   name: z.string().min(1),
   columns: z.array(z.string()).default([]),
   rows: z.array(z.record(DashboardRowValueSchema)).default([]),
+  // Live source (T-043): rows are fetched server-side from this https URL when the dashboard opens.
+  // Its secret, if any, stays in the pokki's server storage and never reaches the browser.
+  live: z.object({ url: z.string().url().max(2048) }).optional(),
 });
 export type DashboardDataset = z.infer<typeof DashboardDatasetSchema>;
 

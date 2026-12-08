@@ -375,6 +375,8 @@ Usage:
       (only the owner can ask; let editors ask too with pokki access <id> --editors-may-ask on)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
+  pokki live-secret set <id> <datasetId> [--header Authorization]   (secret on stdin; dataset "live": {"url": ...})
+  pokki live-secret remove <id> <datasetId>
   pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
   pokki rotate <id>              (owner: new edit link, old one stops working)
   pokki delete <id>
@@ -1619,6 +1621,30 @@ async function main() {
     };
     connect();
     await new Promise<never>(() => {});
+  }
+
+  if (cmd === 'live-secret') {
+    // The value comes from stdin so it never lands in shell history or the process list.
+    const id = positionalId(rest);
+    const datasetId = rest[1];
+    const { flags } = parseFlags(rest.slice(2));
+    if (!datasetId || (subcmd !== 'set' && subcmd !== 'remove')) {
+      throw new Error('Usage: echo "$TOKEN" | pokki live-secret set <id> <datasetId> [--header Authorization]\n       pokki live-secret remove <id> <datasetId>');
+    }
+    const url = `${cfg.url}/api/v1/artifacts/${id}/live/${encodeURIComponent(datasetId)}/secret`;
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAuthToken(cfg)}` };
+    if (subcmd === 'remove') {
+      await apiJson(url, { method: 'DELETE', headers });
+      console.log('Live data secret removed.');
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+    const value = Buffer.concat(chunks).toString('utf8').trim();
+    if (!value) throw new Error('Pipe the secret value on stdin.');
+    const res = await apiJson(url, { method: 'PUT', headers, body: JSON.stringify({ header: strFlag(flags, 'header') ?? 'Authorization', value }) });
+    console.log(`Live data secret stored (sent as ${res.data.header}). It is never shown again.`);
+    return;
   }
 
   if (cmd === 'webhook') {

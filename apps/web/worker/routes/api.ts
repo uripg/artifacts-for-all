@@ -1349,6 +1349,32 @@ apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/kv', async (c) => {
   return forwardToDo(stub, '/kv', c.req.method, headers, body);
 });
 
+// Live dashboard data (T-043): anyone who can view the pokki gets the rows, never the secret.
+apiRouter.get('/artifacts/:id/live/:datasetId', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  return forwardToDo(stub, `/live/${encodeURIComponent(c.req.param('datasetId'))}`, 'GET', await withOwnerHeaders(c.env, c.req.raw, id));
+});
+
+// The secret for a live source: owner only, write-only (no route ever reads it back).
+apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/live/:datasetId/secret', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  const row = auth ? await getPokkiRow(c.env, id) : null;
+  if (!row || !isPokkiOwner(auth?.user.id, row)) {
+    return c.json({ error: 'Only the owner can manage live data secrets' }, 403);
+  }
+  const body = c.req.method === 'PUT' ? await c.req.json().catch(() => null) : undefined;
+  return stub.fetch(`https://do.internal/live/${encodeURIComponent(c.req.param('datasetId'))}/secret`, {
+    method: c.req.method,
+    headers: { 'Content-Type': 'application/json', 'X-Edit-Secret': row.edit_secret },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+});
+
 // Outbound webhooks for comments and edits: owner only, https only, HMAC-signed.
 apiRouter.on(['GET', 'PUT', 'DELETE'], '/artifacts/:id/webhook', async (c) => {
   const id = c.req.param('id');

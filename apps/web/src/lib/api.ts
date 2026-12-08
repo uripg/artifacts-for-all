@@ -250,6 +250,16 @@ export async function restoreVersion(
   return data;
 }
 
+export async function fetchLiveDataset(
+  id: string,
+  datasetId: string,
+): Promise<{ columns: string[]; rows: Record<string, string | number | boolean | null>[] }> {
+  const res = await fetch(`/api/v1/artifacts/${id}/live/${encodeURIComponent(datasetId)}`, { credentials: 'same-origin' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not load live data');
+  return data;
+}
+
 export async function listComments(id: string): Promise<ArtifactComment[]> {
   const res = await fetch(`/api/v1/artifacts/${id}/comments`);
   const data = await res.json();

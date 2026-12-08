@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/api.ts": {
-    "mtime": 1796701239.0867896,
-    "seen": 1796701391.080599,
-    "ast_hash": "17322b7db26b6c61214fb64c541092b2",
+    "mtime": 1796701617.1040487,
+    "seen": 1796701704.0040278,
+    "ast_hash": "0602396e89fbf37ff354e80d28b4a8b2",
     "semantic_hash": ""
   },
   "apps/web/src/lib/storage.ts": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
-    "mtime": 1796696760.65405,
-    "seen": 1796696799.3596594,
-    "ast_hash": "93c7900aa574f510ba9d135fbb54a9d2",
+    "mtime": 1796701622.1890247,
+    "seen": 1796701704.0041754,
+    "ast_hash": "b0a64641e3e081e080962b9dedc7d241",
     "semantic_hash": ""
   },
   "apps/web/src/pages/HomePage.tsx": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/dashboard/DashboardStudio.tsx": {
-    "mtime": 1796691912.4033542,
-    "seen": 1796692510.3520315,
-    "ast_hash": "931da9240c07d9d9b944776f6e088635",
+    "mtime": 1796701630.551985,
+    "seen": 1796701704.0044785,
+    "ast_hash": "d56261381bc2746e536fc876338a3d64",
     "semantic_hash": ""
   },
   "apps/web/src/studios/diagram/DiagramStudio.tsx": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796701141.0752196,
-    "seen": 1796701391.0818326,
-    "ast_hash": "720b095fb230fa782a1d7568562a37fd",
+    "mtime": 1796701616.9580495,
+    "seen": 1796701704.0052989,
+    "ast_hash": "7f716ca522d24fdefa9a2ee5af923374",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796701136.4912395,
-    "seen": 1796701391.0820253,
-    "ast_hash": "2340be0e2b95d04227c4b6ef9b56a5a8",
+    "mtime": 1796701616.9970493,
+    "seen": 1796701704.0055556,
+    "ast_hash": "882015022340ac9fa97b5fb498cd2299",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796701270.1256511,
-    "seen": 1796701391.08208,
-    "ast_hash": "13f4626084326deb92b4c94c4ba8ea06",
+    "mtime": 1796701645.109916,
+    "seen": 1796701704.0056577,
+    "ast_hash": "e06ebebe3c73e00055477dc451541353",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
-    "mtime": 1796701077.9584901,
-    "seen": 1796701391.0823421,
-    "ast_hash": "1f800fe428403569fde4d541e4793f73",
+    "mtime": 1796701616.8000503,
+    "seen": 1796701704.0059683,
+    "ast_hash": "c500572d6be8d7e9e2c3e681a0f74f75",
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
@@ -993,6 +993,18 @@
     "mtime": 1796701422.4769585,
     "seen": 1796701503.0854628,
     "ast_hash": "50d798288188c5c3f21146c3678e1300",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/live-data.test.ts": {
+    "mtime": 1796701645.1419158,
+    "seen": 1796701704.0050805,
+    "ast_hash": "d9834d2d9485bdeeff55d97d481c3e75",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/lib/liveData.ts": {
+    "mtime": 1796701660.1178448,
+    "seen": 1796701704.0054293,
+    "ast_hash": "623c1ff2738865af4b2cf16759ce3a37",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

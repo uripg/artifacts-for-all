@@ -63,6 +63,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { fetchLiveDataset } from '../../lib/api.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ContextMenu,
@@ -72,6 +73,7 @@ import {
 } from '../../components/ContextMenu.js';
 
 interface DashboardStudioProps {
+  artifactId: string;
   data: DashboardData;
   canEdit: boolean;
   peers: PeerPresence[];
@@ -352,6 +354,7 @@ function SvgChart({
 }
 
 export function DashboardStudio({
+  artifactId,
   data,
   canEdit,
   jumpAnchor,
@@ -410,8 +413,23 @@ export function DashboardStudio({
     });
   };
 
+  // Live sources are fetched on open; their rows replace the saved ones in this view only.
+  const [liveData, setLiveData] = useState<Record<string, { columns: string[]; rows: DashboardDataset['rows'] } | { error: string }>>({});
+  const liveKey = data.datasets.map((d) => (d.live ? `${d.id}=${d.live.url}` : '')).join('|');
+  useEffect(() => {
+    for (const d of data.datasets) {
+      if (!d.live) continue;
+      void fetchLiveDataset(artifactId, d.id)
+        .then((r) => setLiveData((prev) => ({ ...prev, [d.id]: r })))
+        .catch((err: Error) => setLiveData((prev) => ({ ...prev, [d.id]: { error: err.message } })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artifactId, liveKey]);
+
   const getFilteredRows = (datasetId: string) => {
-    const ds = data.datasets.find((d) => d.id === datasetId);
+    const saved = data.datasets.find((d) => d.id === datasetId);
+    const live = liveData[datasetId];
+    const ds = saved && live && 'rows' in live ? { ...saved, columns: live.columns, rows: live.rows } : saved;
     if (!ds) return { dataset: null, rows: [] as DashboardDataset['rows'] };
     const q = search.trim().toLowerCase();
     const filtered = ds.rows.filter((row) => {
@@ -645,6 +663,13 @@ export function DashboardStudio({
         <div className="mx-auto flex max-w-7xl flex-col gap-5 p-5">
           {data.subtitle && (
             <p className="text-xs text-muted-foreground">{data.subtitle}</p>
+          )}
+          {Object.entries(liveData).map(([id, r]) =>
+            'error' in r ? (
+              <p key={id} role="status" className="text-xs text-destructive">
+                Live data for {data.datasets.find((d) => d.id === id)?.name ?? id} could not load: {r.error}. Showing saved rows.
+              </p>
+            ) : null,
           )}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
