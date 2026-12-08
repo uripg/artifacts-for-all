@@ -76,6 +76,8 @@ import {
   renderAgentBody,
   searchSections,
   anchorAddress,
+  parseLoc,
+  replaceLines,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -1336,9 +1338,31 @@ export class ArtifactDO extends DurableObject<Env> {
       let next: ArtifactData;
       let count: number;
       let target: string;
-      if (type === 'doc') {
+      if (parsed.range) {
+        // A picked element's source lines (data-pk-loc): an app file, a canvas HTML node or an HTML slide.
+        const loc = parseLoc(parsed.range)!;
+        const data = structuredClone(this.getCurrentState().data) as ArtifactData;
+        let holder: { get: () => string; set: (s: string) => void } | null = null;
+        if (type === 'app') {
+          const file = (data as AppData).files.find((f) => f.path.replace(/^\.\//, '') === loc.filePath.replace(/^\.\//, ''));
+          if (file) holder = { get: () => file.content, set: (s) => (file.content = s) };
+        } else if (type === 'canvas' && loc.filePath.startsWith('node-')) {
+          const node = (data as CanvasData).nodes.find((n) => n.id === loc.filePath.slice(5) && n.kind === 'html');
+          if (node && node.kind === 'html') holder = { get: () => node.html, set: (s) => (node.html = s) };
+        } else if (type === 'slides' && loc.filePath.startsWith('slide-')) {
+          const slide = (data as SlidesData).slides.find((s) => s.id === loc.filePath.slice(6) && typeof s.html === 'string');
+          if (slide) holder = { get: () => slide.html!, set: (s) => (slide.html = s) };
+        }
+        if (!holder) return Response.json({ error: `No HTML source "${loc.filePath}" in this pokki` }, { status: 404 });
+        const res = replaceLines(holder.get(), loc.lineStart, loc.lineEnd, parsed.replace);
+        if (!res.ok) return Response.json({ error: res.error }, { status: 409 });
+        holder.set(res.text);
+        next = data;
+        count = 1;
+        target = parsed.range;
+      } else if (type === 'doc') {
         const doc = DocDataSchema.parse(this.getCurrentState().data);
-        const res = applyTextPatch(doc.markdown, parsed.find, parsed.replace, parsed.all);
+        const res = applyTextPatch(doc.markdown, parsed.find!, parsed.replace, parsed.all);
         if (!res.ok) return Response.json({ error: res.error, matches: res.count }, { status: 409 });
         next = { markdown: res.text };
         count = res.count;
@@ -1348,7 +1372,7 @@ export class ArtifactDO extends DurableObject<Env> {
         target = (parsed.file || app.entryFile).replace(/^\.\//, '');
         const idx = app.files.findIndex((f) => f.path.replace(/^\.\//, '') === target);
         if (idx < 0) return Response.json({ error: `No file "${target}"` }, { status: 404 });
-        const res = applyTextPatch(app.files[idx]!.content, parsed.find, parsed.replace, parsed.all);
+        const res = applyTextPatch(app.files[idx]!.content, parsed.find!, parsed.replace, parsed.all);
         if (!res.ok) return Response.json({ error: res.error, matches: res.count }, { status: 409 });
         app.files[idx] = { ...app.files[idx]!, content: res.text };
         next = app;

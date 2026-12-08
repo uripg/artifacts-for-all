@@ -1294,7 +1294,9 @@ export const SlidesUpsertSlideRequestSchema = z.object({
 
 // Incremental API / MCP schemas for Tier 1 & Tier 2 artifacts
 export const PatchRequestSchema = z.object({
-  find: z.string().min(1),
+  // Either find (exact text) or range ("index.html:L12-L30", a picked element's source lines).
+  find: z.string().min(1).optional(),
+  range: z.string().regex(/^.+:L\d+-L\d+$/, 'range looks like index.html:L12-L30').optional(),
   replace: z.string(),
   all: z.boolean().default(false),
   // App pokkis: the file to patch (defaults to the entry file).
@@ -1303,6 +1305,10 @@ export const PatchRequestSchema = z.object({
   message: z.string().max(300).optional(),
   // Optimistic concurrency: refuse the write (409) unless the pokki is still at this version.
   baseVersion: z.number().int().positive().optional(),
+}).superRefine((p, ctx) => {
+  if (Boolean(p.find) === Boolean(p.range)) ctx.addIssue({ code: 'custom', message: 'give find or range, not both' });
+  // Line numbers belong to one version: a range is only safe against the version it was read from.
+  if (p.range && p.baseVersion === undefined) ctx.addIssue({ code: 'custom', message: 'range needs baseVersion (--base <version>)' });
 });
 export type PatchRequest = z.infer<typeof PatchRequestSchema>;
 

@@ -520,7 +520,8 @@ function anchorLabel(a: CommentAnchor | undefined): string {
   if (!a) return '';
   const quote = a.quote ? `"${a.quote.length > 40 ? `${a.quote.slice(0, 40)}…` : a.quote}"` : '';
   const where = [
-    a.filePath ? `${flat(a.filePath)}${a.lineStart ? `:L${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? `-${a.lineEnd}` : ''}` : ''}` : '',
+    // Same form as a picked element's loc, so it can go straight to pokki patch --range.
+    a.filePath ? `${flat(a.filePath)}${a.lineStart ? `:L${a.lineStart}-L${a.lineEnd ?? a.lineStart}` : ''}` : '',
     a.cell ?? '',
     a.selector ?? '',
     a.label ?? '',

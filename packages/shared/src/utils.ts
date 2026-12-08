@@ -120,6 +120,21 @@ export function parseLoc(loc: unknown): { filePath: string; lineStart: number; l
   return m ? { filePath: m[1]!, lineStart: Number(m[2]), lineEnd: Number(m[3]) } : null;
 }
 
+// Replaces lines start..end (1-based, inclusive); an empty replacement deletes them.
+export function replaceLines(
+  text: string,
+  start: number,
+  end: number,
+  replacement: string,
+): { ok: true; text: string } | { ok: false; error: string } {
+  const lines = text.split('\n');
+  if (start < 1 || end < start || end > lines.length) {
+    return { ok: false, error: `range L${start}-L${end} is outside the file (${lines.length} lines)` };
+  }
+  lines.splice(start - 1, end - start + 1, ...(replacement === '' ? [] : replacement.split('\n')));
+  return { ok: true, text: lines.join('\n') };
+}
+
 // One terminal line from untrusted text: line breaks and control characters (incl. ANSI/C1
 // escapes and Unicode line separators) become spaces, so a field can never start a forged line.
 export function flatLine(s: string): string {

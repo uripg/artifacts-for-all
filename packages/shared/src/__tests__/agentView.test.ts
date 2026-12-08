@@ -246,7 +246,7 @@ describe('agent view: open comments', () => {
       data: { files: [{ path: 'index.html', language: 'html', content: '<h1>Hi</h1>' }] },
       comments: [at('c1', { filePath: 'index.html', lineStart: 12, selector: '<h1>' })],
     });
-    expect(md).toContain('<h1>Hi</h1>\n```\n> 💬 c1 · Uri (human) on `index.html:L12 <h1>`: "note c1"');
+    expect(md).toContain('<h1>Hi</h1>\n```\n> 💬 c1 · Uri (human) on `index.html:L12-L12 <h1>`: "note c1"');
   });
 
   it('anchors doc comments by their quote and leaves the header alone without comments', () => {

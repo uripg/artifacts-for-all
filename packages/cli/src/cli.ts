@@ -365,6 +365,7 @@ Usage:
   pokki push <id> --file <path> [--title <title>] [--summary "one line"] [--message <msg>] [--base <version>]
   pokki push <id> --summary "one line"   (set only the summary shown on cards; no new version)
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
+  pokki patch <id> --range index.html:L12-L30 --replace <text|-> --base <version>   (replace those source lines: the loc of a picked element or comment)
   pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]   (atomic structured edits: replace, set, insert, remove)
   pokki set <id> <pointer> <value> [--base <version>]   (one field, e.g. pokki set <id> /cards/c2/title '"Ship it"')
   pokki comments --all [--unresolved]   (comments across all your pokkis)
@@ -1373,15 +1374,24 @@ async function main() {
     const id = subcmd;
     const { flags } = parseFlags(rest);
     const find = strFlag(flags, 'find');
-    const replace = typeof flags.replace === 'string' ? flags.replace : undefined;
-    if (!id || !find || replace === undefined) {
-      throw new Error('Usage: pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--message <msg>]\nUse --find=<text> when the text starts with "--".');
+    const range = strFlag(flags, 'range');
+    let replace = typeof flags.replace === 'string' ? flags.replace : undefined;
+    if (!id || Boolean(find) === Boolean(range) || replace === undefined) {
+      throw new Error(
+        'Usage: pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--message <msg>]\n' +
+          '       pokki patch <id> --range index.html:L12-L30 --replace <text|-> --base <version>\n' +
+          'Use --find=<text> when the text starts with "--"; --replace - reads the text from stdin.',
+      );
     }
+    if (range && flags.base === undefined) throw new Error('--range needs --base <version>: line numbers belong to one version');
+    // Shell pipes end with a newline that is not part of the replacement.
+    if (replace === '-') replace = (await readStdin()).replace(/\r?\n$/, '');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/patch`, {
       method: 'POST',
       headers: authWriteHeaders(cfg, id, flags),
       body: JSON.stringify({
         find,
+        range,
         replace,
         all: Boolean(flags.all),
         file: strFlag(flags, 'file'),
