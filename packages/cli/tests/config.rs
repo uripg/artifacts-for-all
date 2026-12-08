@@ -75,5 +75,20 @@ fn config_round_trip_keeps_the_env_token_out_of_the_file() {
         json!({ "id": "u2", "email": "x", "name": "X", "plan": "max" })
     );
     assert!(saved.get("accessToken").is_none());
+
+    // A guest file keeps its flag and pending claim through POKKI_TOKEN, which is never a guest.
+    let guest = json!({ "url": "https://x.test", "accessToken": "g", "guest": true, "unclaimedToken": "old", "tokens": {} });
+    std::fs::write(&path, guest.to_string()).unwrap();
+    let cfg = load_config();
+    assert!(cfg.is_guest());
+    assert_eq!(cfg.unclaimed_token.as_deref(), Some("old"));
+    std::env::set_var("POKKI_TOKEN", "env-tok");
+    let cfg = load_config();
+    assert!(!cfg.is_guest());
+    save_config(&cfg).unwrap();
+    std::env::remove_var("POKKI_TOKEN");
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved, guest);
     let _ = std::fs::remove_dir_all(&dir);
 }

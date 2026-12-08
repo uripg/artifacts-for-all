@@ -51,6 +51,7 @@ import { opsPayloadError,
 import type { Env } from '../types.js';
 import { trackApi } from '../lib/analytics.js';
 import {
+  GUEST_ERROR,
   getUserUsage,
   getWorkspaceUsage,
   resolveAuthUser,
@@ -457,6 +458,13 @@ const accessGate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
 };
 apiRouter.use('/artifacts/:id', accessGate);
 apiRouter.use('/artifacts/:id/*', accessGate);
+
+// Guests (no account yet) cannot hold workspaces; they run pokki login first.
+const noGuests: MiddlewareHandler<{ Bindings: Env }> = async (c, next) =>
+  (await resolveAuthUserCached(c.req.raw, c.env))?.user.guest ? c.json(GUEST_ERROR, 403) : next();
+apiRouter.use('/workspaces', noGuests);
+apiRouter.use('/workspaces/*', noGuests);
+apiRouter.use('/artifacts/:id/workspace', noGuests);
 
 // Public writes are throttled; owners and editors signed in through the API are not.
 const publicWriteLimit = (scope: string) =>
@@ -1018,12 +1026,16 @@ apiRouter.get('/artifacts/:id', async (c) => {
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   const res = await forwardToDo(stub, '/get', 'GET', headers);
   const access = await resolveAccess(c.env, c.req.raw, id);
-  if (!res.ok || !access.gated || !c.env.BETTER_AUTH_SECRET) return res;
-  // The sandbox host never sees the session cookie, so HTML renders carry a short-lived token.
+  const secret = access.gated ? c.env.BETTER_AUTH_SECRET : undefined;
+  if (!res.ok || (!secret && !access.unclaimed)) return res;
   const body = (await res.json()) as Record<string, unknown>;
-  const expSec = Math.floor(Date.now() / 1000) + 12 * 3600;
-  body.requireSignIn = true;
-  body.renderToken = await signRenderToken(c.env.BETTER_AUTH_SECRET, id, expSec);
+  if (access.unclaimed) body.unclaimed = true;
+  if (secret) {
+    // The sandbox host never sees the session cookie, so HTML renders carry a short-lived token.
+    const expSec = Math.floor(Date.now() / 1000) + 12 * 3600;
+    body.requireSignIn = true;
+    body.renderToken = await signRenderToken(secret, id, expSec);
+  }
   return c.json(body);
 });
 
@@ -1464,7 +1476,8 @@ apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
   if (!['app', 'canvas', 'slides'].includes(acct.type) || !acct.enabled) {
     return c.json({ error: 'AI is off for this pokki. Its owner can turn it on (pokki access <id> --ai on).', code: 'AI_DISABLED' }, 403);
   }
-  if (!(await resolveAuthUser(c.req.raw, c.env))) {
+  const viewer = await resolveAuthUser(c.req.raw, c.env);
+  if (!viewer || viewer.user.guest) {
     return c.json({ error: 'Sign in to use AI on this page.', code: 'SIGN_IN_REQUIRED' }, 401);
   }
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);

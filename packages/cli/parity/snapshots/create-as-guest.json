@@ -1,0 +1,50 @@
+{
+  "exit": 0,
+  "stdout": [
+    "created http://127.0.0.1:<PORT>/p/aaaa0001-0000-4000-8000-000000000001#edit=sec_new_1 · 1d",
+    ""
+  ],
+  "stderr": [
+    "Not signed in, so this pokki is unclaimed: it expires in 24h. Run `pokki login` to keep it.",
+    ""
+  ],
+  "requests": [
+    [
+      "POST /api/v1/auth/guest",
+      "  content-type: application/json",
+      "  body: {\"label\":\"<HOSTNAME> (linux)\"}"
+    ],
+    [
+      "POST /api/v1/artifacts",
+      "  authorization: Bearer tok_guest",
+      "  content-type: application/json",
+      "  body: {\"author\":\"Guest\",\"title\":\"x\",\"type\":\"doc\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_guest\",",
+        "  \"guest\": true,",
+        "  \"user\": {",
+        "    \"id\": \"usr_guest\",",
+        "    \"email\": null,",
+        "    \"name\": \"Guest\",",
+        "    \"plan\": \"unclaimed\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"aaaa0001-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_new_1\",",
+        "      \"editSecret\": \"sec_new_1\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

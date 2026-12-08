@@ -4,6 +4,7 @@
 use reqwest::multipart::{Form, Part};
 use serde_json::{json, Map, Value};
 
+use crate::commands::account::start_guest;
 use crate::config::{get_config_path, home, save_config};
 use crate::flags::{
     base_version, comment_line, emit, format_bytes, guess_mime_type, has, node_fs_error, num_flag,
@@ -431,7 +432,11 @@ pub async fn run(
 
 async fn create(ctx: &mut Ctx, subcmd: Option<&str>, flags: &Flags) -> Result<()> {
     let url = ctx.cfg.url.clone();
-    let token = require_auth_token(&ctx.cfg)?;
+    // No token at all: create as an unclaimed guest (start_guest prints its own notice).
+    let (token, new_guest) = match ctx.cfg.access_token.clone() {
+        Some(t) => (t, false),
+        None => (start_guest(&mut ctx.cfg).await?, true),
+    };
     let (kind, data, default_title) = match str_flag(flags, "from").filter(|f| !f.is_empty()) {
         Some(from) => {
             let req = client()
@@ -529,24 +534,28 @@ async fn create(ctx: &mut Ctx, subcmd: Option<&str>, flags: &Flags) -> Result<()
                 saved_to: &ui::tilde(&get_config_path(), &home()),
                 expires_in: &expires_in,
                 plan: "",
+                guest: ctx.cfg.is_guest(),
             })
         );
-        return Ok(());
-    }
-    let tail = if expires_in.is_empty() {
-        String::new()
     } else {
-        format!(" · {expires_in}")
-    };
-    emit(
-        flags,
-        &d,
-        &format!(
-            "created {}#edit={}{tail}",
-            tpl(d.get("url")),
-            tpl(d.get("editSecret"))
-        ),
-    );
+        let tail = if expires_in.is_empty() {
+            String::new()
+        } else {
+            format!(" · {expires_in}")
+        };
+        emit(
+            flags,
+            &d,
+            &format!(
+                "created {}#edit={}{tail}",
+                tpl(d.get("url")),
+                tpl(d.get("editSecret"))
+            ),
+        );
+    }
+    if ctx.cfg.is_guest() && !new_guest {
+        ui::guest_note(ui::CLAIM_HINT);
+    }
     Ok(())
 }
 

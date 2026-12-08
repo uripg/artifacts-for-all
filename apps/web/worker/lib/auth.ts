@@ -36,8 +36,14 @@ function mapUserRow(row: UserRow): UserProfile {
     subscriptionStatus: row.subscription_status,
     currentPeriodEnd: row.current_period_end,
     createdAt: Number(row.created_at),
+    guest: row.email.endsWith(GUEST_EMAIL_SUFFIX),
   };
 }
+
+// Guests (T-unclaimed): user rows made by POST /auth/guest, with plan 'unclaimed' until claimed.
+// The email never changes, so it marks a guest even mid-claim.
+export const GUEST_EMAIL_SUFFIX = '@guest.pokki.invalid';
+export const GUEST_ERROR = { error: 'Guests cannot do this. Run `pokki login` to sign in; your pokkis come with you.', code: 'GUEST' };
 
 export interface AuthContext {
   user: UserProfile;

@@ -37,8 +37,12 @@ pub async fn run(
         "config" => config(cfg, subcmd, rest)?,
         "login" => login(cfg, &all).await?,
         "logout" => {
+            if cfg.guest {
+                ui::guest_note("Your unclaimed pokkis stay reachable only by their links until they expire; sign in with \u{60}pokki login\u{60} instead of logging out to keep them.");
+            }
             cfg.access_token = None;
             cfg.user = None;
+            cfg.guest = false;
             save_config(cfg)?;
             println!(
                 "{}",
@@ -243,6 +247,43 @@ fn platform() -> &'static str {
     }
 }
 
+fn device_label() -> String {
+    format!("{} ({})", hostname(), platform())
+}
+
+/// No sign-in at all: start an unclaimed guest session so a create works right away.
+pub async fn start_guest(cfg: &mut Config) -> Result<String> {
+    let req = client()
+        .post(format!("{}/api/v1/auth/guest", cfg.url))
+        .header("content-type", "application/json")
+        .body(body(&json!({ "label": device_label() })));
+    let d = match api_json(req).await {
+        Ok(r) => r.data,
+        // Guests off (or a server without them): the usual signed-out error, as access_token is None here.
+        Err(e) if e.code.as_deref() == Some("GUESTS_DISABLED") || e.status == Some(404) => {
+            return require_auth_token(cfg)
+        }
+        Err(e) if e.status == Some(429) => {
+            return Err(CliError {
+                message: "Too many new guests from this network. Try again in a minute, or run \u{60}pokki login\u{60}.".into(),
+                ..e
+            })
+        }
+        Err(e) => return Err(e),
+    };
+    let token = js::string(&d["token"]);
+    cfg.access_token = Some(token.clone());
+    cfg.guest = true;
+    cache_user(cfg, d.get("user"), None);
+    save_config(cfg)?;
+    let hours = js::round(js::f(&d["limits"]["retentionDays"]) * 24.0);
+    ui::guest_note(&format!(
+        "Not signed in, so this pokki is unclaimed: it expires in {}h. Run \u{60}pokki login\u{60} to keep it.",
+        js::num(hours)
+    ));
+    Ok(token)
+}
+
 async fn login(cfg: &mut Config, args: &[String]) -> Result<()> {
     let flags = parse_flags(args).flags;
     let target = str_flag(&flags, "url")
@@ -252,10 +293,7 @@ async fn login(cfg: &mut Config, args: &[String]) -> Result<()> {
         .to_string();
     let label = str_flag(&flags, "label")
         .filter(|l| !l.is_empty())
-        .map_or_else(
-            || format!("{} ({})", hostname(), platform()),
-            str::to_string,
-        );
+        .map_or_else(device_label, str::to_string);
 
     let start = api_json(
         client()
@@ -347,11 +385,46 @@ async fn login(cfg: &mut Config, args: &[String]) -> Result<()> {
 
     let user = approved.get("user").filter(|u| !u.is_null());
     let usage = approved.get("usage").filter(|u| js::truthy(u));
+    // Guest tokens to claim: one a failed claim left behind, and the guest session this login replaces.
+    let guests: Vec<String> = cfg
+        .unclaimed_token
+        .take()
+        .into_iter()
+        .chain(cfg.access_token.clone().filter(|_| cfg.is_guest()))
+        .collect();
+    let token = js::string(&approved["token"]);
     cfg.url = target.clone();
-    cfg.access_token = Some(js::string(&approved["token"]));
+    cfg.access_token = Some(token.clone());
+    cfg.guest = false;
     cfg.user = None;
     cache_user(cfg, user, usage.and_then(|u| u["plan"].as_str()));
+    let mut claimed = 0.0;
+    for guest in guests {
+        let req = client()
+            .post(format!("{target}/api/v1/auth/claim"))
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {token}"))
+            .body(body(&json!({ "guestToken": guest })));
+        match api_json(req).await {
+            Ok(r) => claimed += js::f(&r.data["claimed"]),
+            // Keep the new login; the next `pokki login` retries the claim.
+            Err(e) => {
+                eprintln!("Warning: signed in, but claiming your unclaimed pokkis failed: {}. Run \u{60}pokki login\u{60} again to retry.", crate::flags::collapse_lines(&e.message));
+                cfg.unclaimed_token = Some(guest);
+            }
+        }
+    }
     save_config(cfg)?;
+    if claimed > 0.0 {
+        let n = js::num(claimed);
+        let what = if claimed == 1.0 { "pokki" } else { "pokkis" };
+        let line = format!("Claimed {n} {what}: they now keep your plan's retention.");
+        if styled {
+            println!("  {} {line}", ui::y("✓"));
+        } else {
+            println!("  {line}");
+        }
+    }
     let ufield = |k: &str| {
         user.map(|u| u[k].clone())
             .filter(js::truthy)
@@ -428,8 +501,11 @@ async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
     let usage = &res.data["usage"];
     cache_user(cfg, Some(u), usage.get("plan").and_then(Value::as_str));
     save_config(cfg)?;
+    let guest = js::truthy(&u["guest"]);
     if screen {
-        let name = if js::truthy(&u["name"]) {
+        let name = if guest {
+            &json!("Guest (unclaimed)")
+        } else if js::truthy(&u["name"]) {
             &u["name"]
         } else {
             &u["email"]
@@ -443,6 +519,9 @@ async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
             "{}",
             ui::usage_screen(&js::string(name), &js::string(tier), usage, &plans)
         );
+        if guest {
+            ui::guest_note(ui::CLAIM_HINT);
+        }
         return Ok(());
     }
     let l = &usage["limits"];
@@ -458,11 +537,18 @@ async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
     } else {
         "permanent".into()
     };
+    let who = if guest {
+        "Guest (unclaimed)".to_string()
+    } else {
+        format!(
+            "{} <{}> · {}",
+            js::string(&u["name"]),
+            js::string(&u["email"]),
+            js::string(&l["name"])
+        )
+    };
     let line = format!(
-        "{} <{}> · {} · {}/{} pokkis · {}/{} · max upload {} · {retention} · AI {}/{} credits this month",
-        js::string(&u["name"]),
-        js::string(&u["email"]),
-        js::string(&l["name"]),
+        "{who} · {}/{} pokkis · {}/{} · max upload {} · {retention} · AI {}/{} credits this month",
         js::string(&usage["activeArtifacts"]),
         js::string(&l["maxArtifacts"]),
         format_bytes(js::f(&usage["storageBytes"])),
@@ -472,6 +558,9 @@ async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
         or0(&l["aiCreditsPerMonth"]),
     );
     emit(&flags, &res.data, &line);
+    if guest && !has(&flags, "json") {
+        ui::guest_note(ui::CLAIM_HINT);
+    }
     Ok(())
 }
 
@@ -486,29 +575,30 @@ async fn list(cfg: &mut Config, args: &[String]) -> Result<()> {
     let now = now_ms();
     if ui::styled() {
         println!("{}", ui::list_screen(items, &res.data["usage"], now));
-        return Ok(());
-    }
-    if items.is_empty() {
+    } else if items.is_empty() {
         println!(
             "No active Pokkis yet. Create one with \u{60}pokki create doc --title \"Spec\"\u{60}."
         );
-        return Ok(());
+    } else {
+        for item in items {
+            let ttl = if js::truthy(&item["expiresAt"]) {
+                match ui::expiry_text(js::f(&item["expiresAt"]), now).as_str() {
+                    "expired" => " · expired".to_string(),
+                    left => format!(" · expires in {left}"),
+                }
+            } else {
+                String::new()
+            };
+            println!(
+                "{} [{}] {}{ttl}",
+                js::string(&item["id"]),
+                js::string(&item["type"]),
+                js::string(&item["title"])
+            );
+        }
     }
-    for item in items {
-        let ttl = if js::truthy(&item["expiresAt"]) {
-            match ui::expiry_text(js::f(&item["expiresAt"]), now).as_str() {
-                "expired" => " · expired".to_string(),
-                left => format!(" · expires in {left}"),
-            }
-        } else {
-            String::new()
-        };
-        println!(
-            "{} [{}] {}{ttl}",
-            js::string(&item["id"]),
-            js::string(&item["type"]),
-            js::string(&item["title"])
-        );
+    if cfg.is_guest() {
+        ui::guest_note(ui::CLAIM_HINT);
     }
     Ok(())
 }

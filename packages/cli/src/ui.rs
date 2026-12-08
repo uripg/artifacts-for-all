@@ -300,12 +300,25 @@ const LOGO: [&str; 8] = [
     "●",
 ];
 
-/// user: (name, plan) when signed in.
+/// The claim hint every guest screen and create adds, so agents relay it to the human.
+pub const CLAIM_HINT: &str = "Unclaimed pokkis expire. Run \u{60}pokki login\u{60} to keep them.";
+
+/// A guest notice on stderr (agents parse stdout), styled when stderr is.
+pub fn guest_note(text: &str) {
+    if stderr_styled() {
+        eprintln!("  {} {}", y("●"), m(text));
+    } else {
+        eprintln!("{text}");
+    }
+}
+
+/// user: (name, plan) when signed in; plan "unclaimed" is a guest.
 pub fn home_screen(version: &str, user: Option<(&str, &str)>, kinds: &[&str]) -> String {
     let right = [
         format!("{} {}", b("pokki"), m(version)),
         "live pages for coding agents".to_string(),
         match user {
+            Some((_, "unclaimed")) => format!("{} Guest (unclaimed)", m("signed in as")),
             Some((name, plan)) => format!(
                 "{} {name} {} {}",
                 m("signed in as"),
@@ -314,7 +327,10 @@ pub fn home_screen(version: &str, user: Option<(&str, &str)>, kinds: &[&str]) ->
             ),
             None => format!("{} pokki login", m("not signed in ·")),
         },
-        String::new(),
+        match user {
+            Some((_, "unclaimed")) => m(CLAIM_HINT),
+            _ => String::new(),
+        },
         m(&format!(
             "docs, sheets, boards and {} more kinds, shared with one link",
             kinds.len() as i64 - 3
@@ -451,6 +467,7 @@ pub struct Created<'a> {
     pub saved_to: &'a str,
     pub expires_in: &'a str,
     pub plan: &'a str,
+    pub guest: bool,
 }
 
 pub fn created_screen(o: &Created) -> String {
@@ -475,8 +492,14 @@ pub fn created_screen(o: &Created) -> String {
         } else {
             format!(" on {}", o.plan)
         };
+        // A guest keeps pokkis by signing in, not by upgrading.
+        let keep = if o.guest {
+            "pokki login"
+        } else {
+            "pokki upgrade"
+        };
         out.push(format!(
-            "    {} pokki upgrade {}",
+            "    {} {keep} {}",
             m(&format!("expires in {}{on} ·", o.expires_in)),
             m("to keep it")
         ));
@@ -654,10 +677,11 @@ pub fn usage_screen(name: &str, tier: &str, usage: &Value, plans: &Value) -> Str
     ));
     let keeps = if js::truthy(&l["retentionDays"]) {
         let d = js::string(&l["retentionDays"]);
+        let days = if d == "1" { "day" } else { "days" };
         format!(
             "{} {}",
-            y(&format!("{d} days")),
-            m(&format!("· new pokkis expire after {d} days on {lname}"))
+            y(&format!("{d} {days}")),
+            m(&format!("· new pokkis expire after {d} {days} on {lname}"))
         )
     } else {
         format!(

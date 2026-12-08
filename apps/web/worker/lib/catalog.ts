@@ -1,4 +1,4 @@
-import { catalogFromProducts, type PlanCatalog, type PolarProductLike } from '@afa/shared';
+import { catalogFromProducts, unclaimedFromProducts, type PlanCatalog, type PolarProductLike } from '@afa/shared';
 import type { Env } from '../types.js';
 import { polarRequest } from './teamBilling.js';
 
@@ -54,7 +54,7 @@ async function fetchCatalog(env: Env): Promise<PlanCatalog | null> {
       )
     : undefined;
   if (lost) throw new Error(`Polar products for the ${lost.tier} plan are all unusable now; keeping the last good catalog`);
-  const catalog: PlanCatalog = { plans, fetchedAt: Date.now() };
+  const catalog: PlanCatalog = { plans, unclaimed: unclaimedFromProducts(products, plans, (msg) => console.warn(msg)), fetchedAt: Date.now() };
   await env.DB.prepare(
     'INSERT INTO plan_catalog (id, json, fetched_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json, fetched_at = excluded.fetched_at',
   )
@@ -68,7 +68,8 @@ export async function getCatalog(env: Env): Promise<PlanCatalog> {
   const hit = memo.get(env.DB);
   if (hit && Date.now() - hit.at < MEMO_MS) return hit.catalog;
   const row = await env.DB.prepare('SELECT json FROM plan_catalog WHERE id = 1').first<{ json: string }>();
-  let catalog = row ? (JSON.parse(row.json) as PlanCatalog) : null;
+  // A catalog cached before guests existed has no unclaimed field: no guests until the next refresh.
+  let catalog = row ? ({ unclaimed: null, ...JSON.parse(row.json) } as PlanCatalog) : null;
   if (!catalog || Date.now() - catalog.fetchedAt > TTL_MS) {
     try {
       catalog = (await refreshCatalog(env)) ?? catalog;

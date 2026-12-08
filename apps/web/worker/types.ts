@@ -8,6 +8,7 @@ export interface Env {
   PUBLIC_WRITE_LIMITER?: RateLimit;
   KV_LIMITER?: RateLimit;
   DEVICE_LIMITER?: RateLimit;
+  GUEST_LIMITER?: RateLimit;
   APP_ORIGIN: string;
   SANDBOX_ORIGIN: string;
   BETTER_AUTH_SECRET?: string;

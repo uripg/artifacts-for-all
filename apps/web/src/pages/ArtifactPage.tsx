@@ -884,6 +884,7 @@ export function ArtifactPage({
           exportOptions={exportOptions}
         />
       )}
+      {!embed && artifact.unclaimed && <UnclaimedBanner expiresAt={artifact.expiresAt} />}
 
       <div className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible">
         <main className="min-w-0 flex-1 print:overflow-visible">
@@ -1094,6 +1095,21 @@ export function ArtifactPage({
           onClose={() => setShareOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+// A guest made this pokki (no account yet): everyone who opens it sees when it goes.
+function UnclaimedBanner({ expiresAt }: { expiresAt?: number | null }) {
+  const left = expiresAt ? Math.max(0, expiresAt - Date.now()) : null;
+  const inTime = left === null ? '' : left >= 3_600_000 ? ` · expires in ${Math.floor(left / 3_600_000)} h` : ` · expires in ${Math.max(1, Math.ceil(left / 60_000))} min`;
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 border-b border-dotted border-warn-dot px-4 py-1.5 font-mono text-[11px] print:hidden">
+      <span className="inline-flex items-center gap-1.5 text-warn">
+        <span className="size-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
+        Unclaimed{inTime}
+      </span>
+      <span className="text-muted-foreground">The person who made it can keep it by running pokki login.</span>
     </div>
   );
 }

@@ -1,10 +1,15 @@
 import { Hono } from 'hono';
 import type { Env } from '../types.js';
+import { planFor, UNCLAIMED_TIER, type PlanLimits } from '@afa/shared';
 import {
   createCliToken,
   getUserUsage,
+  GUEST_EMAIL_SUFFIX,
+  GUEST_ERROR,
   resolveAuthUser,
 } from '../lib/auth.js';
+import { getCatalog } from '../lib/catalog.js';
+import { setPokkiRetention } from '../lib/teamBilling.js';
 import { randomHumanCode, randomToken, sha256Hex } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
 import { rateLimit } from '../lib/rateLimit.js';
@@ -73,6 +78,83 @@ authRouter.delete('/tokens/:tokenId', async (c) => {
     .bind(Date.now(), tokenId, auth.user.id)
     .run();
   return c.json({ ok: true });
+});
+
+// --- Guests: the CLI works before sign-in; pokkis stay unclaimed until `pokki login` claims them ---
+
+// Guests with nothing live left, past their retention plus a day, go. Bounded per call.
+async function deleteStaleGuests(env: Env, unclaimed: PlanLimits, now: number): Promise<void> {
+  const cutoff = now - ((unclaimed.retentionDays ?? 0) + 1) * 86_400_000;
+  const { results } = await env.DB.prepare(
+    `SELECT u.id FROM user u WHERE u.plan = ? AND u.created_at < ?
+       AND NOT EXISTS (SELECT 1 FROM pokkis p WHERE p.owner_id = u.id AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?))
+     LIMIT 20`,
+  )
+    .bind(UNCLAIMED_TIER, cutoff, now)
+    .all<{ id: string }>();
+  for (const { id } of results ?? []) {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM cli_tokens WHERE user_id = ?').bind(id),
+      env.DB.prepare('DELETE FROM user WHERE id = ?').bind(id),
+    ]);
+  }
+}
+
+authRouter.post('/guest', rateLimit('GUEST_LIMITER', 'guest'), async (c) => {
+  const { unclaimed } = await getCatalog(c.env);
+  if (!unclaimed) {
+    return c.json({ error: 'Sign in required. Run `pokki login` in your terminal or sign in on the web.', code: 'GUESTS_DISABLED' }, 403);
+  }
+  const body = (await c.req.json().catch(() => null)) as { label?: unknown } | null;
+  const label = typeof body?.label === 'string' ? body.label : 'Pokki CLI (guest)';
+  const now = Date.now();
+  await deleteStaleGuests(c.env, unclaimed, now);
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    `INSERT INTO user (id, name, email, email_verified, created_at, updated_at, plan) VALUES (?, 'Guest', ?, 0, ?, ?, ?)`,
+  )
+    .bind(id, `guest-${id}${GUEST_EMAIL_SUFFIX}`, now, now, UNCLAIMED_TIER)
+    .run();
+  const { token } = await createCliToken(c.env, id, label);
+  return c.json({ token, user: { id, name: 'Guest', email: null, plan: UNCLAIMED_TIER, guest: true }, limits: unclaimed }, 201);
+});
+
+// Moves a guest's pokkis to the signed-in caller, with the caller's retention, then removes the guest.
+authRouter.post('/claim', async (c) => {
+  const auth = await resolveAuthUser(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required. Run `pokki login`.' }, 401);
+  if (auth.user.guest) return c.json(GUEST_ERROR, 403);
+  const body = (await c.req.json().catch(() => null)) as { guestToken?: unknown } | null;
+  if (typeof body?.guestToken !== 'string' || !body.guestToken.trim()) return c.json({ error: 'Provide { guestToken }' }, 400);
+  const guest = await c.env.DB.prepare(
+    `SELECT u.id FROM cli_tokens t JOIN user u ON u.id = t.user_id
+     WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.email LIKE ?`,
+  )
+    .bind(await sha256Hex(body.guestToken.trim()), `%${GUEST_EMAIL_SUFFIX}`)
+    .first<{ id: string }>();
+  if (!guest) return c.json({ claimed: 0 });
+  // Take the guest row first so two accounts cannot both claim it; a retry by the same account resumes.
+  const marker = `claimed:${auth.user.id}`;
+  const won = await c.env.DB.prepare('UPDATE user SET plan = ?1, updated_at = ?2 WHERE id = ?3 AND plan IN (?4, ?1)')
+    .bind(marker, Date.now(), guest.id, UNCLAIMED_TIER)
+    .run();
+  if (won.meta?.changes !== 1) return c.json({ claimed: 0 });
+
+  const now = Date.now();
+  const live = `owner_id = ? AND (expires_at IS NULL OR expires_at > ?)`;
+  const row = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM pokkis WHERE deleted_at IS NULL AND ${live}`)
+    .bind(guest.id, now)
+    .first<{ n: number }>();
+  const plan = planFor(await getCatalog(c.env), { plan: auth.user.plan, productId: auth.user.planProductId });
+  await setPokkiRetention(c.env, live, [guest.id, now], plan, auth.user.id);
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE pokkis SET owner_id = ? WHERE owner_id = ?').bind(auth.user.id, guest.id),
+    c.env.DB.prepare('UPDATE OR IGNORE pokki_types SET owner_id = ? WHERE owner_id = ?').bind(auth.user.id, guest.id),
+    c.env.DB.prepare('DELETE FROM pokki_types WHERE owner_id = ?').bind(guest.id),
+    c.env.DB.prepare('DELETE FROM cli_tokens WHERE user_id = ?').bind(guest.id),
+    c.env.DB.prepare('DELETE FROM user WHERE id = ?').bind(guest.id),
+  ]);
+  return c.json({ claimed: Number(row?.n ?? 0) });
 });
 
 // --- CLI Device Authorization Flow ---
@@ -175,6 +257,7 @@ authRouter.post('/device/approve', async (c) => {
   if (!auth) {
     return c.json({ error: 'Sign in in the browser first before authorizing the CLI.' }, 401);
   }
+  if (auth.user.guest) return c.json(GUEST_ERROR, 403);
   const body = (await c.req.json().catch(() => null)) as {
     userCode?: string;
     label?: string;

@@ -1200,6 +1200,8 @@ export const ArtifactSummarySchema = z.object({
   summary: z.string().optional(),
   expiresAt: z.number().int().nullable().optional(),
   ownerId: z.string().nullable().optional(),
+  // The owner is a guest (no account yet): the pokki goes at expiresAt unless they run pokki login.
+  unclaimed: z.boolean().optional(),
   requireSignIn: z.boolean().optional(),
   renderToken: z.string().optional(),
 });
@@ -1496,6 +1498,7 @@ export interface UserProfile {
   subscriptionStatus: SubscriptionStatus | null;
   currentPeriodEnd: number | null;
   createdAt: number;
+  guest: boolean; // an unclaimed CLI guest, not a signed-in account
 }
 
 export interface AccountUsage {

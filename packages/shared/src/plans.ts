@@ -33,8 +33,12 @@ export interface CatalogPlan extends PlanLimits {
 
 export interface PlanCatalog {
   plans: CatalogPlan[];
+  unclaimed: PlanLimits | null; // guests (no account yet); null: guests are off
   fetchedAt: number;
 }
+
+// The reserved plan key of guest accounts; no Polar product may use it.
+export const UNCLAIMED_TIER = 'unclaimed';
 
 export interface PolarProductLike {
   id: string;
@@ -56,7 +60,7 @@ export interface PolarProductLike {
 const MB = 1024 * 1024;
 const count = z.coerce.number().int().positive();
 const MetaSchema = z.object({
-  tier: z.string().trim().min(1).max(40),
+  tier: z.string().trim().min(1).max(40).refine((t) => t !== UNCLAIMED_TIER, 'reserved'),
   pokki_name: z.string().trim().min(1).max(40).optional(),
   pokki_order: z.coerce.number().int().optional(),
   pokki_highlight: z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]).optional(),
@@ -139,14 +143,50 @@ export function catalogFromProducts(products: PolarProductLike[], warn: (msg: st
   return [...plans.values()].sort((a, b) => a.order - b.order || monthly(a) - monthly(b) || a.name.localeCompare(b.name));
 }
 
+// Guest limits come from the Free product's unclaimed_* metadata; whatever is not given is Free's.
+// Without unclaimed_retention_hours there are no guests.
+const UnclaimedSchema = z.object({
+  unclaimed_retention_hours: z.coerce.number().positive().max(24 * 365),
+  unclaimed_max_pokkis: count.optional(),
+  unclaimed_max_children: count.optional(),
+  unclaimed_storage_mb: count.optional(),
+  unclaimed_upload_mb: count.optional(),
+  unclaimed_ai_credits: z.coerce.number().int().min(0).optional(),
+});
+
+export function unclaimedFromProducts(products: PolarProductLike[], plans: CatalogPlan[], warn: (msg: string) => void = () => {}): PlanLimits | null {
+  const free = plans.find((p) => p.free);
+  const ids = [free?.prices.month?.productId, free?.prices.year?.productId];
+  const product = products.find((p) => ids.includes(p.id) && p.metadata?.unclaimed_retention_hours !== undefined);
+  if (!free || !product) return null;
+  const meta = UnclaimedSchema.safeParse(product.metadata);
+  if (!meta.success) {
+    warn(`Polar product ${product.id} (${product.name}): guests off, bad ${meta.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+    return null;
+  }
+  const m = meta.data;
+  return {
+    tier: UNCLAIMED_TIER,
+    name: 'Unclaimed',
+    maxArtifacts: m.unclaimed_max_pokkis ?? free.maxArtifacts,
+    maxChildrenPerPokki: m.unclaimed_max_children ?? free.maxChildrenPerPokki,
+    maxStorageBytes: m.unclaimed_storage_mb !== undefined ? m.unclaimed_storage_mb * MB : free.maxStorageBytes,
+    maxUploadBytes: m.unclaimed_upload_mb !== undefined ? m.unclaimed_upload_mb * MB : free.maxUploadBytes,
+    retentionDays: m.unclaimed_retention_hours / 24,
+    aiCreditsPerMonth: m.unclaimed_ai_credits ?? 0,
+  };
+}
+
 export function freePlan(catalog: PlanCatalog): CatalogPlan {
   const plan = catalog.plans.find((p) => p.free);
   if (!plan) throw new Error('The plan catalog has no free plan (a $0 Polar product).');
   return plan;
 }
 
-// The plan a user is on: by the Polar product they pay for, else by plan key, else Free.
-export function planFor(catalog: PlanCatalog, ref: { plan?: string | null; productId?: string | null }): CatalogPlan {
+// The plan a user is on: guests get the unclaimed limits, else by the Polar product they pay for,
+// else by plan key, else Free.
+export function planFor(catalog: PlanCatalog, ref: { plan?: string | null; productId?: string | null }): PlanLimits {
+  if (ref.plan === UNCLAIMED_TIER) return catalog.unclaimed ?? freePlan(catalog);
   return (
     (ref.productId && catalog.plans.find((p) => p.prices.month?.productId === ref.productId || p.prices.year?.productId === ref.productId)) ||
     (ref.plan && catalog.plans.find((p) => p.tier === ref.plan && !p.team)) ||

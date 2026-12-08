@@ -22,7 +22,7 @@ type Ctx = Context<{ Bindings: Env }>;
 // Keyed by caller IP plus the pokki id (when the route has one). A missing binding (unit tests,
 // older local setups) means no limit.
 export function rateLimit(
-  binding: 'PUBLIC_WRITE_LIMITER' | 'DEVICE_LIMITER' | 'KV_LIMITER',
+  binding: 'PUBLIC_WRITE_LIMITER' | 'DEVICE_LIMITER' | 'KV_LIMITER' | 'GUEST_LIMITER',
   scope: string,
   skip?: (c: Ctx) => Promise<boolean>,
 ): MiddlewareHandler<{ Bindings: Env }> {

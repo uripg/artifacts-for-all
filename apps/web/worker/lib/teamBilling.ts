@@ -6,7 +6,7 @@ import { getCatalog } from './catalog.js';
 export const ACTIVE_WORKSPACE_SQL = `EXISTS (SELECT 1 FROM workspaces w WHERE w.id = pokkis.workspace_id AND w.seats > 0)`;
 
 // Sets the expiry a plan gives on the matching pokkis, in D1 and in each pokki's object.
-export async function setPokkiRetention(env: Env, where: string, binds: unknown[], plan: PlanLimits): Promise<void> {
+export async function setPokkiRetention(env: Env, where: string, binds: unknown[], plan: PlanLimits, ownerId?: string): Promise<void> {
   const expiresAt = plan.retentionDays ? Date.now() + plan.retentionDays * 86_400_000 : null;
   await env.DB.prepare(`UPDATE pokkis SET expires_at = ? WHERE deleted_at IS NULL AND ${where}`).bind(expiresAt, ...binds).run();
   const rows = await env.DB.prepare(`SELECT id FROM pokkis WHERE deleted_at IS NULL AND ${where}`).bind(...binds).all<{ id: string }>();
@@ -16,7 +16,7 @@ export async function setPokkiRetention(env: Env, where: string, binds: unknown[
       const res = await env.ARTIFACT_DO.get(env.ARTIFACT_DO.idFromName(id)).fetch('https://do.internal/retention', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expiresAt }),
+        body: JSON.stringify({ expiresAt, ownerId }),
       });
       if (!res.ok) throw new Error(`status ${res.status}`);
     }),

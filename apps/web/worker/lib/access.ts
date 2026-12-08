@@ -1,3 +1,4 @@
+import { UNCLAIMED_TIER } from '@afa/shared';
 import type { Env } from '../types.js';
 import { type AuthContext, resolveAuthUser } from './auth.js';
 import { hmacSha256Base64, timingSafeEqualHex } from './crypto.js';
@@ -41,6 +42,7 @@ export interface PokkiAccess {
   exists: boolean;
   gated: boolean;
   role: AccessRole | null;
+  unclaimed?: boolean; // the owner is a guest
   // Set for owners and editor grants: lets the worker act with edit rights on their behalf.
   editSecret?: string;
 }
@@ -58,16 +60,18 @@ export function resolveAuthUserCached(request: Request, env: Env): Promise<AuthC
 export async function resolveAccess(env: Env, request: Request, id: string): Promise<PokkiAccess> {
   if (!env.DB) return { exists: false, gated: false, role: null };
   const row = await env.DB.prepare(
-    'SELECT owner_id, edit_secret, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL',
+    `SELECT owner_id, edit_secret, require_sign_in, (SELECT plan FROM user WHERE id = pokkis.owner_id) AS owner_plan
+     FROM pokkis WHERE id = ? AND deleted_at IS NULL`,
   )
     .bind(id)
-    .first<{ owner_id: string; edit_secret: string; require_sign_in: number }>();
+    .first<{ owner_id: string; edit_secret: string; require_sign_in: number; owner_plan: string | null }>();
   if (!row) return { exists: false, gated: false, role: null };
   const gated = Number(row.require_sign_in) === 1;
+  const unclaimed = row.owner_plan === UNCLAIMED_TIER;
   const auth = await resolveAuthUserCached(request, env);
-  if (!auth) return { exists: true, gated, role: null };
+  if (!auth) return { exists: true, gated, unclaimed, role: null };
   if (auth.user.id === row.owner_id) {
-    return { exists: true, gated, role: 'owner', editSecret: row.edit_secret };
+    return { exists: true, gated, unclaimed, role: 'owner', editSecret: row.edit_secret };
   }
   // Grants and workspace membership match the account's verified email only; the highest role wins.
   const roles = await env.DB.prepare('SELECT role FROM pokki_roles WHERE pokki_id = ? AND user_id = ?')
@@ -80,6 +84,7 @@ export async function resolveAccess(env: Env, request: Request, id: string): Pro
   return {
     exists: true,
     gated,
+    unclaimed,
     role,
     editSecret: role === 'editor' ? row.edit_secret : undefined,
   };

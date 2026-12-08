@@ -28,6 +28,10 @@ const FREE = { name: 'Free', maxArtifacts: 10, maxStorageBytes: 100 * 1024 ** 2,
 const usageOf = (plan) => (plan === 'free'
   ? { plan: 'free', activeArtifacts: 3, storageBytes: 52_000, aiCreditsUsed: 0, limits: FREE }
   : { plan: 'pro', activeArtifacts: 11, storageBytes: 1_536_000, aiCreditsUsed: 12, limits: PRO });
+// An unclaimed guest (POST /auth/guest): its limits come from the Free product's unclaimed_* metadata.
+export const GUEST_USER = { id: 'usr_guest', name: 'Guest', email: null, plan: 'unclaimed', guest: true };
+const UNCLAIMED = { ...FREE, name: 'Unclaimed', maxArtifacts: 3, retentionDays: 1 };
+const GUEST_USAGE = { plan: 'unclaimed', activeArtifacts: 1, storageBytes: 512, aiCreditsUsed: 0, limits: UNCLAIMED };
 const PLANS = [
   { tier: 'free', free: true, ...FREE },
   { tier: 'pro', prices: { month: { amount: 900 } }, ...PRO },
@@ -100,6 +104,7 @@ export async function startMock() {
     const q = u.searchParams;
     const bearer = (req.headers.authorization || '').replace(/^Bearer /, '') || null;
     const signed = bearer === 'tok_valid';
+    const guest = bearer === 'tok_guest';
     const badBearer = bearer !== null && !signed;
     if (o.routes) for (const [k, fn] of Object.entries(o.routes)) {
       const [km, kp] = k.split(' ');
@@ -131,13 +136,26 @@ export async function startMock() {
         case 'html': return [200, '<html>captive portal</html>'];
       }
     }
+    if (m === 'POST' && p === '/api/v1/auth/guest') {
+      if (o.guest === 'disabled') return [403, { error: 'Sign in required. Run `pokki login` in your terminal or sign in on the web.', code: 'GUESTS_DISABLED' }];
+      if (o.guest === 'limited') return [429, { error: 'Too many requests', code: 'RATE_LIMITED' }];
+      return [201, { token: 'tok_guest', user: GUEST_USER, limits: UNCLAIMED }];
+    }
+    if (m === 'POST' && p === '/api/v1/auth/claim') {
+      if (!bearer) return [401, { error: 'Sign in required.' }];
+      if (guest) return [403, { error: 'Sign in with `pokki login` to claim pokkis.' }];
+      if (o.claimFail) return [503, { error: 'Service unavailable' }];
+      return [200, { claimed: body.guestToken === 'tok_guest' ? 2 : 0 }];
+    }
     if (m === 'GET' && p === '/api/v1/auth/me') {
+      if (guest) return [200, { user: GUEST_USER, usage: GUEST_USAGE, providers: { github: true } }];
       return [200, signed ? { user: USER, usage: usageOf(o.plan ?? 'pro'), providers: { github: true } } : { user: null, usage: null, providers: { github: true } }];
     }
     if (m === 'GET' && p === '/api/v1/billing/plans') return [200, { plans: PLANS }];
     if (m === 'GET' && p === '/api/v1/me/pokkis') {
-      if (!signed) return [401, { error: 'Sign in required.' }];
       const hour = Math.ceil(Date.now() / HOUR) * HOUR; // same value in both runs, and still "3d" left
+      if (guest) return [200, { pokkis: [{ id: IDS.DOC, type: 'doc', title: 'Spec', url: origin() + '/p/' + IDS.DOC, editUrl: origin() + '/p/' + IDS.DOC + '#edit=sec', storageBytes: 512, expiresAt: hour + 20 * HOUR, createdAt: T0, updatedAt: T0 }], usage: GUEST_USAGE }];
+      if (!signed) return [401, { error: 'Sign in required.' }];
       const all = Object.values(st.arts).filter((a) => !a.child).map((a) => ({
         id: a.id, type: a.type, title: a.title, url: origin() + '/p/' + a.id, editUrl: origin() + '/p/' + a.id + '#edit=sec',
         storageBytes: a.type === 'app' ? 20480 : 512, expiresAt: a.id === IDS.DOC ? hour + 2.5 * DAY : a.id === IDS.DOC2 ? hour - 2 * DAY : null,
@@ -181,14 +199,15 @@ export async function startMock() {
 
     // --- artifacts --------------------------------------------------------------------------
     if (m === 'POST' && p === '/api/v1/artifacts') {
-      if (!signed) return [401, { error: 'Sign in required. Run `pokki login` in your terminal or sign in on the web.' }];
+      if (!signed && !guest) return [401, { error: 'Sign in required. Run `pokki login` in your terminal or sign in on the web.' }];
       if (o.quota) return [402, { error: 'Plan limit reached (10/10 Pokkis on Free). Upgrade at ' + origin() + '/pricing.', code: 'QUOTA_EXCEEDED', upgradeUrl: origin() + '/pricing' }];
       const n = ++st.created;
       const nid = id('aaaa000' + n, n);
       const a = { id: nid, type: body.type, title: body.title, data: body.data ?? null, version: 1, updatedAt: T0 };
       st.arts[nid] = a;
       st.writeTokens.add('pk_new_' + n);
-      const expiresAt = o.plan === 'free' ? Math.ceil(Date.now() / HOUR) * HOUR + 2.5 * DAY : null;
+      // Guests: under a day left ("1d"); o.expiresAt pins it where stdout prints the raw value.
+      const expiresAt = o.expiresAt ?? (guest ? Math.ceil(Date.now() / HOUR) * HOUR + 20 * HOUR : o.plan === 'free' ? Math.ceil(Date.now() / HOUR) * HOUR + 2.5 * DAY : null);
       return [201, { id: nid, url: origin() + '/p/' + nid, editUrl: origin() + '/p/' + nid + '#edit=sec_new_' + n, writeToken: 'pk_new_' + n, editSecret: 'sec_new_' + n, expiresAt, artifact: summary(a) }];
     }
     r = p.match(/^\/api\/v1\/artifacts\/([^/]+)(\/.*)?$/);

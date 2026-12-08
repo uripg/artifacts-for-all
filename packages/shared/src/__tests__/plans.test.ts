@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogFromProducts, freePlan, planFor, teamLimits, type PolarProductLike } from '../plans.js';
+import { catalogFromProducts, freePlan, planFor, teamLimits, unclaimedFromProducts, type PolarProductLike } from '../plans.js';
 
 const meta = { pokki_max_pokkis: 15, pokki_storage_mb: 250, pokki_upload_mb: 10, pokki_max_children: 100 };
 const products: PolarProductLike[] = [
@@ -49,12 +49,46 @@ describe('plan catalog from Polar products', () => {
   });
 
   it('resolves a user by product, then plan key, else Free; teams scale per seat', () => {
-    const catalog = { plans: catalogFromProducts(products), fetchedAt: 0 };
+    const catalog = { plans: catalogFromProducts(products), unclaimed: null, fetchedAt: 0 };
     expect(planFor(catalog, { productId: 'p-y' }).tier).toBe('pro');
     expect(planFor(catalog, { plan: 'pro' }).tier).toBe('pro');
     expect(planFor(catalog, { plan: 'maker' }).tier).toBe('free'); // a plan no longer in Polar
     expect(planFor(catalog, { plan: 'team' }).tier).toBe('free'); // a person is never on the seat plan
     expect(teamLimits(catalog, 3)).toMatchObject({ maxArtifacts: 3000, maxStorageBytes: 3 * 250 * 1024 * 1024 });
-    expect(() => freePlan({ plans: [], fetchedAt: 0 })).toThrow(/no free plan/);
+    expect(() => freePlan({ plans: [], unclaimed: null, fetchedAt: 0 })).toThrow(/no free plan/);
+  });
+
+  it('reads guest limits from the Free product, falling back to Free values; none without retention hours', () => {
+    const free = products[2]!;
+    const withMeta = (m: Record<string, unknown>) => [{ ...free, metadata: { ...free.metadata, ...m } }, products[0]!];
+    const of = (m: Record<string, unknown>, warn?: (w: string) => void) => {
+      const ps = withMeta(m);
+      return unclaimedFromProducts(ps, catalogFromProducts(ps), warn);
+    };
+    expect(of({ unclaimed_retention_hours: '36', unclaimed_max_pokkis: 3, unclaimed_ai_credits: 2 })).toEqual({
+      tier: 'unclaimed', name: 'Unclaimed', maxArtifacts: 3, maxChildrenPerPokki: 100,
+      maxStorageBytes: 250 * 1024 * 1024, maxUploadBytes: 10 * 1024 * 1024, retentionDays: 1.5, aiCreditsPerMonth: 2,
+    });
+    expect(of({ unclaimed_retention_hours: 24, unclaimed_storage_mb: 5, unclaimed_upload_mb: 1, unclaimed_max_children: 4 })).toMatchObject({
+      maxStorageBytes: 5 * 1024 * 1024, maxUploadBytes: 1024 * 1024, maxChildrenPerPokki: 4, aiCreditsPerMonth: 0,
+    });
+    expect(of({})).toBeNull();
+    const warnings: string[] = [];
+    expect(of({ unclaimed_retention_hours: 'soon' }, (w) => warnings.push(w))).toBeNull();
+    expect(warnings[0]).toMatch(/unclaimed_retention_hours/);
+    // Only the Free product counts: metadata on a paid product gives no guests.
+    const paid = { ...products[0]!, metadata: { ...products[0]!.metadata, unclaimed_retention_hours: 24 } };
+    expect(unclaimedFromProducts([free, paid], catalogFromProducts([free, paid]))).toBeNull();
+  });
+
+  it("reserves the 'unclaimed' key and resolves guests to the unclaimed limits, or Free when there are none", () => {
+    const warnings: string[] = [];
+    const squatter = { ...products[0]!, id: 'sq', metadata: { ...products[0]!.metadata, tier: 'unclaimed' } };
+    expect(catalogFromProducts([products[2]!, squatter], (w) => warnings.push(w)).map((p) => p.tier)).toEqual(['free']);
+    expect(warnings[0]).toMatch(/sq .* skipped: tier/);
+    const plans = catalogFromProducts(products);
+    const unclaimed = { ...plans[0]!, tier: 'unclaimed', name: 'Unclaimed', retentionDays: 1 };
+    expect(planFor({ plans, unclaimed, fetchedAt: 0 }, { plan: 'unclaimed' })).toBe(unclaimed);
+    expect(planFor({ plans, unclaimed: null, fetchedAt: 0 }, { plan: 'unclaimed' }).tier).toBe('free');
   });
 });

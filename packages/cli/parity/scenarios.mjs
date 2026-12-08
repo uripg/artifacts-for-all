@@ -15,6 +15,7 @@ const BARE = { url: '{URL}', tokens: {} };
 const SIGNED_BARE = { ...SIGNED, tokens: {} };
 const REVOKED = { url: '{URL}', accessToken: 'tok_revoked', user: USER, tokens: tokensFor(DOC) };
 const DOWN = { ...SIGNED, url: '{DOWN}' };
+const GUEST = { url: '{URL}', accessToken: 'tok_guest', guest: true, user: { id: 'usr_guest', email: null, name: 'Guest', plan: 'unclaimed' }, tokens: {} };
 const STALE = (cfg) => ({ ...cfg, tokens: { ...cfg.tokens, [DOC]: { writeToken: 'pk_stale', editSecret: 'x' } } });
 
 const FILES = {
@@ -91,6 +92,10 @@ add(
   S('logout', ['logout']),
   S('logout-env-token', ['logout'], { env: { POKKI_TOKEN: 'tok_valid' } }),
   S('logout-noconfig', ['logout'], { config: undefined, env: { POKKI_URL: '{URL}' } }),
+  S('logout-guest', ['logout'], { config: GUEST }),
+  S('login-claims-guest', ['login'], { ...LOGIN, config: GUEST, env: {} }),
+  S('login-claim-fails-keeps-login', ['login'], { ...LOGIN, config: GUEST, env: {}, mock: { claimFail: true } }),
+  S('login-retries-claim', ['login'], { ...LOGIN, config: { ...SIGNED_BARE, unclaimedToken: 'tok_guest' }, env: {} }),
 );
 
 // --- account: whoami, usage, list, upgrade -----------------------------------------------------
@@ -105,6 +110,7 @@ add(
   S('whoami-revoked-env-token', ['whoami'], { config: BARE, env: { POKKI_TOKEN: 'tok_bad' } }),
   S('whoami-env-token', ['whoami'], { config: undefined, env: { POKKI_URL: '{URL}', POKKI_TOKEN: 'tok_valid' } }),
   S('whoami-network-down', ['whoami'], { config: DOWN }),
+  S('whoami-guest', ['whoami'], { config: GUEST }),
   S('usage', ['usage']),
   S('usage-json', ['usage', '--json']),
   S('list', ['list']),
@@ -112,6 +118,7 @@ add(
   S('list-empty', ['list'], { mock: { noPokkis: true } }),
   S('list-signed-out', ['list'], { config: BARE }),
   S('list-revoked', ['list'], { config: REVOKED }),
+  S('list-guest', ['list'], { config: GUEST }),
   S('upgrade', ['upgrade'], { browser: true }),
   S('upgrade-tier', ['upgrade', 'pro plus'], { browser: true }),
   S('upgrade-flag-only', ['upgrade', '--json'], { browser: true }),
@@ -140,6 +147,11 @@ add(
   S('create-with-design-pin-missing', ['create', 'app', '--title', 'Pinned', '--design', DS, '--pin', '9'], { unordered: true }),
   S('create-quota', ['create', 'doc', '--title', 'x'], { mock: { quota: true } }),
   S('create-signed-out', ['create', 'doc', '--title', 'x'], { config: ANON }),
+  S('create-as-guest', ['create', 'doc', '--title', 'x'], { config: BARE }),
+  S('create-guest-again', ['create', 'doc', '--title', 'x'], { config: GUEST }),
+  S('create-guest-json', ['create', 'doc', '--title', 'J', '--json'], { config: BARE, mock: { expiresAt: 1765086400000 } }),
+  S('create-guest-disabled', ['create', 'doc', '--title', 'x'], { config: BARE, mock: { guest: 'disabled' } }),
+  S('create-guest-rate-limited', ['create', 'doc', '--title', 'x'], { config: BARE, mock: { guest: 'limited' } }),
   S('create-env-token-not-saved', ['create', 'doc', '--title', 'x'], { config: ANON, env: { POKKI_TOKEN: 'tok_valid' } }),
   S('create-uses-cached-name', ['create', 'doc'], { config: { ...SIGNED, user: { ...USER, name: 'Cached Name' } } }),
   S('create-no-user-name', ['create', 'doc'], { config: { ...SIGNED, user: undefined } }),
@@ -521,6 +533,9 @@ add(
   T('list-empty', ['list'], { mock: { noPokkis: true } }),
   T('create', ['create', 'doc', '--title', 'Styled']),
   T('create-free', ['create', 'doc', '--title', 'Styled'], { mock: { plan: 'free' } }),
+  T('create-as-guest', ['create', 'doc', '--title', 'Styled'], { config: BARE }),
+  T('home-guest', [], { config: GUEST }),
+  T('whoami-guest', ['whoami'], { config: GUEST, unordered: true }),
   T('push', ['push', DOC, '--file', 'doc.md']),
   T('patch', ['patch', DOC, '--find', 'quick', '--replace', 'slow']),
   T('reply', ['reply', DOC, 'c1', '--body', 'ok']),

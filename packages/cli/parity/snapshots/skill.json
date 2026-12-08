@@ -13,6 +13,8 @@
     "pokki usage            # check active Pokkis, R2 storage quota, and plan tier",
     "```",
     "",
+    "No sign-in needed to start: without `pokki login`, `pokki create` makes an **unclaimed** pokki that expires (about a day) and prints a line on stderr saying so. Relay that line to the human: `pokki login` claims every unclaimed pokki for their account, and they then keep its plan's retention.",
+    "",
     "All commands accept `--json` for structured JSON output.",
     "",
     "No terminal (claude.ai, Claude desktop)? Add `https://pokki.me/mcp` as a custom connector. Its tools (`create`, `get`, `edit`, `patch`, `comments`, `listen`, `say`) take the same arguments as the commands below and answer the same way.",

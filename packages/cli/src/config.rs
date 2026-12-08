@@ -17,6 +17,10 @@ pub struct Config {
     pub user: Option<Value>,
     /// pokki id -> {writeToken?, editSecret?}
     pub tokens: Map<String, Value>,
+    /// The file's accessToken is an unclaimed guest's (never set for POKKI_TOKEN).
+    pub guest: bool,
+    /// A guest token whose claim failed at login: the next `pokki login` retries it.
+    pub unclaimed_token: Option<String>,
     /// The accessToken read from the file, written back when POKKI_TOKEN is the one in use.
     file_access_token: Option<Value>,
 }
@@ -29,6 +33,11 @@ impl Config {
             .get(key)?
             .as_str()
             .filter(|s| !s.is_empty())
+    }
+
+    /// Signed in as an unclaimed guest (POKKI_TOKEN, when set, is the token in use instead).
+    pub fn is_guest(&self) -> bool {
+        self.guest && env("POKKI_TOKEN").is_none()
     }
 
     /// The saved write token of a pokki, when set and non-empty.
@@ -81,6 +90,8 @@ pub fn load_config() -> Config {
             Some(Value::Object(t)) => t,
             _ => Map::new(),
         },
+        guest: stored.get("guest") == Some(&Value::Bool(true)),
+        unclaimed_token: s(stored.get("unclaimedToken")),
         file_access_token: stored.remove("accessToken"),
     }
 }
@@ -101,6 +112,12 @@ pub fn save_config(cfg: &Config) -> Result<()> {
     out.insert("url".into(), Value::String(cfg.url.clone()));
     if let Some(a) = access {
         out.insert("accessToken".into(), a);
+    }
+    if cfg.guest {
+        out.insert("guest".into(), Value::Bool(true));
+    }
+    if let Some(t) = &cfg.unclaimed_token {
+        out.insert("unclaimedToken".into(), Value::String(t.clone()));
     }
     if let Some(u) = &cfg.user {
         out.insert("user".into(), u.clone());

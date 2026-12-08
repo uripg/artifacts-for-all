@@ -1,0 +1,25 @@
+{
+  "exit": 0,
+  "stdout": [
+    "Signed out of Pokki CLI.",
+    ""
+  ],
+  "stderr": [
+    "Your unclaimed pokkis stay reachable only by their links until they expire; sign in with `pokki login` instead of logging out to keep them.",
+    ""
+  ],
+  "requests": [],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

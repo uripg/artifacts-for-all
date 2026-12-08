@@ -68,6 +68,7 @@ fn ui_call(f: &str, a: &[Value]) -> Value {
             saved_to: s(&o["savedTo"]),
             expires_in: s(&o["expiresIn"]),
             plan: s(&o["plan"]),
+            guest: false,
         }),
         "listScreen" => ui::list_screen(a[0].as_array().unwrap(), &a[1], n(&a[2])),
         "usageScreen" => ui::usage_screen(s(&o["name"]), s(&o["tier"]), &o["usage"], &o["plans"]),

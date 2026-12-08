@@ -1,0 +1,48 @@
+{
+  "exit": 0,
+  "stdout": [
+    "\r",
+    "  \u001b[1mGuest (unclaimed)\u001b[0m  \u001b[48;5;190m\u001b[38;5;232m\u001b[1m UNCLAIMED \u001b[0m\r",
+    "\r",
+    "  pokkis       \u001b[38;5;190m●●●●●●●●●●\u001b[0m\u001b[38;5;240m○○○○○○○○○○○○○○○○○○○○\u001b[0m   1 / 3        \u001b[38;5;247m33%\u001b[0m\r",
+    "  storage      \u001b[38;5;190m●\u001b[0m\u001b[38;5;240m○○○○○○○○○○○○○○○○○○○○○○○○○○○○○\u001b[0m   0.0 / 100 MB \u001b[38;5;247m0%\u001b[0m\r",
+    "  max upload   10 MB a file\r",
+    "  keeps        \u001b[38;5;190m1 day\u001b[0m \u001b[38;5;247m· new pokkis expire after 1 day on Unclaimed\u001b[0m\r",
+    "\r",
+    "  \u001b[38;5;190m●\u001b[0m \u001b[38;5;247mUnclaimed pokkis expire. Run `pokki login` to keep them.\u001b[0m\r",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/auth/me",
+      "  authorization: Bearer tok_guest"
+    ],
+    [
+      "GET /api/v1/billing/plans"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_guest\",",
+        "  \"guest\": true,",
+        "  \"user\": {",
+        "    \"id\": \"usr_guest\",",
+        "    \"email\": null,",
+        "    \"name\": \"Guest\",",
+        "    \"plan\": \"unclaimed\"",
+        "  },",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: Too many new guests from this network. Try again in a minute, or run `pokki login`.",
+    ""
+  ],
+  "requests": [
+    [
+      "POST /api/v1/auth/guest",
+      "  content-type: application/json",
+      "  body: {\"label\":\"<HOSTNAME> (linux)\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

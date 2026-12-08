@@ -5,6 +5,7 @@ import { resolveAppOrigin } from '../lib/origin.js';
 import { createPlanCheckout, createTeamCheckout, findTeamProduct, isPaying } from '../lib/teamBilling.js';
 import { getCatalog } from '../lib/catalog.js';
 import { planOfProduct } from '../lib/betterAuth.js';
+import { GUEST_ERROR } from '../lib/auth.js';
 
 export const billingRouter = new Hono<{ Bindings: Env }>();
 
@@ -18,6 +19,7 @@ billingRouter.get('/plans', async (c) => {
 billingRouter.post('/checkout', async (c) => {
   const auth = await resolveAuthUserCached(c.req.raw, c.env);
   if (!auth) return c.json({ error: 'Sign in required.' }, 401);
+  if (auth.user.guest) return c.json(GUEST_ERROR, 403);
   const body = (await c.req.json().catch(() => null)) as { productId?: unknown } | null;
   const productId = typeof body?.productId === 'string' ? body.productId : '';
   const plan = planOfProduct((await getCatalog(c.env)).plans, productId);
@@ -45,6 +47,7 @@ billingRouter.post('/checkout', async (c) => {
 billingRouter.post('/team-checkout', async (c) => {
   const auth = await resolveAuthUserCached(c.req.raw, c.env);
   if (!auth) return c.json({ error: 'Sign in required.' }, 401);
+  if (auth.user.guest) return c.json(GUEST_ERROR, 403);
   const body = (await c.req.json().catch(() => null)) as { workspaceId?: unknown; seats?: unknown; interval?: unknown } | null;
   const workspaceId = typeof body?.workspaceId === 'string' ? body.workspaceId : '';
   const seats = Number(body?.seats);

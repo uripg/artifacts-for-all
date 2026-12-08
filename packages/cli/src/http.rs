@@ -209,6 +209,7 @@ pub fn signed_out(cfg: &mut Config) -> CliError {
     }
     cfg.access_token = None;
     cfg.user = None;
+    cfg.guest = false;
     if let Err(e) = save_config(cfg) {
         return e;
     }
