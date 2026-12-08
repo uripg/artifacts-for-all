@@ -29,6 +29,10 @@
       "bucket_name": "artifacts-for-all-media"
     }
   ],
+  "ratelimits": [
+    { "name": "PUBLIC_WRITE_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
+    { "name": "DEVICE_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

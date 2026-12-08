@@ -50,6 +50,7 @@ import {
 // Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
 const trustedHeaders = new WeakSet<Headers>();
 import { randomToken, sha256Hex } from '../lib/crypto.js';
+import { rateLimit } from '../lib/rateLimit.js';
 import { resolveAppOrigin } from '../lib/origin.js';
 
 function isAllowedMimeType(mime: string): boolean {
@@ -393,6 +394,12 @@ const accessGate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
 };
 apiRouter.use('/artifacts/:id', accessGate);
 apiRouter.use('/artifacts/:id/*', accessGate);
+
+// Public writes are throttled; owners and editors signed in through the API are not.
+const publicWriteLimit = (scope: string) =>
+  rateLimit('PUBLIC_WRITE_LIMITER', scope, async (c) =>
+    roleAllows((await resolveAccess(c.env, c.req.raw, c.req.param('id') ?? '')).role, 'editor'),
+  );
 
 apiRouter.get('/me/pokkis', async (c) => {
   const auth = await resolveAuthUser(c.req.raw, c.env);
@@ -1086,7 +1093,7 @@ apiRouter.get('/artifacts/:id/form/responses', async (c) => {
   return forwardToDo(stub, '/form/responses', 'GET', headers);
 });
 
-apiRouter.post('/artifacts/:id/form/responses', async (c) => {
+apiRouter.post('/artifacts/:id/form/responses', publicWriteLimit('form'), async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
@@ -1281,7 +1288,7 @@ apiRouter.get('/artifacts/:id/comments', async (c) => {
   return forwardToDo(stub, `/comments${unresolved}`, 'GET', headers);
 });
 
-apiRouter.post('/artifacts/:id/comments', async (c) => {
+apiRouter.post('/artifacts/:id/comments', publicWriteLimit('comment'), async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);

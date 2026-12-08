@@ -3,6 +3,8 @@ export interface Env {
   MEDIA_BUCKET: R2Bucket;
   DB: D1Database;
   ASSETS: Fetcher;
+  PUBLIC_WRITE_LIMITER?: RateLimit;
+  DEVICE_LIMITER?: RateLimit;
   APP_ORIGIN: string;
   SANDBOX_ORIGIN: string;
   BETTER_AUTH_SECRET?: string;

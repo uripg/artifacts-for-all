@@ -7,6 +7,7 @@ import {
 } from '../lib/auth.js';
 import { randomHumanCode, randomToken } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
+import { rateLimit } from '../lib/rateLimit.js';
 
 export const authRouter = new Hono<{ Bindings: Env }>();
 
@@ -81,6 +82,8 @@ authRouter.delete('/tokens/:tokenId', async (c) => {
 });
 
 // --- CLI Device Authorization Flow ---
+
+authRouter.use('/device/*', rateLimit('DEVICE_LIMITER', 'device'));
 
 authRouter.post('/device/start', async (c) => {
   const now = Date.now();
