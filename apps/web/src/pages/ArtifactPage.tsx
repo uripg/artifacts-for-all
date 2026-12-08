@@ -24,13 +24,9 @@ import {
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { useUndoHistory } from '../lib/history.js';
 
-const UNDO_COLLECTIONS: Partial<Record<ArtifactView['type'], readonly string[]>> = {
-  canvas: ['pages', 'nodes', 'edges'],
-  board: ['columns', 'cards'],
-  slides: ['slides'],
-  dashboard: ['widgets', 'datasets', 'filters'],
-  form: ['fields'],
-};
+// Undo covers every field of every type (view state aside), except doc and sheet: TipTap and
+// Univer keep their own undo inside the editor, and two histories would fight.
+const NATIVE_UNDO: ReadonlySet<ArtifactView['type']> = new Set(['doc', 'sheet']);
 import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -366,8 +362,7 @@ export function ArtifactPage({
   useEffect(() => {
     dataRef.current = artifact?.data ?? null;
   }, [artifact?.data]);
-  const undoColls = artifact ? UNDO_COLLECTIONS[artifact.type] : undefined;
-  const undoEnabled = Boolean(undoColls && artifact?.canEdit);
+  const undoEnabled = Boolean(artifact && !NATIVE_UNDO.has(artifact.type) && artifact.canEdit);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     if (!note) return;
@@ -375,7 +370,7 @@ export function ArtifactPage({
     return () => clearTimeout(t);
   }, [note]);
   const history = useUndoHistory({
-    colls: undoColls ?? [],
+    colls: '*',
     getData: () => dataRef.current,
     onNote: setNote,
     apply: async (ops, label) => {

@@ -56,6 +56,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Field, FieldLabel } from '@/components/ui/field';
+import { useFlowViewKeys } from '../../lib/viewKeys.js';
+import { useSelectionCommands } from '../../lib/selectionKeys.js';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -420,6 +422,35 @@ function DiagramCanvasInner({
     setAddNodeOpen(false);
   };
 
+  // Keys (T-049/T-050), as on the canvas: zoom and fit, Escape, Delete, duplicate, arrows nudge, Tab steps.
+  useFlowViewKeys(
+    rf,
+    selectedNode
+      ? () => rf.fitBounds({ x: selectedNode.x, y: selectedNode.y, width: selectedNode.width || 220, height: selectedNode.height || 90 }, { padding: 0.35, duration: 350 })
+      : undefined,
+  );
+  useSelectionCommands({
+    enabled: canEdit,
+    hasSelection: Boolean(selectedNode || selectedEdge),
+    clear: () => selectNode(null),
+    remove: handleDeleteSelection,
+    duplicate: () => {
+      if (!selectedNode) return;
+      const copy: DiagramNode = { ...selectedNode, id: `node-${Date.now().toString(36)}`, x: selectedNode.x + 40, y: selectedNode.y + 40 };
+      onChange({ ...data, nodes: [...data.nodes, copy] }, { checkpoint: true, message: `Duplicated ${selectedNode.label}` });
+      selectNode(copy);
+    },
+    nudge: (dx, dy) => {
+      if (!selectedNode) return;
+      onChange({ ...data, nodes: data.nodes.map((n) => (n.id === selectedNode.id ? { ...n, x: n.x + dx, y: n.y + dy } : n)) });
+    },
+    step: (dir) => {
+      if (!data.nodes.length) return;
+      const at = data.nodes.findIndex((n) => n.id === selectedNodeId);
+      selectNode(data.nodes[(at + dir + data.nodes.length) % data.nodes.length]!);
+    },
+  });
+
   const buildMenuItems = (): ContextMenuEntry[] => {
     const label = selectedNode
       ? selectedNode.label
@@ -487,6 +518,7 @@ function DiagramCanvasInner({
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
+        disableKeyboardA11y // arrows nudge through the app's keys; React Flow's own would move nodes twice
         nodeTypes={nodeTypes}
         onNodesChange={handleNodesChange}
         onNodeClick={(_e, n) => {

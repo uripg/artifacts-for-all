@@ -84,6 +84,7 @@ import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
 import { DotIcon } from '@/components/brand/dots';
 import { editSource, pickedAnchor, type InPlaceMessage, type Picked } from '../../lib/picker.js';
 import { freshCopies, readClip, shiftOrder, writeClip } from '../../lib/clipboard.js';
+import { useFlowViewKeys } from '../../lib/viewKeys.js';
 import { useSelectionCommands } from '../../lib/selectionKeys.js';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { KeyHint } from '../../components/CommandCenter.js';
@@ -1143,33 +1144,9 @@ function CanvasInner({
     setSelectedFlowId(`page:${page.id}`);
     rf.fitBounds({ x: page.x, y: page.y, width: page.width, height: page.height }, { padding: 0.12, duration: 400 });
   };
-  const anyInput = { ignoreInputs: false } as const; // the canvas owns zoom, even from a field
-  useHotkey(viewKeys['view.zoomIn'], () => void rf.zoomIn({ duration: 150 }), anyInput);
-  useHotkey(viewKeys['view.zoomOut'], () => void rf.zoomOut({ duration: 150 }), anyInput);
-  useHotkey(viewKeys['view.zoomReset'], () => void rf.zoomTo(1, { duration: 150 }), anyInput);
-  // The other keys browsers zoom with (Mod+Shift+=, numpad): the canvas zooms instead of the page.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const act =
-        e.code === 'NumpadAdd' || (e.code === 'Equal' && e.shiftKey) ? 'in'
-        : e.code === 'NumpadSubtract' || (e.code === 'Minus' && e.shiftKey) ? 'out'
-        : e.code === 'Numpad0' ? 'reset'
-        : null;
-      if (!act) return;
-      e.preventDefault();
-      if (act === 'in') void rf.zoomIn({ duration: 150 });
-      else if (act === 'out') void rf.zoomOut({ duration: 150 });
-      else void rf.zoomTo(1, { duration: 150 });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [rf]);
-  useHotkey(viewKeys['view.fitAll'], () => void rf.fitView({ padding: 0.12, duration: 300 }));
-  useHotkey(
-    viewKeys['view.fitSelection'],
-    () => void rf.fitView({ nodes: selectedFlowIds.map((id) => ({ id })), padding: 0.2, duration: 300 }),
-    { enabled: selectedFlowIds.length > 0 },
+  useFlowViewKeys(
+    rf,
+    selectedFlowIds.length ? () => void rf.fitView({ nodes: selectedFlowIds.map((id) => ({ id })), padding: 0.2, duration: 300 }) : undefined,
   );
   useHotkey(viewKeys['view.hand'], () => setTool('hand'));
   useHotkey(viewKeys['view.select'], () => setTool('select'));

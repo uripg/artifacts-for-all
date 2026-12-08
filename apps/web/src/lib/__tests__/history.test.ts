@@ -96,4 +96,29 @@ describe('undo history (T-047)', () => {
     const linked = { ...added, edges: [{ id: 'e1', source: 'a', target: 'b' }] };
     expect(stepOps(add, linked, 'undo')).toEqual({ ops: [], conflicts: ['e1'] });
   });
+
+  it('covers every field of any type: plain fields, files by path, view state left out', () => {
+    // a diagram: direction is a plain field, nodes by id
+    const d0 = { diagramKind: 'architecture', direction: 'LR', nodes: [{ id: 'n1', x: 0 }], edges: [], flowSteps: [] };
+    const d1 = { ...d0, direction: 'TB', nodes: [{ id: 'n1', x: 50 }] };
+    const s = diffStep(d0, d1, '*')!;
+    expect(s.changes.map((c) => `${c.coll}/${c.id}`).sort()).toEqual(['direction/*', 'nodes/n1']);
+    expect(apply(d1, stepOps(s, d1, 'undo').ops)).toEqual(d0);
+    expect(apply(d0, stepOps(s, d0, 'redo').ops)).toEqual(d1);
+    // an app: files keyed by path; the active preset is view state
+    const a0 = { files: [{ path: 'index.html', language: 'html', content: 'a' }], entryFile: 'index.html', activePresetId: 'p1' };
+    const a1 = { ...a0, files: [...a0.files, { path: 'x.css', language: 'css', content: 'b' }], activePresetId: 'p2' };
+    const sa = diffStep(a0, a1, '*')!;
+    expect(sa.changes.map((c) => `${c.coll}/${c.id}`)).toEqual(['files/x.css']);
+    expect(apply(a1, stepOps(sa, a1, 'undo').ops)).toEqual({ ...a0, activePresetId: 'p2' });
+    // a review summary typed while someone else changed it: skipped, not overwritten
+    const r0 = { summary: 'a', status: 'draft' };
+    const sr = diffStep(r0, { ...r0, summary: 'ab' }, '*')!;
+    expect(stepOps(sr, { ...r0, summary: 'THEIRS' }, 'undo').conflicts).toEqual(['summary']);
+    // a field that did not exist before is removed again; falsy values still count
+    const f0 = { fields: [], closed: false };
+    const f1 = { fields: [], closed: true, submitLabel: '' };
+    const sf = diffStep(f0, f1, '*')!;
+    expect(apply(f1, stepOps(sf, f1, 'undo').ops)).toEqual(f0);
+  });
 });
