@@ -1172,6 +1172,7 @@ export const CommentSchema = z.object({
   parentId: z.string().optional(),
   resolved: z.boolean(),
   createdAt: z.number().int(),
+  mentions: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 });
 export type ArtifactComment = z.infer<typeof CommentSchema>;
 
@@ -1234,6 +1235,8 @@ export const CreateCommentRequestSchema = z.object({
   body: z.string().min(1).max(8000),
   anchor: CommentAnchorSchema.optional(),
   parentId: z.string().optional(),
+  // People with access (user ids, checked by the server) or 'agent', which also asks the listening agent.
+  mentions: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(80) })).max(20).optional(),
 });
 export type CreateCommentRequest = z.infer<typeof CreateCommentRequestSchema>;
 

@@ -192,6 +192,10 @@ export class ArtifactDO extends DurableObject<Env> {
           value TEXT NOT NULL,
           updated_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS comment_mentions (
+          comment_id TEXT PRIMARY KEY,
+          mentions_json TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS db_rows (
           collection TEXT NOT NULL, id TEXT NOT NULL, author_id TEXT, author_name TEXT,
           data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
@@ -568,6 +572,9 @@ export class ArtifactDO extends DurableObject<Env> {
   }
 
   private getAllComments(): ArtifactComment[] {
+    const mentions = new Map(
+      this.sql.exec<{ comment_id: string; mentions_json: string }>('SELECT comment_id, mentions_json FROM comment_mentions').toArray().map((r) => [r.comment_id, JSON.parse(r.mentions_json) as Array<{ id: string; name: string }>]),
+    );
     return this.sql
       .exec<{
         id: string;
@@ -589,6 +596,7 @@ export class ArtifactDO extends DurableObject<Env> {
         parentId: row.parent_id ?? undefined,
         resolved: row.resolved === 1,
         createdAt: row.created_at,
+        ...(mentions.has(row.id) ? { mentions: mentions.get(row.id) } : {}),
       }));
   }
 
@@ -1898,6 +1906,16 @@ export class ArtifactDO extends DurableObject<Env> {
         parsed.parentId ?? null,
         now,
       );
+      // The worker checked mentions against the people with access; 'agent' asks the listening agent too.
+      if (parsed.mentions?.length) {
+        this.sql.exec('INSERT INTO comment_mentions (comment_id, mentions_json) VALUES (?, ?)', id, JSON.stringify(parsed.mentions));
+        const role = request.headers.get(ASKER_ROLE_HEADER);
+        if (parsed.mentions.some((m) => m.id === 'agent') && this.mayAsk(role)) {
+          const seq = Number(this.getMeta('ask_seq') || '0') + 1;
+          this.setMeta('ask_seq', String(seq));
+          this.deliverAsk(this.addAsk(`a${seq}`, identity.author, role, parsed.body.replace(/@agent\b\s*/gi, '').trim() || parsed.body, anchorAddress(parsed.anchor) ?? null));
+        }
+      }
       const comments = this.getAllComments();
       const created = comments.find((c) => c.id === id)!;
       this.bumpViewRev();

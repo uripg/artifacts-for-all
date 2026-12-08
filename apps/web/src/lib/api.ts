@@ -250,6 +250,21 @@ export async function getDesignConsumers(id: string): Promise<{ count: number; c
   return data;
 }
 
+export type Person = { id: string; name: string };
+
+/** People who can be @-mentioned (owner, grants, workspace members) plus 'agent'; empty without access. */
+export async function listPeople(id: string): Promise<Person[]> {
+  const res = await fetch(`/api/v1/artifacts/${id}/people`, { credentials: 'same-origin' });
+  if (!res.ok) return [];
+  return ((await res.json()) as { people: Person[] }).people;
+}
+
+/** The "@name" being typed just before the caret, or null. */
+export function mentionQuery(text: string, caret: number): string | null {
+  const m = /(?:^|\s)@([\p{L}\p{N}._-]*)$/u.exec(text.slice(0, caret));
+  return m ? m[1]! : null;
+}
+
 export async function listVersions(id: string): Promise<VersionSummary[]> {
   const res = await fetch(`/api/v1/artifacts/${id}/versions`);
   const data = await res.json();
@@ -336,6 +351,7 @@ export async function postComment(
     body: string;
     anchor?: CommentAnchor;
     parentId?: string;
+    mentions?: Array<{ id: string; name: string }>;
   },
   editSecret?: string | null,
 ): Promise<ArtifactComment> {

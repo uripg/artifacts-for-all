@@ -234,10 +234,15 @@ interface Comment {
   body: string;
   resolved: boolean;
   parentId?: string;
+  mentions?: Array<{ id: string; name: string }>;
 }
 
 function commentLine(c: Comment): string {
-  const tags = [c.resolved ? 'resolved' : '', c.parentId ? `reply to ${c.parentId}` : ''].filter(Boolean).join(', ');
+  const tags = [
+    c.resolved ? 'resolved' : '',
+    c.parentId ? `reply to ${c.parentId}` : '',
+    c.mentions?.length ? `mentions ${c.mentions.map((m) => '@' + m.name).join(' ')}` : '',
+  ].filter(Boolean).join(', ');
   return `${c.id} · ${c.author} (${c.role})${tags ? ` [${tags}]` : ''}: ${JSON.stringify(c.body.replace(/\s*\n\s*/g, ' '))}`;
 }
 

@@ -2160,8 +2160,36 @@ apiRouter.post('/artifacts/:id/comments', publicWriteLimit('comment'), async (c)
   if (!parsed.success) {
     return c.json({ error: 'Invalid comment payload', details: parsed.error.flatten() }, 400);
   }
-  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
-  return forwardToDo(stub, '/comments', 'POST', headers, parsed.data);
+  const body = { ...parsed.data };
+  if (body.mentions?.length) {
+    // Only people with access can be mentioned, under the names their accounts hold; 'agent' asks the agent.
+    const people = new Map((await mentionablePeople(c.env, id)).map((p) => [p.id, p.name]));
+    body.mentions = body.mentions
+      .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i)
+      .flatMap((m) => (m.id === 'agent' ? [{ id: 'agent', name: 'agent' }] : people.has(m.id) ? [{ id: m.id, name: people.get(m.id)! }] : []));
+  }
+  return forwardToDo(stub, '/comments', 'POST', await askHeaders(c.env, c.req.raw, id), body);
+});
+
+// Who can be @-mentioned on a pokki: its owner and everyone with a role (grants, workspace members).
+async function mentionablePeople(env: Env, id: string): Promise<Array<{ id: string; name: string }>> {
+  if (!env.DB) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, u.name FROM pokkis p JOIN user u ON u.id = p.owner_id WHERE p.id = ?
+     UNION SELECT u.id, u.name FROM pokki_roles r JOIN user u ON u.id = r.user_id WHERE r.pokki_id = ?`,
+  )
+    .bind(id, id)
+    .all<{ id: string; name: string }>();
+  return results;
+}
+
+// People to suggest after "@": signed-in callers with access only; no emails.
+apiRouter.get('/artifacts/:id/people', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id)) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const access = await resolveAccess(c.env, c.req.raw, id);
+  if (!access.role) return c.json({ error: 'Sign in with access to this pokki to mention people', code: 'SIGN_IN_REQUIRED' }, 403);
+  return c.json({ people: [...(await mentionablePeople(c.env, id)), { id: 'agent', name: 'agent' }] });
 });
 
 apiRouter.patch('/artifacts/:id/comments/:commentId', async (c) => {

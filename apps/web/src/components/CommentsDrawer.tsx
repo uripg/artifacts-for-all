@@ -21,7 +21,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { postComment, toggleCommentResolved } from '../lib/api.js';
+import { getMe, listPeople, mentionQuery, postComment, toggleCommentResolved, type Person } from '../lib/api.js';
 
 interface CommentsDrawerProps {
   artifactId: string;
@@ -105,8 +105,32 @@ export function CommentsDrawer({
   const [author, setAuthor] = useState('Reviewer');
   const [body, setBody] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'selection' | 'general'>('all');
+  const [filter, setFilter] = useState<'all' | 'selection' | 'general' | 'mentions'>('all');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [meId, setMeId] = useState<string | null>(null);
+  const [mentions, setMentions] = useState<Person[]>([]);
+  const [caret, setCaret] = useState(0);
+  useEffect(() => {
+    listPeople(artifactId).then(setPeople).catch(() => setPeople([]));
+    getMe().then((me) => setMeId(me.user?.id ?? null)).catch(() => setMeId(null));
+  }, [artifactId]);
+  const query = people.length ? mentionQuery(body, caret) : null;
+  const suggestions = query === null ? [] : people.filter((p) => p.name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 6);
+  const pickMention = (p: Person) => {
+    const before = body.slice(0, caret).replace(/@[\p{L}\p{N}._-]*$/u, `@${p.name} `);
+    const next = before + body.slice(caret);
+    setBody(next);
+    setMentions((m) => (m.some((x) => x.id === p.id) ? m : [...m, p]));
+    setCaret(before.length);
+    // Set the caret now, not a frame later, so keys typed right after the pick land after the name.
+    const el = textareaRef.current;
+    if (el) {
+      el.value = next;
+      el.focus();
+      el.setSelectionRange(before.length, before.length);
+    }
+  };
   // Mod+Enter posts, from inside the comment box only (T-052).
   useHotkey(
     useAppHotkeys()['comments.submit'],
@@ -131,8 +155,11 @@ export function CommentsDrawer({
 
   const selectionCount = comments.filter((c) => hasAnchor(c.anchor)).length;
   const generalCount = comments.length - selectionCount;
+  const mentionsMe = (c: ArtifactComment) => Boolean(meId && c.mentions?.some((m) => m.id === meId));
+  const mentionCount = comments.filter(mentionsMe).length;
   const visibleComments = comments.filter((c) => {
     const anchored = hasAnchor(c.anchor);
+    if (filter === 'mentions') return mentionsMe(c);
     if (filter === 'selection') return anchored;
     if (filter === 'general') return !anchored;
     return true;
@@ -149,7 +176,9 @@ export function CommentsDrawer({
         author: author.trim() || 'Viewer',
         body: trimmed,
         anchor: activeAnchor,
+        mentions: mentions.filter((m) => trimmed.includes(`@${m.name}`)),
       }, editSecret);
+      setMentions([]);
       onCommentsUpdated([...comments, created]);
     } catch (err) {
       setBody((prev) => prev || trimmed);
@@ -191,7 +220,7 @@ export function CommentsDrawer({
         <Tabs
           value={filter}
           onValueChange={(val) => {
-            if (val) setFilter(val as 'all' | 'selection' | 'general');
+            if (val) setFilter(val as 'all' | 'selection' | 'general' | 'mentions');
           }}
         >
           <TabsList className="w-full">
@@ -204,6 +233,11 @@ export function CommentsDrawer({
             <TabsTrigger value="general" className="text-[11px]">
               General ({generalCount})
             </TabsTrigger>
+            {meId && (
+              <TabsTrigger value="mentions" className="text-[11px]">
+                @Me ({mentionCount})
+              </TabsTrigger>
+            )}
           </TabsList>
         </Tabs>
       </div>
@@ -289,6 +323,15 @@ export function CommentsDrawer({
                     <p className="whitespace-pre-wrap leading-relaxed text-foreground">
                       {c.body}
                     </p>
+                    {c.mentions?.length ? (
+                      <div className="flex flex-wrap gap-1">
+                        {c.mentions.map((m) => (
+                          <Badge key={m.id} variant={m.id === meId ? 'default' : 'outline'} className="h-4 px-1.5 text-[10px]">
+                            @{m.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                       <span>{new Date(c.createdAt).toLocaleTimeString()}</span>
                       {anchored && onJumpToAnchor && (
@@ -357,13 +400,43 @@ export function CommentsDrawer({
           placeholder="Your name"
           className="h-7 text-xs"
         />
+        {suggestions.length > 0 && (
+          <div role="listbox" aria-label="Mention someone" className="flex flex-col rounded-[6px] border border-border bg-popover p-1 text-xs">
+            {suggestions.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="option"
+                aria-selected={false}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pickMention(p);
+                }}
+                className="rounded-[4px] px-2 py-1 text-left hover:bg-muted"
+              >
+                @{p.name}
+                {p.id === 'agent' && <span className="ml-1 text-muted-foreground">asks your agent</span>}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex gap-1.5">
           <Textarea
             ref={textareaRef}
             rows={2}
             value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="Write a comment..."
+            onChange={(e) => {
+              setBody(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+            onKeyDown={(e) => {
+              if (suggestions.length && (e.key === 'Tab' || e.key === 'Enter') && !e.metaKey && !e.ctrlKey) {
+                e.preventDefault();
+                pickMention(suggestions[0]!);
+              }
+            }}
+            placeholder="Write a comment... (@ to mention)"
             className="min-h-14 flex-1 text-xs"
           />
           <Button
