@@ -77,7 +77,7 @@ export const appHotkeys = defineAppHotkeys<typeof definitions>(definitions as ne
 export type AppHotkeyId = keyof typeof appHotkeys;
 
 // Chords the browser keeps for itself: never bind them.
-export const RESERVED_CHORDS = ['Mod+W', 'Mod+T', 'Mod+N', 'Mod+L', 'Mod+R', 'Mod+Q'];
+export const RESERVED_CHORDS = ['Mod+W', 'Mod+T', 'Mod+N', 'Mod+L', 'Mod+R', 'Mod+Q', 'Mod+Shift+W', 'Mod+Shift+T', 'Mod+Shift+N'];
 
 /** True for a binding the browser keeps (physical or not: Mod+[KeyW] is Mod+W). */
 export function isReservedChord(hotkey: string | readonly string[]): boolean {

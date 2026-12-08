@@ -381,13 +381,21 @@ export function ArtifactPage({
     apply: async (ops, label) => {
       // Land a pending live edit first, so the guarded ops see it.
       const ws = wsRef.current;
+      let flushed = false;
       if (pendingPatchTimerRef.current && ws && ws.readyState === WebSocket.OPEN) {
         clearTimeout(pendingPatchTimerRef.current);
         pendingPatchTimerRef.current = null;
         ws.send(JSON.stringify({ type: 'state_patch', data: dataRef.current, baseVersion: versionRef.current }));
+        flushed = true;
         await new Promise((r) => setTimeout(r, 150));
       }
-      const { version } = await applyArtifactOps(artifactId, ops, editSecret, label);
+      // The flushed patch may land after the ops: then the guard sees our own older state; retry once.
+      const send = () => applyArtifactOps(artifactId, ops, editSecret, label);
+      const { version } = await send().catch(async (err: Error) => {
+        if (!flushed || !/has changed/.test(err.message)) throw err;
+        await new Promise((r) => setTimeout(r, 500));
+        return send();
+      });
       const local = applyEditOps(dataRef.current, ops);
       if (local.ok) {
         dataRef.current = local.data as ArtifactData;

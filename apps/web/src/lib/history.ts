@@ -57,10 +57,11 @@ export function mergeSteps(older: Step, newer: Step, windowMs = 600): Step | nul
   const key = (c: Change) => `${c.coll}/${c.id}`;
   const a = older.changes.map(key).sort().join('|');
   if (a !== newer.changes.map(key).sort().join('|')) return null;
-  const changes = older.changes.map((c) => {
-    const n = newer.changes.find((x) => key(x) === key(c))!;
-    return { ...c, after: n.after, index: n.index };
-  });
+  // Only a true continuation merges: if anything changed in between (someone else's edit), the
+  // newer step starts from a different state and must stay separate.
+  const next = (c: Change) => newer.changes.find((x) => key(x) === key(c))!;
+  if (!older.changes.every((c) => sameJson(c.after, next(c).before))) return null;
+  const changes = older.changes.map((c) => ({ ...c, after: next(c).after, index: next(c).index }));
   return { changes: changes.filter((c) => c.before || c.after), at: newer.at };
 }
 
@@ -73,6 +74,8 @@ export function stepOps(step: Step, current: unknown, direction: 'undo' | 'redo'
   const ops: EditOp[] = [];
   const conflicts: string[] = [];
   const list = direction === 'undo' ? [...step.changes].reverse() : step.changes;
+  const inserts: { c: Change; to: Entity }[] = [];
+  const removing = new Set(list.filter((c) => (direction === 'undo' ? !c.before : !c.after)).map((c) => `${c.coll}/${c.id}`));
   for (const c of list) {
     const from = direction === 'undo' ? c.after : c.before;
     const to = direction === 'undo' ? c.before : c.after;
@@ -82,13 +85,31 @@ export function stepOps(step: Step, current: unknown, direction: 'undo' | 'redo'
       conflicts.push(whole ? c.coll : c.id);
       continue;
     }
+    // Removing a canvas node that someone has since connected would leave their edge dangling.
+    if (from && !to && c.coll === 'nodes') {
+      const dangling = (cur.edges ?? []).find(
+        (e) => (e.source === c.id || e.target === c.id) && !removing.has(`edges/${e.id}`),
+      );
+      if (dangling) {
+        conflicts.push(String(dangling.id));
+        continue;
+      }
+    }
     const ptr = whole ? `/${esc(c.coll)}` : `/${esc(c.coll)}/${esc(c.id)}`;
     if (from && to) ops.push({ op: 'test', pointer: ptr, value: from }, { op: 'set', pointer: ptr, value: to });
     else if (from) ops.push({ op: 'test', pointer: ptr, value: from }, { op: 'remove', pointer: ptr });
-    else if (to) {
-      const len = (cur[c.coll] ?? []).length;
-      ops.push({ op: 'insert', pointer: `/${esc(c.coll)}/${c.index <= len ? c.index : '-'}`, value: to });
-    }
+    else if (to) inserts.push({ c, to });
+  }
+  // Re-inserts go last, in ascending index order per list, so a multi-item delete comes back in
+  // its original order (inserting at a later index first would shift the earlier ones).
+  const colls = [...new Set(step.changes.map((c) => c.coll))];
+  inserts.sort((x, y) => colls.indexOf(x.c.coll) - colls.indexOf(y.c.coll) || x.c.index - y.c.index);
+  const lens = new Map<string, number>();
+  for (const { c, to } of inserts) {
+    const removed = ops.filter((o) => o.op === 'remove' && o.pointer.startsWith(`/${esc(c.coll)}/`)).length;
+    const len = lens.get(c.coll) ?? (cur[c.coll] ?? []).length - removed;
+    ops.push({ op: 'insert', pointer: `/${esc(c.coll)}/${c.index <= len ? c.index : '-'}`, value: to });
+    lens.set(c.coll, len + 1);
   }
   return { ops, conflicts };
 }
@@ -116,7 +137,8 @@ export function useUndoHistory(opts: {
     if (!step) return;
     const last = past.current[past.current.length - 1];
     const merged = last ? mergeSteps(last, step) : null;
-    if (merged) past.current[past.current.length - 1] = merged;
+    if (merged && !merged.changes.length) past.current = past.current.slice(0, -1); // added then removed: nothing left
+    else if (merged) past.current[past.current.length - 1] = merged;
     else past.current = [...past.current, step].slice(-MAX_STEPS);
     future.current = [];
   }, []);
@@ -139,6 +161,8 @@ export function useUndoHistory(opts: {
       to.current.push(step);
     } catch (err) {
       const changed = /has changed|already exists|duplicate id/.test(err instanceof Error ? err.message : '');
+      // A conflict drops the step; any other failure (network, auth) keeps it to try again.
+      if (!changed) from.current.push(step);
       o.current.onNote(changed ? `Skipped an ${direction}: someone else changed that since` : `Could not ${direction}: ${(err as Error).message}`);
     } finally {
       busy.current = false;

@@ -70,4 +70,30 @@ describe('undo history (T-047)', () => {
     expect(merged.changes[0]).toMatchObject({ before: { x: 0 }, after: { x: 2 } });
     expect(mergeSteps(s1, { ...s2, at: 5000 })).toBeNull();
   });
+
+  it('M8 gate: does not merge across someone else\'s edit, restores a multi-delete in order, and refuses to strand an edge', () => {
+    // someone renames n between two drag steps: the steps stay separate, so undo only reverts ours
+    const a = { nodes: [{ id: 'n', x: 0, title: 'mine' }] };
+    const b = { nodes: [{ id: 'n', x: 5, title: 'mine' }] };
+    const theirs = { nodes: [{ id: 'n', x: 5, title: 'THEIRS' }] };
+    const c = { nodes: [{ id: 'n', x: 9, title: 'THEIRS' }] };
+    const s1 = diffStep(a, b, C, 1000)!;
+    const s2 = diffStep(theirs, c, C, 1200)!;
+    expect(mergeSteps(s1, s2)).toBeNull();
+    expect(apply(c, stepOps(s2, c, 'undo').ops)).toEqual(theirs);
+
+    // delete items 0, 2 and 4 of six, then undo: original order
+    const six = { nodes: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id })) };
+    const left = { nodes: [{ id: 'b' }, { id: 'd' }, { id: 'f' }] };
+    const del = diffStep(six, left, C)!;
+    expect(apply(left, stepOps(del, left, 'undo').ops)).toEqual(six);
+    expect(apply(six, stepOps(del, six, 'redo').ops)).toEqual(left);
+
+    // undoing an added node that someone has since connected is a conflict, not a dangling edge
+    const before = { nodes: [{ id: 'a' }], edges: [] };
+    const added = { nodes: [{ id: 'a' }, { id: 'b' }], edges: [] };
+    const add = diffStep(before, added, C)!;
+    const linked = { ...added, edges: [{ id: 'e1', source: 'a', target: 'b' }] };
+    expect(stepOps(add, linked, 'undo')).toEqual({ ops: [], conflicts: ['e1'] });
+  });
 });

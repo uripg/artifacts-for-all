@@ -2,6 +2,17 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { applyInPlaceEdit, parseLoc, type CommentAnchor } from '@afa/shared';
 import { runHotkey } from './hotkeys.js';
+import { pickingFrames } from './keyBridge.js';
+
+/** Marks a frame as picking (or holding a pick), so the key bridge accepts its picker keys. */
+export function useMarkPicking(iframeRef: RefObject<HTMLIFrameElement | null>, on: boolean) {
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win || !on) return;
+    pickingFrames.add(win);
+    return () => void pickingFrames.delete(win);
+  }, [iframeRef, on]);
+}
 
 export type PickDir = 'parent' | 'child' | 'prev' | 'next';
 
@@ -74,6 +85,7 @@ export function usePicker(
     },
     [iframeRef],
   );
+  useMarkPicking(iframeRef, active || hasPick);
   usePickerKeys({
     enabled: Boolean(opts.keys),
     active,

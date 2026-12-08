@@ -130,7 +130,11 @@ const PICKER_JS = `
     else if (picking && hoverEl && ev.key === 'Enter' && !ev.altKey) { ev.preventDefault(); pick(hoverEl); }
   }, true);
   document.addEventListener('click', function(ev) {
-    if (!picking) return;
+    if (!picking) {
+      // Using the page again ends a pick, so Enter, P, C and E are the page's keys again.
+      if (pickedEl) clearPick();
+      return;
+    }
     ev.preventDefault();
     ev.stopPropagation();
     pick(ev.target);
@@ -313,7 +317,9 @@ const KEY_BRIDGE_JS = `
     var t = ev.target;
     var editable = !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')));
     if (!forwardableKey(ev, editable, picking || pickedEl !== null)) return;
-    ev.preventDefault();
+    // Escape and ? stay usable by the page itself (close its dialog, type it); the rest are ours.
+    var k = String(ev.key);
+    if (k !== 'Escape' && k !== '?') ev.preventDefault();
     send({ kind: 'key', key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey, altKey: ev.altKey });
   });
 `;

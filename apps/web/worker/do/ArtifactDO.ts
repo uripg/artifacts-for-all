@@ -1332,6 +1332,18 @@ export class ArtifactDO extends DurableObject<Env> {
       if (type === 'canvas' && (next as CanvasData).nodes.some((n) => n.kind === 'artifact' && n.artifactId.toLowerCase() === selfId)) {
         return Response.json({ error: 'Cannot link a canvas artifact to itself' }, { status: 400 });
       }
+      if (type === 'canvas') {
+        // An edit may not leave an edge pointing at a node it removed (older data may already have some).
+        const dangling = (d: CanvasData) => {
+          const ids = new Set(d.nodes.map((x) => x.id));
+          return new Set(d.edges.filter((e) => !ids.has(e.source) || !ids.has(e.target)).map((e) => e.id));
+        };
+        const before = dangling(current as CanvasData);
+        const added = [...dangling(next as CanvasData)].filter((id) => !before.has(id));
+        if (added.length) {
+          return Response.json({ error: `edge ${added[0]} would point at a removed node; remove the edge too` }, { status: 400 });
+        }
+      }
       const n = parsed.data.ops.length;
       const { version, updatedAt } = this.persistNextVersion(
         next,

@@ -2,6 +2,20 @@ import { useEffect } from 'react';
 import { forwardableKey } from '@afa/shared';
 import { resolveClientSandboxOrigin } from './origin.js';
 
+/** Frames whose picker is on or holds a pick (T-053): only they may send picker keys. */
+export const pickingFrames = new Set<Window>();
+
+// Forwarded keys are replayed with the viewer's rights, so a page that posts them without a key
+// press must not get far: they need a recent user gesture and are capped per frame.
+const MAX_KEYS_PER_SECOND = 8;
+const recent = new WeakMap<object, number[]>();
+function underRate(source: object, now = Date.now()): boolean {
+  const times = (recent.get(source) ?? []).filter((t) => now - t < 1000);
+  if (times.length >= MAX_KEYS_PER_SECOND) return false;
+  recent.set(source, [...times, now]);
+  return true;
+}
+
 type KeyMessage = { source: 'afa-app-sandbox'; kind: 'key'; key: string; code: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean };
 
 /** A key forwarded by one of our sandbox frames: from a frame on this page whose src is the sandbox
@@ -12,12 +26,23 @@ export function sandboxKey(ev: MessageEvent, sandboxOrigin: string, frames: Iter
   if (ev.origin !== 'null' && ev.origin !== sandboxOrigin) return null;
   let ours = false;
   for (const f of frames) {
-    if (f.contentWindow && f.contentWindow === ev.source && (f.src || '').startsWith(sandboxOrigin)) ours = true;
+    let origin = '';
+    try {
+      origin = new URL(f.src).origin;
+    } catch {
+      // no src: not ours
+    }
+    if (f.contentWindow && f.contentWindow === ev.source && origin === sandboxOrigin) ours = true;
   }
   if (!ours) return null;
   // The frame runs untrusted HTML: enforce the allow-list here too.
   const k = { key: d.key, ctrlKey: !!d.ctrlKey, metaKey: !!d.metaKey, altKey: !!d.altKey, shiftKey: !!d.shiftKey };
-  return forwardableKey(k, false, true) ? { ...d, ...k, code: String(d.code ?? '') } : null;
+  const picking = pickingFrames.has(ev.source as Window);
+  if (!forwardableKey(k, false, picking)) return null;
+  const activation = (navigator as { userActivation?: { isActive: boolean } }).userActivation;
+  if (activation && !activation.isActive) return null;
+  if (!underRate(ev.source as object)) return null;
+  return { ...d, ...k, code: String(d.code ?? '') };
 }
 
 /** Replays allowed shortcuts pressed inside sandbox frames into the app's hotkeys (mount once). */

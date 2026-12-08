@@ -6,7 +6,7 @@ import type {
   CommentAnchor,
   PeerPresence,
 } from '@afa/shared';
-import { editSource, pickedAnchor, postToFrame, useEditInPlace, usePickerKeys, type InPlaceMessage } from '../../lib/picker.js';
+import { editSource, pickedAnchor, postToFrame, useEditInPlace, useMarkPicking, usePickerKeys, type InPlaceMessage } from '../../lib/picker.js';
 import {
   Code2Icon,
   CopyIcon,
@@ -274,6 +274,7 @@ export function AppStudio({
     );
   }, []);
 
+  useMarkPicking(iframeRef, pickerActive || hasPick);
   usePickerKeys({
     enabled: true,
     active: pickerActive,
