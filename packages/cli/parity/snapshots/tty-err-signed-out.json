@@ -1,0 +1,27 @@
+{
+  "exit": 1,
+  "stdout": [
+    "\r",
+    "  \u001b[38;5;202m✕\u001b[0m \u001b[48;5;202m\u001b[38;5;232m\u001b[1m SIGNED OUT \u001b[0m This terminal isn't linked to a Pokki account\r",
+    "    \u001b[38;5;247mfix:\u001b[0m pokki login\r",
+    "\r",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

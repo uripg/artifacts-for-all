@@ -1,0 +1,29 @@
+{
+  "exit": 0,
+  "stdout": [
+    "3f2b8a52#card-c2 [doc] Spec v7 · \"fox\" matched in the intro",
+    "9c1d0000 [sheet] Budget v3 · row 4",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/search?q=fox"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

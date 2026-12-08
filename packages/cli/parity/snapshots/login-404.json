@@ -1,0 +1,38 @@
+{
+  "exit": 1,
+  "stdout": [
+    "",
+    "  Pokki CLI Authentication",
+    "  Verification Code: WXYZ-2345",
+    "  Open in browser:   http://127.0.0.1:<PORT>/cli-auth?code=WXYZ-2345",
+    "",
+    "  Waiting for browser approval...",
+    ""
+  ],
+  "stderr": [
+    "Error: Sign-in failed: No such device code. Run `pokki login` again.",
+    ""
+  ],
+  "requests": [
+    [
+      "POST /api/v1/auth/device/start",
+      "  content-type: application/json",
+      "  body: {\"label\":\"<HOSTNAME> (linux)\"}"
+    ],
+    [
+      "POST /api/v1/auth/device/poll",
+      "  content-type: application/json",
+      "  body: {\"deviceCode\":\"dev_123\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/browser.log",
+      "mode": "644",
+      "text": [
+        "http://127.0.0.1:<PORT>/cli-auth?code=WXYZ-2345",
+        ""
+      ]
+    }
+  ]
+}

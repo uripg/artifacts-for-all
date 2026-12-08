@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "stdout": [
+    "Updated config at <WORK>/custom/pokki.json",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [],
+  "files": [
+    {
+      "path": "./custom/pokki.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

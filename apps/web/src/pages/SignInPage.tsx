@@ -122,7 +122,7 @@ export function SignInPage({ theme, onToggleTheme, onNavigate }: SignInPageProps
             <span className="flex-1 border-t-[3px] border-dotted border-border" />
           </div>
           <div className="flex flex-col gap-2">
-            <CodeChip>npm i -g pokki &amp;&amp; pokki login</CodeChip>
+            <CodeChip>curl -fsSL https://pokki.me/install.sh | sh</CodeChip>
             <span className="text-[13px] leading-5 text-muted-foreground">The CLI opens this page to link your account.</span>
           </div>
         </div>

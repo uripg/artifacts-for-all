@@ -1,0 +1,40 @@
+{
+  "exit": 0,
+  "stdout": [
+    "new edit link http://127.0.0.1:<PORT>/p/3f2b8a52-0000-4000-8000-000000000001#edit=sec_rotated (old edit links stop working)",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "POST /api/v1/artifacts/3f2b8a52-0000-4000-8000-000000000001/secrets/rotate",
+      "  authorization: Bearer tok_valid"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"editSecret\": \"sec_rotated\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

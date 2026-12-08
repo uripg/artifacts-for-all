@@ -6,10 +6,12 @@
   "license": "MIT",
   "scripts": {
     "dev": "pnpm --filter @afa/web dev",
-    "build": "pnpm --filter @afa/shared build && pnpm --filter pokki build && pnpm --filter @afa/web build",
-    "typecheck": "pnpm --filter @afa/shared typecheck && pnpm --filter pokki typecheck && pnpm --filter @afa/web typecheck",
-    "test": "pnpm --filter @afa/shared test && pnpm --filter @afa/web test",
-    "cli": "pnpm --filter pokki exec node dist/cli.js"
+    "build": "pnpm --filter @afa/shared build && pnpm --filter @afa/web build && pnpm cli:build",
+    "typecheck": "pnpm --filter @afa/shared typecheck && pnpm --filter @afa/web typecheck && cargo clippy --quiet --all-targets --manifest-path packages/cli/Cargo.toml -- -D warnings",
+    "test": "pnpm --filter @afa/shared test && pnpm --filter @afa/web test && pnpm cli:test",
+    "cli": "cargo run --quiet --release --manifest-path packages/cli/Cargo.toml --",
+    "cli:build": "cargo build --release --manifest-path packages/cli/Cargo.toml",
+    "cli:test": "cargo test --quiet --manifest-path packages/cli/Cargo.toml && pnpm cli:build && node packages/cli/parity/run.mjs --rust packages/cli/target/release/pokki"
   },
   "devDependencies": {
     "typescript": "^5.8.2"

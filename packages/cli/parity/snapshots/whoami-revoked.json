@@ -1,0 +1,34 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: Your sign-in is invalid or revoked, so this terminal is signed out now. Run `pokki login` again.",
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/auth/me",
+      "  authorization: Bearer tok_revoked"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_3f2b8a52\",",
+        "      \"editSecret\": \"sec_3f2b8a52\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

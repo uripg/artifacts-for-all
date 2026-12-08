@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const cli = join(root, 'packages/cli/dist/cli.js');
+const cli = join(root, 'packages/cli/target/release/pokki');
 const outDir = process.argv[2] || join(root, 'tickets/evidence/T-014');
 const work = mkdtempSync(join(tmpdir(), 'pokki-bench-'));
 const RUNS = 5;
@@ -26,7 +26,7 @@ async function seedComment(id) {
 function pokki(args, { input } = {}) {
   let out;
   try {
-    out = execFileSync('node', [cli, ...args], { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] });
+    out = execFileSync(cli, args, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (err) {
     out = `${err.stdout || ''}${err.stderr || ''}`; // conflicts exit 1; their text is still what the agent reads
   }

@@ -1,0 +1,92 @@
+{
+  "exit": 0,
+  "stdout": [
+    "Saved type \"my-doc\" (doc). Create one with: pokki create --from my-doc",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/artifacts/3f2b8a52-0000-4000-8000-000000000001",
+      "  authorization: Bearer tok_valid",
+      "  content-type: application/json"
+    ],
+    [
+      "PUT /api/v1/types/my-doc",
+      "  authorization: Bearer tok_valid",
+      "  content-type: application/json",
+      "  body: {\"baseType\":\"doc\",\"data\":{\"markdown\":\"# Spec\\n\\nThe spec for the parity harness.\\n\\n- line 1: the quick brown fox jumps over the lazy dog\\n- line 2: the quick brown fox jumps over the lazy dog\\n- line 3: the quick brown fox jumps over the lazy dog\\n- line 4: the quick brown fox jumps over the lazy dog\\n- line 5: the quick brown fox jumps over the lazy dog\\n- line 6: the quick brown fox jumps over the lazy dog\\n- line 7: the quick brown fox jumps over the lazy dog\\n- line 8: the quick brown fox jumps over the lazy dog\\n- line 9: the quick brown fox jumps over the lazy dog\\n- line 10: the quick brown fox jumps over the lazy dog\\n- line 11: the quick brown fox jumps over the lazy dog\\n- line 12: the quick brown fox jumps over the lazy dog\\n- line 13: the quick brown fox jumps over the lazy dog\\n- line 14: the quick brown fox jumps over the lazy dog\\n- line 15: the quick brown fox jumps over the lazy dog\\n- line 16: the quick brown fox jumps over the lazy dog\\n- line 17: the quick brown fox jumps over the lazy dog\\n- line 18: the quick brown fox jumps over the lazy dog\\n- line 19: the quick brown fox jumps over the lazy dog\\n- line 20: the quick brown fox jumps over the lazy dog\\n- line 21: the quick brown fox jumps over the lazy dog\\n- line 22: the quick brown fox jumps over the lazy dog\\n- line 23: the quick brown fox jumps over the lazy dog\\n- line 24: the quick brown fox jumps over the lazy dog\\n- line 25: the quick brown fox jumps over the lazy dog\\n- line 26: the quick brown fox jumps over the lazy dog\\n- line 27: the quick brown fox jumps over the lazy dog\\n- line 28: the quick brown fox jumps over the lazy dog\\n- line 29: the quick brown fox jumps over the lazy dog\\n- line 30: the quick brown fox jumps over the lazy dog\\n- line 31: the quick brown fox jumps over the lazy dog\\n- line 32: the quick brown fox jumps over the lazy dog\\n- line 33: the quick brown fox jumps over the lazy dog\\n- line 34: the quick brown fox jumps over the lazy dog\\n- line 35: the quick brown fox jumps over the lazy dog\\n- line 36: the quick brown fox jumps over the lazy dog\\n- line 37: the quick brown fox jumps over the lazy dog\\n- line 38: the quick brown fox jumps over the lazy dog\\n- line 39: the quick brown fox jumps over the lazy dog\\n- line 40: the quick brown fox jumps over the lazy dog\\n- line 41: the quick brown fox jumps over the lazy dog\\n- line 42: the quick brown fox jumps over the lazy dog\\n- line 43: the quick brown fox jumps over the lazy dog\\n- line 44: the quick brown fox jumps over the lazy dog\\n- line 45: the quick brown fox jumps over the lazy dog\\n- line 46: the quick brown fox jumps over the lazy dog\\n- line 47: the quick brown fox jumps over the lazy dog\\n- line 48: the quick brown fox jumps over the lazy dog\\n- line 49: the quick brown fox jumps over the lazy dog\\n- line 50: the quick brown fox jumps over the lazy dog\\n- line 51: the quick brown fox jumps over the lazy dog\\n- line 52: the quick brown fox jumps over the lazy dog\\n- line 53: the quick brown fox jumps over the lazy dog\\n- line 54: the quick brown fox jumps over the lazy dog\\n- line 55: the quick brown fox jumps over the lazy dog\\n- line 56: the quick brown fox jumps over the lazy dog\\n- line 57: the quick brown fox jumps over the lazy dog\\n- line 58: the quick brown fox jumps over the lazy dog\\n- line 59: the quick brown fox jumps over the lazy dog\\n- line 60: the quick brown fox jumps over the lazy dog\\n\"},\"description\":\"My doc\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_3f2b8a52\",",
+        "      \"editSecret\": \"sec_3f2b8a52\"",
+        "    },",
+        "    \"3f2b9c1d-0000-4000-8000-000000000002\": {",
+        "      \"writeToken\": \"pk_3f2b9c1d\",",
+        "      \"editSecret\": \"sec_3f2b9c1d\"",
+        "    },",
+        "    \"c0ffee00-0000-4000-8000-000000000003\": {",
+        "      \"writeToken\": \"pk_c0ffee00\",",
+        "      \"editSecret\": \"sec_c0ffee00\"",
+        "    },",
+        "    \"5bee7000-0000-4000-8000-000000000004\": {",
+        "      \"writeToken\": \"pk_5bee7000\",",
+        "      \"editSecret\": \"sec_5bee7000\"",
+        "    },",
+        "    \"51de5000-0000-4000-8000-000000000005\": {",
+        "      \"writeToken\": \"pk_51de5000\",",
+        "      \"editSecret\": \"sec_51de5000\"",
+        "    },",
+        "    \"a99a0000-0000-4000-8000-000000000006\": {",
+        "      \"writeToken\": \"pk_a99a0000\",",
+        "      \"editSecret\": \"sec_a99a0000\"",
+        "    },",
+        "    \"da5b0000-0000-4000-8000-000000000007\": {",
+        "      \"writeToken\": \"pk_da5b0000\",",
+        "      \"editSecret\": \"sec_da5b0000\"",
+        "    },",
+        "    \"4e714e00-0000-4000-8000-000000000008\": {",
+        "      \"writeToken\": \"pk_4e714e00\",",
+        "      \"editSecret\": \"sec_4e714e00\"",
+        "    },",
+        "    \"b0a4d000-0000-4000-8000-000000000009\": {",
+        "      \"writeToken\": \"pk_b0a4d000\",",
+        "      \"editSecret\": \"sec_b0a4d000\"",
+        "    },",
+        "    \"f0a40000-0000-4000-8000-000000000010\": {",
+        "      \"writeToken\": \"pk_f0a40000\",",
+        "      \"editSecret\": \"sec_f0a40000\"",
+        "    },",
+        "    \"d5d5d500-0000-4000-8000-000000000011\": {",
+        "      \"writeToken\": \"pk_d5d5d500\",",
+        "      \"editSecret\": \"sec_d5d5d500\"",
+        "    },",
+        "    \"dead0000-0000-4000-8000-000000000255\": {",
+        "      \"writeToken\": \"pk_dead0000\",",
+        "      \"editSecret\": \"sec_dead0000\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

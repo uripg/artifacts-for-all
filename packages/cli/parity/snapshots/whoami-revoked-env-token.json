@@ -1,0 +1,29 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: POKKI_TOKEN is invalid or revoked: set a fresh one, or unset it and run `pokki login`.",
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/auth/me",
+      "  authorization: Bearer tok_bad"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

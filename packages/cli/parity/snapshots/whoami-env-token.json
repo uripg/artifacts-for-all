@@ -1,0 +1,29 @@
+{
+  "exit": 0,
+  "stdout": [
+    "Uri Tester <uri@example.com> · Pro · 11/1000 pokkis · 1.5 MB/5.00 GB · max upload 100.0 MB · permanent · AI 12/500 credits this month",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/auth/me",
+      "  authorization: Bearer tok_valid"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

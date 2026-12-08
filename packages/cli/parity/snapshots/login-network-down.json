@@ -1,0 +1,12 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: fetch failed",
+    ""
+  ],
+  "requests": [],
+  "files": []
+}

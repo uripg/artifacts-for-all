@@ -10,7 +10,7 @@ Use **Pokki** when your output belongs in a live, shareable workspace instead of
 ## Setup (once)
 
 ```bash
-npm install -g pokki   # Node 22+
+curl -fsSL https://pokki.me/install.sh | sh   # Windows: irm https://pokki.me/install.ps1 | iex
 pokki login            # opens a browser; the user signs in
 ```
 

@@ -25,7 +25,7 @@ interface HomePageProps {
   onNavigate: (path: string) => void;
 }
 
-const INSTALL = 'npm i -g pokki && pokki login';
+const INSTALL = 'curl -fsSL https://pokki.me/install.sh | sh';
 
 const STEPS = [
   { n: '01', title: 'Install once', code: INSTALL, text: 'For you, or for agents like Claude Code, Codex and Cursor.' },
@@ -139,7 +139,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             <div className="flex flex-wrap gap-3">
               <Button size="xl" onClick={startCreate}>Create a Pokki</Button>
               <div className="flex h-[52px] items-center gap-3 rounded-full bg-background py-0 pr-2 pl-5 font-mono text-[14px] dark:bg-secondary">
-                npm i -g pokki
+                curl -fsSL https://pokki.me/install.sh | sh
                 <Button size="sm" variant="paper" onClick={() => void copy('hero', INSTALL)}>
                   {copied === 'hero' ? 'Copied' : 'Copy'}
                 </Button>
@@ -201,7 +201,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               </button>
             </div>
             <div className="overflow-x-auto whitespace-nowrap">
-              <div><span className="text-cta">$</span> npm i -g pokki</div>
+              <div><span className="text-cta">$</span> curl -fsSL https://pokki.me/install.sh | sh</div>
               <div><span className="text-cta">$</span> pokki login</div>
               <div><span className="text-cta">$</span> pokki create doc --title "Q3 Launch PRD"</div>
               <div className={INK_MUTED}>→ pokki.me/p/&lt;uuid&gt;</div>

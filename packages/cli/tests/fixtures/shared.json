@@ -1,0 +1,2476 @@
+{
+  "designSystems": {
+    "full": {
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "tokens": [
+        {
+          "id": "color.background",
+          "type": "color",
+          "value": {
+            "light": "#ffffff",
+            "dark": "#0b0b0c"
+          }
+        },
+        {
+          "id": "color.foreground",
+          "type": "color",
+          "value": {
+            "light": "#111111",
+            "dark": "#f5f5f5"
+          }
+        },
+        {
+          "id": "color.muted",
+          "type": "color",
+          "value": {
+            "light": "#c0c4c8",
+            "dark": "#55595f"
+          }
+        },
+        {
+          "id": "color.card",
+          "type": "color",
+          "value": "#F4F4F5"
+        },
+        {
+          "id": "color.cta",
+          "type": "color",
+          "value": "#e4f222",
+          "description": "Signal yellow ✓ ü"
+        },
+        {
+          "id": "color.cta-fg",
+          "value": {
+            "light": "#08090a",
+            "dark": "#ffffff"
+          }
+        },
+        {
+          "id": "color.link",
+          "alias": "color.cta"
+        },
+        {
+          "id": "color.tint",
+          "type": "color",
+          "value": "oklch(0.7 0.1 120)"
+        },
+        {
+          "id": "space.4",
+          "type": "dimension",
+          "value": "16px"
+        },
+        {
+          "id": "space.2",
+          "type": "dimension",
+          "value": "8px"
+        },
+        {
+          "id": "space.md",
+          "value": "12px"
+        },
+        {
+          "id": "radius.md",
+          "value": "6px"
+        },
+        {
+          "id": "font.sans",
+          "type": "fontFamily",
+          "value": "Inter, \"Helvetica Neue\", sans-serif"
+        },
+        {
+          "id": "font.body",
+          "alias": "font.sans"
+        },
+        {
+          "id": "font.weight-bold",
+          "type": "fontWeight",
+          "value": "700"
+        },
+        {
+          "id": "text.lg",
+          "value": "18px"
+        },
+        {
+          "id": "leading.tight",
+          "type": "number",
+          "value": "1.2"
+        },
+        {
+          "id": "motion.fast",
+          "type": "duration",
+          "value": "150ms"
+        },
+        {
+          "id": "ease.out",
+          "type": "cubicBezier",
+          "value": "cubic-bezier(0.2, 0, 0, 1)"
+        },
+        {
+          "id": "shadow.card",
+          "type": "shadow",
+          "value": "0 1px 2px rgba(0,0,0,.2)"
+        },
+        {
+          "id": "brand.logo",
+          "value": "logo",
+          "assetId": "a_1-B"
+        },
+        {
+          "id": "other.deep.nested.0",
+          "value": "x"
+        }
+      ],
+      "components": [
+        {
+          "id": "button",
+          "title": "Button",
+          "html": "<button>{variant}</button>"
+        }
+      ],
+      "guidelines": "# Use it",
+      "assets": [
+        {
+          "assetId": "logo1"
+        },
+        {
+          "assetId": "font_2",
+          "role": "font",
+          "name": "Inter"
+        }
+      ],
+      "extra": "dropped"
+    },
+    "themes3": {
+      "themes": [
+        "light",
+        "dark",
+        "sepia"
+      ],
+      "tokens": [
+        {
+          "id": "color.background",
+          "value": {
+            "light": "#fff",
+            "dark": "#000",
+            "sepia": "#f4ecd8"
+          }
+        },
+        {
+          "id": "color.foreground",
+          "value": {
+            "light": "#777",
+            "sepia": "#5b4636"
+          }
+        },
+        {
+          "id": "color.a",
+          "alias": "color.b"
+        },
+        {
+          "id": "color.b",
+          "alias": "color.a"
+        },
+        {
+          "id": "color.c",
+          "alias": "color.zzz"
+        },
+        {
+          "id": "color.d",
+          "value": {
+            "dark": "#123"
+          }
+        },
+        {
+          "id": "color.e",
+          "value": {}
+        },
+        {
+          "id": "color.f",
+          "value": {
+            "light": "#abcdef",
+            "dark": "#abcdef"
+          }
+        },
+        {
+          "id": "space.1",
+          "value": "4px"
+        },
+        {
+          "id": "space.10",
+          "value": "40px"
+        },
+        {
+          "id": "space.3",
+          "value": "12px"
+        }
+      ]
+    },
+    "empty": {},
+    "single": {
+      "themes": [
+        "brand"
+      ],
+      "tokens": [
+        {
+          "id": "color.primary",
+          "value": {
+            "brand": "#123456"
+          }
+        },
+        {
+          "id": "color.primary-fg",
+          "value": "#123457"
+        }
+      ]
+    }
+  },
+  "artifactTypes": [
+    "canvas",
+    "doc",
+    "sheet",
+    "slides",
+    "app",
+    "dashboard",
+    "review",
+    "board",
+    "form",
+    "design-system"
+  ],
+  "parseArtifactType": [
+    {
+      "args": [
+        "doc"
+      ],
+      "out": "doc"
+    },
+    {
+      "args": [
+        "design-system"
+      ],
+      "out": "design-system"
+    },
+    {
+      "args": [
+        "nope"
+      ],
+      "out": {
+        "error": "[\n  {\n    \"received\": \"nope\",\n    \"code\": \"invalid_enum_value\",\n    \"options\": [\n      \"canvas\",\n      \"doc\",\n      \"sheet\",\n      \"slides\",\n      \"app\",\n      \"dashboard\",\n      \"review\",\n      \"board\",\n      \"form\",\n      \"design-system\"\n    ],\n    \"path\": [],\n    \"message\": \"Invalid enum value. Expected 'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system', received 'nope'\"\n  }\n]"
+      }
+    },
+    {
+      "args": [],
+      "out": {
+        "error": "[\n  {\n    \"expected\": \"'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system'\",\n    \"received\": \"undefined\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Required\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        3
+      ],
+      "out": {
+        "error": "[\n  {\n    \"expected\": \"'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system'\",\n    \"received\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Expected 'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system', received number\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        null
+      ],
+      "out": {
+        "error": "[\n  {\n    \"expected\": \"'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system'\",\n    \"received\": \"null\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Expected 'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system', received null\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        "Doc"
+      ],
+      "out": {
+        "error": "[\n  {\n    \"received\": \"Doc\",\n    \"code\": \"invalid_enum_value\",\n    \"options\": [\n      \"canvas\",\n      \"doc\",\n      \"sheet\",\n      \"slides\",\n      \"app\",\n      \"dashboard\",\n      \"review\",\n      \"board\",\n      \"form\",\n      \"design-system\"\n    ],\n    \"path\": [],\n    \"message\": \"Invalid enum value. Expected 'canvas' | 'doc' | 'sheet' | 'slides' | 'app' | 'dashboard' | 'review' | 'board' | 'form' | 'design-system', received 'Doc'\"\n  }\n]"
+      }
+    }
+  ],
+  "parseDesignSystem": [
+    {
+      "args": [
+        {
+          "themes": [
+            "light",
+            "dark"
+          ],
+          "tokens": [
+            {
+              "id": "color.background",
+              "type": "color",
+              "value": {
+                "light": "#ffffff",
+                "dark": "#0b0b0c"
+              }
+            },
+            {
+              "id": "color.foreground",
+              "type": "color",
+              "value": {
+                "light": "#111111",
+                "dark": "#f5f5f5"
+              }
+            },
+            {
+              "id": "color.muted",
+              "type": "color",
+              "value": {
+                "light": "#c0c4c8",
+                "dark": "#55595f"
+              }
+            },
+            {
+              "id": "color.card",
+              "type": "color",
+              "value": "#F4F4F5"
+            },
+            {
+              "id": "color.cta",
+              "type": "color",
+              "value": "#e4f222",
+              "description": "Signal yellow ✓ ü"
+            },
+            {
+              "id": "color.cta-fg",
+              "value": {
+                "light": "#08090a",
+                "dark": "#ffffff"
+              }
+            },
+            {
+              "id": "color.link",
+              "alias": "color.cta"
+            },
+            {
+              "id": "color.tint",
+              "type": "color",
+              "value": "oklch(0.7 0.1 120)"
+            },
+            {
+              "id": "space.4",
+              "type": "dimension",
+              "value": "16px"
+            },
+            {
+              "id": "space.2",
+              "type": "dimension",
+              "value": "8px"
+            },
+            {
+              "id": "space.md",
+              "value": "12px"
+            },
+            {
+              "id": "radius.md",
+              "value": "6px"
+            },
+            {
+              "id": "font.sans",
+              "type": "fontFamily",
+              "value": "Inter, \"Helvetica Neue\", sans-serif"
+            },
+            {
+              "id": "font.body",
+              "alias": "font.sans"
+            },
+            {
+              "id": "font.weight-bold",
+              "type": "fontWeight",
+              "value": "700"
+            },
+            {
+              "id": "text.lg",
+              "value": "18px"
+            },
+            {
+              "id": "leading.tight",
+              "type": "number",
+              "value": "1.2"
+            },
+            {
+              "id": "motion.fast",
+              "type": "duration",
+              "value": "150ms"
+            },
+            {
+              "id": "ease.out",
+              "type": "cubicBezier",
+              "value": "cubic-bezier(0.2, 0, 0, 1)"
+            },
+            {
+              "id": "shadow.card",
+              "type": "shadow",
+              "value": "0 1px 2px rgba(0,0,0,.2)"
+            },
+            {
+              "id": "brand.logo",
+              "value": "logo",
+              "assetId": "a_1-B"
+            },
+            {
+              "id": "other.deep.nested.0",
+              "value": "x"
+            }
+          ],
+          "components": [
+            {
+              "id": "button",
+              "title": "Button",
+              "html": "<button>{variant}</button>"
+            }
+          ],
+          "guidelines": "# Use it",
+          "assets": [
+            {
+              "assetId": "logo1"
+            },
+            {
+              "assetId": "font_2",
+              "role": "font",
+              "name": "Inter"
+            }
+          ],
+          "extra": "dropped"
+        }
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "tokens": [
+          {
+            "id": "color.background",
+            "type": "color",
+            "value": {
+              "light": "#ffffff",
+              "dark": "#0b0b0c"
+            }
+          },
+          {
+            "id": "color.foreground",
+            "type": "color",
+            "value": {
+              "light": "#111111",
+              "dark": "#f5f5f5"
+            }
+          },
+          {
+            "id": "color.muted",
+            "type": "color",
+            "value": {
+              "light": "#c0c4c8",
+              "dark": "#55595f"
+            }
+          },
+          {
+            "id": "color.card",
+            "type": "color",
+            "value": "#F4F4F5"
+          },
+          {
+            "id": "color.cta",
+            "type": "color",
+            "value": "#e4f222",
+            "description": "Signal yellow ✓ ü"
+          },
+          {
+            "id": "color.cta-fg",
+            "value": {
+              "light": "#08090a",
+              "dark": "#ffffff"
+            }
+          },
+          {
+            "id": "color.link",
+            "alias": "color.cta"
+          },
+          {
+            "id": "color.tint",
+            "type": "color",
+            "value": "oklch(0.7 0.1 120)"
+          },
+          {
+            "id": "space.4",
+            "type": "dimension",
+            "value": "16px"
+          },
+          {
+            "id": "space.2",
+            "type": "dimension",
+            "value": "8px"
+          },
+          {
+            "id": "space.md",
+            "value": "12px"
+          },
+          {
+            "id": "radius.md",
+            "value": "6px"
+          },
+          {
+            "id": "font.sans",
+            "type": "fontFamily",
+            "value": "Inter, \"Helvetica Neue\", sans-serif"
+          },
+          {
+            "id": "font.body",
+            "alias": "font.sans"
+          },
+          {
+            "id": "font.weight-bold",
+            "type": "fontWeight",
+            "value": "700"
+          },
+          {
+            "id": "text.lg",
+            "value": "18px"
+          },
+          {
+            "id": "leading.tight",
+            "type": "number",
+            "value": "1.2"
+          },
+          {
+            "id": "motion.fast",
+            "type": "duration",
+            "value": "150ms"
+          },
+          {
+            "id": "ease.out",
+            "type": "cubicBezier",
+            "value": "cubic-bezier(0.2, 0, 0, 1)"
+          },
+          {
+            "id": "shadow.card",
+            "type": "shadow",
+            "value": "0 1px 2px rgba(0,0,0,.2)"
+          },
+          {
+            "id": "brand.logo",
+            "value": "logo",
+            "assetId": "a_1-B"
+          },
+          {
+            "id": "other.deep.nested.0",
+            "value": "x"
+          }
+        ],
+        "components": [
+          {
+            "id": "button",
+            "title": "Button",
+            "html": "<button>{variant}</button>",
+            "variants": [],
+            "states": []
+          }
+        ],
+        "guidelines": "# Use it",
+        "assets": [
+          {
+            "assetId": "logo1",
+            "role": "other"
+          },
+          {
+            "assetId": "font_2",
+            "role": "font",
+            "name": "Inter"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "themes": [
+            "light",
+            "dark",
+            "sepia"
+          ],
+          "tokens": [
+            {
+              "id": "color.background",
+              "value": {
+                "light": "#fff",
+                "dark": "#000",
+                "sepia": "#f4ecd8"
+              }
+            },
+            {
+              "id": "color.foreground",
+              "value": {
+                "light": "#777",
+                "sepia": "#5b4636"
+              }
+            },
+            {
+              "id": "color.a",
+              "alias": "color.b"
+            },
+            {
+              "id": "color.b",
+              "alias": "color.a"
+            },
+            {
+              "id": "color.c",
+              "alias": "color.zzz"
+            },
+            {
+              "id": "color.d",
+              "value": {
+                "dark": "#123"
+              }
+            },
+            {
+              "id": "color.e",
+              "value": {}
+            },
+            {
+              "id": "color.f",
+              "value": {
+                "light": "#abcdef",
+                "dark": "#abcdef"
+              }
+            },
+            {
+              "id": "space.1",
+              "value": "4px"
+            },
+            {
+              "id": "space.10",
+              "value": "40px"
+            },
+            {
+              "id": "space.3",
+              "value": "12px"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark",
+          "sepia"
+        ],
+        "tokens": [
+          {
+            "id": "color.background",
+            "value": {
+              "light": "#fff",
+              "dark": "#000",
+              "sepia": "#f4ecd8"
+            }
+          },
+          {
+            "id": "color.foreground",
+            "value": {
+              "light": "#777",
+              "sepia": "#5b4636"
+            }
+          },
+          {
+            "id": "color.a",
+            "alias": "color.b"
+          },
+          {
+            "id": "color.b",
+            "alias": "color.a"
+          },
+          {
+            "id": "color.c",
+            "alias": "color.zzz"
+          },
+          {
+            "id": "color.d",
+            "value": {
+              "dark": "#123"
+            }
+          },
+          {
+            "id": "color.e",
+            "value": {}
+          },
+          {
+            "id": "color.f",
+            "value": {
+              "light": "#abcdef",
+              "dark": "#abcdef"
+            }
+          },
+          {
+            "id": "space.1",
+            "value": "4px"
+          },
+          {
+            "id": "space.10",
+            "value": "40px"
+          },
+          {
+            "id": "space.3",
+            "value": "12px"
+          }
+        ],
+        "components": [],
+        "guidelines": "",
+        "assets": []
+      }
+    },
+    {
+      "args": [
+        {}
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "tokens": [],
+        "components": [],
+        "guidelines": "",
+        "assets": []
+      }
+    },
+    {
+      "args": [
+        {
+          "themes": [
+            "brand"
+          ],
+          "tokens": [
+            {
+              "id": "color.primary",
+              "value": {
+                "brand": "#123456"
+              }
+            },
+            {
+              "id": "color.primary-fg",
+              "value": "#123457"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "themes": [
+          "brand"
+        ],
+        "tokens": [
+          {
+            "id": "color.primary",
+            "value": {
+              "brand": "#123456"
+            }
+          },
+          {
+            "id": "color.primary-fg",
+            "value": "#123457"
+          }
+        ],
+        "components": [],
+        "guidelines": "",
+        "assets": []
+      }
+    },
+    {
+      "args": [
+        {
+          "themes": []
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"array\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"Array must contain at least 1 element(s)\",\n    \"path\": [\n      \"themes\"\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "themes": [
+            "Light"
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid\",\n    \"path\": [\n      \"themes\",\n      0\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "themes": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e",
+            "f",
+            "g",
+            "h",
+            "i"
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 8,\n    \"type\": \"array\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"Array must contain at most 8 element(s)\",\n    \"path\": [\n      \"themes\"\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "themes": "a",
+          "tokens": [
+            {
+              "id": 3
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"array\",\n    \"received\": \"string\",\n    \"path\": [\n      \"themes\"\n    ],\n    \"message\": \"Expected array, received string\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"id\"\n    ],\n    \"message\": \"Expected string, received number\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "Bad",
+              "value": "x"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"token ids look like color.cta or space.4\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"id\"\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_union\",\n    \"unionErrors\": [\n      {\n        \"issues\": [\n          {\n            \"code\": \"invalid_type\",\n            \"expected\": \"string\",\n            \"received\": \"number\",\n            \"path\": [\n              \"tokens\",\n              0,\n              \"value\"\n            ],\n            \"message\": \"Expected string, received number\"\n          }\n        ],\n        \"name\": \"ZodError\"\n      },\n      {\n        \"issues\": [\n          {\n            \"code\": \"invalid_type\",\n            \"expected\": \"object\",\n            \"received\": \"number\",\n            \"path\": [\n              \"tokens\",\n              0,\n              \"value\"\n            ],\n            \"message\": \"Expected object, received number\"\n          }\n        ],\n        \"name\": \"ZodError\"\n      }\n    ],\n    \"path\": [\n      \"tokens\",\n      0,\n      \"value\"\n    ],\n    \"message\": \"Invalid input\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "value": []
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_union\",\n    \"unionErrors\": [\n      {\n        \"issues\": [\n          {\n            \"code\": \"invalid_type\",\n            \"expected\": \"string\",\n            \"received\": \"array\",\n            \"path\": [\n              \"tokens\",\n              0,\n              \"value\"\n            ],\n            \"message\": \"Expected string, received array\"\n          }\n        ],\n        \"name\": \"ZodError\"\n      },\n      {\n        \"issues\": [\n          {\n            \"code\": \"invalid_type\",\n            \"expected\": \"object\",\n            \"received\": \"array\",\n            \"path\": [\n              \"tokens\",\n              0,\n              \"value\"\n            ],\n            \"message\": \"Expected object, received array\"\n          }\n        ],\n        \"name\": \"ZodError\"\n      }\n    ],\n    \"path\": [\n      \"tokens\",\n      0,\n      \"value\"\n    ],\n    \"message\": \"Invalid input\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"custom\",\n    \"message\": \"color.a: give a value or an alias, not both\",\n    \"path\": [\n      \"tokens\",\n      0\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "value": "x",
+              "alias": "color.b"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"custom\",\n    \"message\": \"color.a: give a value or an alias, not both\",\n    \"path\": [\n      \"tokens\",\n      0\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "type": "color",
+              "value": {
+                "light": "#zz",
+                "dark": "red"
+              }
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"custom\",\n    \"message\": \"color.a: \\\"#zz\\\" is not a CSS color\",\n    \"path\": [\n      \"tokens\",\n      0\n    ]\n  },\n  {\n    \"code\": \"custom\",\n    \"message\": \"color.a: \\\"red\\\" is not a CSS color\",\n    \"path\": [\n      \"tokens\",\n      0\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "type": "color",
+              "value": " #fff "
+            }
+          ]
+        }
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "tokens": [
+          {
+            "id": "color.a",
+            "type": "color",
+            "value": " #fff "
+          }
+        ],
+        "components": [],
+        "guidelines": "",
+        "assets": []
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": "x"
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"array\",\n    \"received\": \"string\",\n    \"path\": [\n      \"tokens\"\n    ],\n    \"message\": \"Expected array, received string\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "value": "x"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"id\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        null
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"null\",\n    \"path\": [],\n    \"message\": \"Expected object, received null\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        []
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"array\",\n    \"path\": [],\n    \"message\": \"Expected object, received array\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "type": "bogus",
+              "value": "x"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"received\": \"bogus\",\n    \"code\": \"invalid_enum_value\",\n    \"options\": [\n      \"color\",\n      \"dimension\",\n      \"fontFamily\",\n      \"fontWeight\",\n      \"duration\",\n      \"cubicBezier\",\n      \"number\",\n      \"shadow\"\n    ],\n    \"path\": [\n      \"tokens\",\n      0,\n      \"type\"\n    ],\n    \"message\": \"Invalid enum value. Expected 'color' | 'dimension' | 'fontFamily' | 'fontWeight' | 'duration' | 'cubicBezier' | 'number' | 'shadow', received 'bogus'\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "type": 7,
+              "value": "x"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"expected\": \"'color' | 'dimension' | 'fontFamily' | 'fontWeight' | 'duration' | 'cubicBezier' | 'number' | 'shadow'\",\n    \"received\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"type\"\n    ],\n    \"message\": \"Expected 'color' | 'dimension' | 'fontFamily' | 'fontWeight' | 'duration' | 'cubicBezier' | 'number' | 'shadow', received number\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "value": ""
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"value\"\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "value": {
+                "light": "",
+                "dark": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"value\",\n      \"light\"\n    ]\n  },\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 500,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at most 500 character(s)\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"value\",\n      \"dark\"\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "value": {
+                "light": 5
+              }
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_union\",\n    \"unionErrors\": [\n      {\n        \"issues\": [\n          {\n            \"code\": \"invalid_type\",\n            \"expected\": \"string\",\n            \"received\": \"object\",\n            \"path\": [\n              \"tokens\",\n              0,\n              \"value\"\n            ],\n            \"message\": \"Expected string, received object\"\n          }\n        ],\n        \"name\": \"ZodError\"\n      },\n      {\n        \"issues\": [\n          {\n            \"code\": \"invalid_type\",\n            \"expected\": \"string\",\n            \"received\": \"number\",\n            \"path\": [\n              \"tokens\",\n              0,\n              \"value\",\n              \"light\"\n            ],\n            \"message\": \"Expected string, received number\"\n          }\n        ],\n        \"name\": \"ZodError\"\n      }\n    ],\n    \"path\": [\n      \"tokens\",\n      0,\n      \"value\"\n    ],\n    \"message\": \"Invalid input\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "tokens": [
+            {
+              "id": "color.a",
+              "alias": "Nope",
+              "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "assetId": "a b"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"token ids look like color.cta or space.4\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"alias\"\n    ]\n  },\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 500,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at most 500 character(s)\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"description\"\n    ]\n  },\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid\",\n    \"path\": [\n      \"tokens\",\n      0,\n      \"assetId\"\n    ]\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "components": [
+            {
+              "id": "Bad",
+              "title": "",
+              "html": 1,
+              "variants": [
+                "",
+                "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              ],
+              "states": "x"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid\",\n    \"path\": [\n      \"components\",\n      0,\n      \"id\"\n    ]\n  },\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"components\",\n      0,\n      \"title\"\n    ]\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"components\",\n      0,\n      \"html\"\n    ],\n    \"message\": \"Expected string, received number\"\n  },\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"components\",\n      0,\n      \"variants\",\n      0\n    ]\n  },\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 40,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at most 40 character(s)\",\n    \"path\": [\n      \"components\",\n      0,\n      \"variants\",\n      1\n    ]\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"array\",\n    \"received\": \"string\",\n    \"path\": [\n      \"components\",\n      0,\n      \"states\"\n    ],\n    \"message\": \"Expected array, received string\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "components": [
+            {
+              "id": "ok",
+              "title": "T",
+              "html": ""
+            }
+          ],
+          "assets": [
+            {
+              "assetId": "x",
+              "role": "video"
+            },
+            {
+              "role": "logo"
+            }
+          ]
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"received\": \"video\",\n    \"code\": \"invalid_enum_value\",\n    \"options\": [\n      \"logo\",\n      \"font\",\n      \"icon\",\n      \"image\",\n      \"other\"\n    ],\n    \"path\": [\n      \"assets\",\n      0,\n      \"role\"\n    ],\n    \"message\": \"Invalid enum value. Expected 'logo' | 'font' | 'icon' | 'image' | 'other', received 'video'\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"assets\",\n      1,\n      \"assetId\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+      }
+    },
+    {
+      "args": [
+        {
+          "guidelines": 5,
+          "assets": "x",
+          "components": null
+        }
+      ],
+      "out": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"array\",\n    \"received\": \"null\",\n    \"path\": [\n      \"components\"\n    ],\n    \"message\": \"Expected array, received null\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"guidelines\"\n    ],\n    \"message\": \"Expected string, received number\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"array\",\n    \"received\": \"string\",\n    \"path\": [\n      \"assets\"\n    ],\n    \"message\": \"Expected array, received string\"\n  }\n]"
+      }
+    }
+  ],
+  "resolveToken": [
+    {
+      "args": [
+        "full",
+        "color.background",
+        "dark"
+      ],
+      "out": "#0b0b0c"
+    },
+    {
+      "args": [
+        "full",
+        "color.card",
+        "dark"
+      ],
+      "out": "#F4F4F5"
+    },
+    {
+      "args": [
+        "full",
+        "color.link",
+        "light"
+      ],
+      "out": "#e4f222"
+    },
+    {
+      "args": [
+        "full",
+        "font.body",
+        "light"
+      ],
+      "out": "Inter, \"Helvetica Neue\", sans-serif"
+    },
+    {
+      "args": [
+        "full",
+        "color.nope",
+        "light"
+      ],
+      "out": null
+    },
+    {
+      "args": [
+        "full",
+        "color.cta-fg",
+        "sepia"
+      ],
+      "out": "#08090a"
+    },
+    {
+      "args": [
+        "themes3",
+        "color.a",
+        "light"
+      ],
+      "out": null
+    },
+    {
+      "args": [
+        "themes3",
+        "color.c",
+        "light"
+      ],
+      "out": null
+    },
+    {
+      "args": [
+        "themes3",
+        "color.foreground",
+        "dark"
+      ],
+      "out": "#777"
+    },
+    {
+      "args": [
+        "themes3",
+        "color.d",
+        "light"
+      ],
+      "out": "#123"
+    },
+    {
+      "args": [
+        "themes3",
+        "color.e",
+        "light"
+      ],
+      "out": null
+    },
+    {
+      "args": [
+        "single",
+        "color.primary",
+        "light"
+      ],
+      "out": "#123456"
+    }
+  ],
+  "tokensCss": [
+    {
+      "args": [
+        "full"
+      ],
+      "out": ":root {\n  --color-background: #ffffff;\n  --color-foreground: #111111;\n  --color-muted: #c0c4c8;\n  --color-card: #F4F4F5;\n  --color-cta: #e4f222;\n  --color-cta-fg: #08090a;\n  --color-link: var(--color-cta);\n  --color-tint: oklch(0.7 0.1 120);\n  --space-4: 16px;\n  --space-2: 8px;\n  --space-md: 12px;\n  --radius-md: 6px;\n  --font-sans: Inter, \"Helvetica Neue\", sans-serif;\n  --font-body: var(--font-sans);\n  --font-weight-bold: 700;\n  --text-lg: 18px;\n  --leading-tight: 1.2;\n  --motion-fast: 150ms;\n  --ease-out: cubic-bezier(0.2, 0, 0, 1);\n  --shadow-card: 0 1px 2px rgba(0,0,0,.2);\n  --brand-logo: logo;\n  --other-deep-nested-0: x;\n}\n.dark, [data-theme=\"dark\"] {\n  --color-background: #0b0b0c;\n  --color-foreground: #f5f5f5;\n  --color-muted: #55595f;\n  --color-cta-fg: #ffffff;\n}\n"
+    },
+    {
+      "args": [
+        "themes3"
+      ],
+      "out": ":root {\n  --color-background: #fff;\n  --color-foreground: #777;\n  --color-a: var(--color-b);\n  --color-b: var(--color-a);\n  --color-c: var(--color-zzz);\n  --color-d: #123;\n  --color-e: undefined;\n  --color-f: #abcdef;\n  --space-1: 4px;\n  --space-10: 40px;\n  --space-3: 12px;\n}\n.dark, [data-theme=\"dark\"] {\n  --color-background: #000;\n}\n.sepia, [data-theme=\"sepia\"] {\n  --color-background: #f4ecd8;\n  --color-foreground: #5b4636;\n}\n"
+    },
+    {
+      "args": [
+        "empty"
+      ],
+      "out": ":root {\n\n}\n"
+    },
+    {
+      "args": [
+        "single"
+      ],
+      "out": ":root {\n  --color-primary: #123456;\n  --color-primary-fg: #123457;\n}\n"
+    }
+  ],
+  "tokensJson": [
+    {
+      "args": [
+        "full"
+      ],
+      "out": "{\n  \"color\": {\n    \"background\": {\n      \"$type\": \"color\",\n      \"$value\": \"#ffffff\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#0b0b0c\"\n        }\n      }\n    },\n    \"foreground\": {\n      \"$type\": \"color\",\n      \"$value\": \"#111111\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#f5f5f5\"\n        }\n      }\n    },\n    \"muted\": {\n      \"$type\": \"color\",\n      \"$value\": \"#c0c4c8\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#55595f\"\n        }\n      }\n    },\n    \"card\": {\n      \"$type\": \"color\",\n      \"$value\": \"#F4F4F5\"\n    },\n    \"cta\": {\n      \"$type\": \"color\",\n      \"$value\": \"#e4f222\",\n      \"$description\": \"Signal yellow ✓ ü\"\n    },\n    \"cta-fg\": {\n      \"$value\": \"#08090a\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#ffffff\"\n        }\n      }\n    },\n    \"link\": {\n      \"$type\": \"color\",\n      \"$value\": \"{color.cta}\"\n    },\n    \"tint\": {\n      \"$type\": \"color\",\n      \"$value\": \"oklch(0.7 0.1 120)\"\n    }\n  },\n  \"space\": {\n    \"2\": {\n      \"$type\": \"dimension\",\n      \"$value\": \"8px\"\n    },\n    \"4\": {\n      \"$type\": \"dimension\",\n      \"$value\": \"16px\"\n    },\n    \"md\": {\n      \"$value\": \"12px\"\n    }\n  },\n  \"radius\": {\n    \"md\": {\n      \"$value\": \"6px\"\n    }\n  },\n  \"font\": {\n    \"sans\": {\n      \"$type\": \"fontFamily\",\n      \"$value\": \"Inter, \\\"Helvetica Neue\\\", sans-serif\"\n    },\n    \"body\": {\n      \"$type\": \"fontFamily\",\n      \"$value\": \"{font.sans}\"\n    },\n    \"weight-bold\": {\n      \"$type\": \"fontWeight\",\n      \"$value\": \"700\"\n    }\n  },\n  \"text\": {\n    \"lg\": {\n      \"$value\": \"18px\"\n    }\n  },\n  \"leading\": {\n    \"tight\": {\n      \"$type\": \"number\",\n      \"$value\": \"1.2\"\n    }\n  },\n  \"motion\": {\n    \"fast\": {\n      \"$type\": \"duration\",\n      \"$value\": \"150ms\"\n    }\n  },\n  \"ease\": {\n    \"out\": {\n      \"$type\": \"cubicBezier\",\n      \"$value\": \"cubic-bezier(0.2, 0, 0, 1)\"\n    }\n  },\n  \"shadow\": {\n    \"card\": {\n      \"$type\": \"shadow\",\n      \"$value\": \"0 1px 2px rgba(0,0,0,.2)\"\n    }\n  },\n  \"brand\": {\n    \"logo\": {\n      \"$value\": \"logo\"\n    }\n  },\n  \"other\": {\n    \"deep\": {\n      \"nested\": {\n        \"0\": {\n          \"$value\": \"x\"\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "args": [
+        "themes3"
+      ],
+      "out": "{\n  \"color\": {\n    \"background\": {\n      \"$value\": \"#fff\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#000\",\n          \"sepia\": \"#f4ecd8\"\n        }\n      }\n    },\n    \"foreground\": {\n      \"$value\": \"#777\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"sepia\": \"#5b4636\"\n        }\n      }\n    },\n    \"a\": {\n      \"$value\": \"{color.b}\"\n    },\n    \"b\": {\n      \"$value\": \"{color.a}\"\n    },\n    \"c\": {\n      \"$value\": \"{color.zzz}\"\n    },\n    \"d\": {\n      \"$value\": \"#123\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#123\"\n        }\n      }\n    },\n    \"e\": {},\n    \"f\": {\n      \"$value\": \"#abcdef\",\n      \"$extensions\": {\n        \"me.pokki.themes\": {\n          \"dark\": \"#abcdef\"\n        }\n      }\n    }\n  },\n  \"space\": {\n    \"1\": {\n      \"$value\": \"4px\"\n    },\n    \"3\": {\n      \"$value\": \"12px\"\n    },\n    \"10\": {\n      \"$value\": \"40px\"\n    }\n  }\n}\n"
+    },
+    {
+      "args": [
+        "empty"
+      ],
+      "out": "{}\n"
+    },
+    {
+      "args": [
+        "single"
+      ],
+      "out": "{\n  \"color\": {\n    \"primary\": {\n      \"$value\": \"#123456\"\n    },\n    \"primary-fg\": {\n      \"$value\": \"#123457\"\n    }\n  }\n}\n"
+    }
+  ],
+  "tokensTailwind": [
+    {
+      "args": [
+        "full"
+      ],
+      "out": "/** @type {import('tailwindcss').Config} */\nexport default {\n  theme: {\n    extend: {\n      \"colors\": {\n        \"background\": \"var(--color-background)\",\n        \"foreground\": \"var(--color-foreground)\",\n        \"muted\": \"var(--color-muted)\",\n        \"card\": \"var(--color-card)\",\n        \"cta\": \"var(--color-cta)\",\n        \"cta-fg\": \"var(--color-cta-fg)\",\n        \"link\": \"var(--color-link)\",\n        \"tint\": \"var(--color-tint)\"\n      },\n      \"spacing\": {\n        \"2\": \"var(--space-2)\",\n        \"4\": \"var(--space-4)\",\n        \"md\": \"var(--space-md)\"\n      },\n      \"borderRadius\": {\n        \"md\": \"var(--radius-md)\"\n      },\n      \"fontFamily\": {\n        \"sans\": \"var(--font-sans)\",\n        \"body\": \"var(--font-body)\"\n      },\n      \"fontSize\": {\n        \"weight-bold\": \"var(--font-weight-bold)\",\n        \"lg\": \"var(--text-lg)\",\n        \"tight\": \"var(--leading-tight)\"\n      },\n      \"transitionDuration\": {\n        \"fast\": \"var(--motion-fast)\"\n      },\n      \"transitionTimingFunction\": {\n        \"out\": \"var(--ease-out)\"\n      }\n    },\n  },\n};\n"
+    },
+    {
+      "args": [
+        "themes3"
+      ],
+      "out": "/** @type {import('tailwindcss').Config} */\nexport default {\n  theme: {\n    extend: {\n      \"colors\": {\n        \"background\": \"var(--color-background)\",\n        \"foreground\": \"var(--color-foreground)\",\n        \"a\": \"var(--color-a)\",\n        \"b\": \"var(--color-b)\",\n        \"c\": \"var(--color-c)\",\n        \"d\": \"var(--color-d)\",\n        \"e\": \"var(--color-e)\",\n        \"f\": \"var(--color-f)\"\n      },\n      \"spacing\": {\n        \"1\": \"var(--space-1)\",\n        \"3\": \"var(--space-3)\",\n        \"10\": \"var(--space-10)\"\n      }\n    },\n  },\n};\n"
+    },
+    {
+      "args": [
+        "empty"
+      ],
+      "out": "/** @type {import('tailwindcss').Config} */\nexport default {\n  theme: {\n    extend: {},\n  },\n};\n"
+    },
+    {
+      "args": [
+        "single"
+      ],
+      "out": "/** @type {import('tailwindcss').Config} */\nexport default {\n  theme: {\n    extend: {\n      \"colors\": {\n        \"primary\": \"var(--color-primary)\",\n        \"primary-fg\": \"var(--color-primary-fg)\"\n      }\n    },\n  },\n};\n"
+    }
+  ],
+  "checkDrift": [
+    {
+      "args": [
+        "full",
+        [
+          "<div style=\"color:#FFFFFF;background:#fff;border:#abcd;font-family: Arial\">#12345 #1234567890 #abc_ #ggg url(#ff0000)</div>",
+          ".a { color: #e4f223; font-family: \"Helvetica Neue\", Arial; } .b { font-family: var(--font-sans) } .c { FONT-FAMILY:\n  Georgia } .d { font-family: ; }",
+          "<p style='font-family:Comic Sans'>#0b0b0c #000 #e4f222 #E4F222</p>",
+          ""
+        ]
+      ],
+      "out": {
+        "offColors": [
+          {
+            "value": "#fff",
+            "count": 1,
+            "nearest": "color.background",
+            "distance": 0
+          },
+          {
+            "value": "#abcd",
+            "count": 1,
+            "nearest": "color.muted",
+            "distance": 24
+          },
+          {
+            "value": "#ff0000",
+            "count": 1,
+            "nearest": "color.muted",
+            "distance": 214
+          },
+          {
+            "value": "#e4f223",
+            "count": 1,
+            "nearest": "color.cta",
+            "distance": 1
+          },
+          {
+            "value": "#000",
+            "count": 1,
+            "nearest": "color.cta-fg",
+            "distance": 16
+          }
+        ],
+        "offFonts": [
+          "Arial",
+          "Georgia",
+          "Comic Sans"
+        ],
+        "contrast": [
+          {
+            "fg": "color.muted",
+            "bg": "color.card",
+            "ratio": 1.6,
+            "level": "fail",
+            "theme": "light"
+          },
+          {
+            "fg": "color.muted",
+            "bg": "color.background",
+            "ratio": 1.75,
+            "level": "fail",
+            "theme": "light"
+          },
+          {
+            "fg": "color.muted",
+            "bg": "color.background",
+            "ratio": 2.79,
+            "level": "fail",
+            "theme": "dark"
+          },
+          {
+            "fg": "color.foreground",
+            "bg": "color.card",
+            "ratio": 1.01,
+            "level": "fail",
+            "theme": "dark"
+          },
+          {
+            "fg": "color.cta-fg",
+            "bg": "color.cta",
+            "ratio": 1.23,
+            "level": "fail",
+            "theme": "dark"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "themes3",
+        [
+          "<div style=\"color:#FFFFFF;background:#fff;border:#abcd;font-family: Arial\">#12345 #1234567890 #abc_ #ggg url(#ff0000)</div>",
+          ".a { color: #e4f223; font-family: \"Helvetica Neue\", Arial; } .b { font-family: var(--font-sans) } .c { FONT-FAMILY:\n  Georgia } .d { font-family: ; }",
+          "<p style='font-family:Comic Sans'>#0b0b0c #000 #e4f222 #E4F222</p>",
+          ""
+        ]
+      ],
+      "out": {
+        "offColors": [
+          {
+            "value": "#e4f222",
+            "count": 2,
+            "nearest": "color.background",
+            "distance": 183
+          },
+          {
+            "value": "#ffffff",
+            "count": 1,
+            "nearest": "color.background",
+            "distance": 0
+          },
+          {
+            "value": "#abcd",
+            "count": 1,
+            "nearest": "color.f",
+            "distance": 39
+          },
+          {
+            "value": "#ff0000",
+            "count": 1,
+            "nearest": "color.foreground",
+            "distance": 186
+          },
+          {
+            "value": "#e4f223",
+            "count": 1,
+            "nearest": "color.background",
+            "distance": 182
+          },
+          {
+            "value": "#0b0b0c",
+            "count": 1,
+            "nearest": "color.background",
+            "distance": 20
+          }
+        ],
+        "offFonts": [
+          "Arial",
+          "Helvetica Neue",
+          "Georgia",
+          "Comic Sans"
+        ],
+        "contrast": [
+          {
+            "fg": "color.foreground",
+            "bg": "color.background",
+            "ratio": 4.48,
+            "level": "AA large",
+            "theme": "light"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "empty",
+        [
+          "<div style=\"color:#FFFFFF;background:#fff;border:#abcd;font-family: Arial\">#12345 #1234567890 #abc_ #ggg url(#ff0000)</div>",
+          ".a { color: #e4f223; font-family: \"Helvetica Neue\", Arial; } .b { font-family: var(--font-sans) } .c { FONT-FAMILY:\n  Georgia } .d { font-family: ; }",
+          "<p style='font-family:Comic Sans'>#0b0b0c #000 #e4f222 #E4F222</p>",
+          ""
+        ]
+      ],
+      "out": {
+        "offColors": [
+          {
+            "value": "#e4f222",
+            "count": 2
+          },
+          {
+            "value": "#ffffff",
+            "count": 1
+          },
+          {
+            "value": "#fff",
+            "count": 1
+          },
+          {
+            "value": "#abcd",
+            "count": 1
+          },
+          {
+            "value": "#ff0000",
+            "count": 1
+          },
+          {
+            "value": "#e4f223",
+            "count": 1
+          },
+          {
+            "value": "#0b0b0c",
+            "count": 1
+          },
+          {
+            "value": "#000",
+            "count": 1
+          }
+        ],
+        "offFonts": [
+          "Arial",
+          "Helvetica Neue",
+          "Georgia",
+          "Comic Sans"
+        ],
+        "contrast": []
+      }
+    },
+    {
+      "args": [
+        "single",
+        [
+          "<div style=\"color:#FFFFFF;background:#fff;border:#abcd;font-family: Arial\">#12345 #1234567890 #abc_ #ggg url(#ff0000)</div>"
+        ]
+      ],
+      "out": {
+        "offColors": [
+          {
+            "value": "#ffffff",
+            "count": 1,
+            "nearest": "color.primary-fg",
+            "distance": 354
+          },
+          {
+            "value": "#fff",
+            "count": 1,
+            "nearest": "color.primary-fg",
+            "distance": 354
+          },
+          {
+            "value": "#abcd",
+            "count": 1,
+            "nearest": "color.primary-fg",
+            "distance": 235
+          },
+          {
+            "value": "#ff0000",
+            "count": 1,
+            "nearest": "color.primary",
+            "distance": 257
+          }
+        ],
+        "offFonts": [
+          "Arial"
+        ],
+        "contrast": [
+          {
+            "fg": "color.primary-fg",
+            "bg": "color.primary",
+            "ratio": 1,
+            "level": "fail",
+            "theme": "brand"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "full",
+        []
+      ],
+      "out": {
+        "offColors": [],
+        "offFonts": [],
+        "contrast": [
+          {
+            "fg": "color.muted",
+            "bg": "color.card",
+            "ratio": 1.6,
+            "level": "fail",
+            "theme": "light"
+          },
+          {
+            "fg": "color.muted",
+            "bg": "color.background",
+            "ratio": 1.75,
+            "level": "fail",
+            "theme": "light"
+          },
+          {
+            "fg": "color.muted",
+            "bg": "color.background",
+            "ratio": 2.79,
+            "level": "fail",
+            "theme": "dark"
+          },
+          {
+            "fg": "color.foreground",
+            "bg": "color.card",
+            "ratio": 1.01,
+            "level": "fail",
+            "theme": "dark"
+          },
+          {
+            "fg": "color.cta-fg",
+            "bg": "color.cta",
+            "ratio": 1.23,
+            "level": "fail",
+            "theme": "dark"
+          }
+        ]
+      }
+    }
+  ],
+  "parseTokensCss": [
+    {
+      "args": [
+        ""
+      ],
+      "out": {
+        "themes": [
+          "light"
+        ],
+        "tokens": []
+      }
+    },
+    {
+      "args": [
+        ":root { --color-bg: #fff; --color-fg: #111; --space-4: 16px; }"
+      ],
+      "out": {
+        "themes": [
+          "light"
+        ],
+        "tokens": [
+          {
+            "id": "color.bg",
+            "type": "color",
+            "value": "#fff"
+          },
+          {
+            "id": "color.fg",
+            "type": "color",
+            "value": "#111"
+          },
+          {
+            "id": "space.4",
+            "type": "dimension",
+            "value": "16px"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "/* tokens ✓ */\n:root {\n  --color-background: #ffffff;\n  --color-foreground: #111111;\n  --color-cta: var(--color-foreground);\n  --Font-Sans: \"Inter\", sans-serif;\n  --font-weight-bold: 700;\n  --motion-fast: 150ms;\n  --ease-out: cubic-bezier(0.2, 0, 0, 1);\n  --radius-md: 0.375rem;\n  --leading-tight: 1.2;\n  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2);\n  --size-full: 100%;\n  --x: 1;\n  --odd: ;\n  --empty:;\n  --bad_name: red;\n  color: red;\n}\n.dark { --color-background: #0b0b0c; --color-foreground: #f5f5f5; --color-cta: var(--color-background); }\n[data-theme=\"sepia\"] { --color-background: #f4ecd8; }\n[data-theme=night] { --color-background: #000; }\n@media (prefers-color-scheme: dark) { :root { --color-foreground: #eeeeee; --color-new: #abc; } }\nbody { --color-ignored: #f00; }\nhtml { --space-1: 4px }\n/* unterminated comment"
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark",
+          "sepia",
+          "night"
+        ],
+        "tokens": [
+          {
+            "id": "color.background",
+            "type": "color",
+            "value": {
+              "light": "#ffffff",
+              "dark": "#0b0b0c",
+              "sepia": "#f4ecd8",
+              "night": "#000"
+            }
+          },
+          {
+            "id": "color.foreground",
+            "type": "color",
+            "value": {
+              "light": "#111111",
+              "dark": "#eeeeee"
+            }
+          },
+          {
+            "id": "color.cta",
+            "value": {
+              "light": "var(--color-foreground)",
+              "dark": "var(--color-background)"
+            }
+          },
+          {
+            "id": "font.sans",
+            "type": "fontFamily",
+            "value": "\"Inter\", sans-serif"
+          },
+          {
+            "id": "font.weight-bold",
+            "type": "fontWeight",
+            "value": "700"
+          },
+          {
+            "id": "motion.fast",
+            "type": "duration",
+            "value": "150ms"
+          },
+          {
+            "id": "ease.out",
+            "type": "cubicBezier",
+            "value": "cubic-bezier(0.2, 0, 0, 1)"
+          },
+          {
+            "id": "radius.md",
+            "type": "dimension",
+            "value": "0.375rem"
+          },
+          {
+            "id": "leading.tight",
+            "type": "number",
+            "value": "1.2"
+          },
+          {
+            "id": "shadow.card",
+            "type": "shadow",
+            "value": "0 1px 2px rgba(0, 0, 0, 0.2)"
+          },
+          {
+            "id": "size.full",
+            "type": "dimension",
+            "value": "100%"
+          },
+          {
+            "id": "token.x",
+            "type": "number",
+            "value": "1"
+          },
+          {
+            "id": "token.odd",
+            "value": " "
+          },
+          {
+            "id": "color.new",
+            "type": "color",
+            "value": "#abc"
+          },
+          {
+            "id": "space.1",
+            "type": "dimension",
+            "value": "4px"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        ":root{--color-a:var(--color-b)}\n.dark{--color-a:#000}"
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "tokens": [
+          {
+            "id": "color.a",
+            "value": {
+              "light": "var(--color-b)",
+              "dark": "#000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 @media (prefers-color-scheme: dark) {\n .x-y, .alt { --color-u: ü; } }"
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "x-y"
+        ],
+        "tokens": [
+          {
+            "id": "color.u",
+            "value": "ü"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "{ --color-a: 1 } } :root { --color-a: 2; } { :root {"
+      ],
+      "out": {
+        "themes": [
+          "light"
+        ],
+        "tokens": [
+          {
+            "id": "color.a",
+            "type": "number",
+            "value": "2"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "HTML { --color-a: #FFF } .Upper { --color-b: red } .dark .card { --color-c: blue }"
+      ],
+      "out": {
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "tokens": [
+          {
+            "id": "color.c",
+            "value": "blue"
+          }
+        ]
+      }
+    }
+  ],
+  "applyBudget": [
+    {
+      "args": [
+        "short",
+        4000,
+        "hint"
+      ],
+      "out": "short"
+    },
+    {
+      "args": [
+        "line 0 \nline 1 x\nline 2 xx\nline 3 xxx\nline 4 xxxx\nline 5 xxxxx\nline 6 xxxxxx\nline 7 \nline 8 x\nline 9 xx\nline 10 xxx\nline 11 xxxx\nline 12 xxxxx\nline 13 xxxxxx\nline 14 \nline 15 x\nline 16 xx\nline 17 xxx\nline 18 xxxx\nline 19 xxxxx\nline 20 xxxxxx\nline 21 \nline 22 x\nline 23 xx\nline 24 xxx\nline 25 xxxx\nline 26 xxxxx\nline 27 xxxxxx\nline 28 \nline 29 x\nline 30 xx\nline 31 xxx\nline 32 xxxx\nline 33 xxxxx\nline 34 xxxxxx\nline 35 \nline 36 x\nline 37 xx\nline 38 xxx\nline 39 xxxx",
+        100,
+        "Use --path."
+      ],
+      "out": "line 0 \nline 1 x\nline 2 xx\nline 3 xxx\nline 4 xxxx\nline 5 xxxxx\nline 6 xxxxxx\nline 7 \nline 8 x\nline 9 xx\nline 10 xxx\nline 11 xxxx\nline 12 xxxxx\nline 13 xxxxxx\nline 14 \nline 15 x\nline 16 xx\nline 17 xxx\nline 18 xxxx\nline 19 xxxxx\nline 20 xxxxxx\nline 21 \nline 22 x\nline 23 xx\nline 24 xxx\nline 25 xxxx\nline 26 xxxxx\nline 27 xxxxxx\nline 28 \nline 29 x\nline 30 xx\nline 31 xxx\nline 32 xxxx\nline 33 xxxxx\n… cut at --budget 100: about 18 more tokens (6 lines) left out. Use --path.\n"
+    },
+    {
+      "args": [
+        "line 0 \nline 1 x\nline 2 xx\nline 3 xxx\nline 4 xxxx\nline 5 xxxxx\nline 6 xxxxxx\nline 7 \nline 8 x\nline 9 xx\nline 10 xxx\nline 11 xxxx\nline 12 xxxxx\nline 13 xxxxxx\nline 14 \nline 15 x\nline 16 xx\nline 17 xxx\nline 18 xxxx\nline 19 xxxxx\nline 20 xxxxxx\nline 21 \nline 22 x\nline 23 xx\nline 24 xxx\nline 25 xxxx\nline 26 xxxxx\nline 27 xxxxxx\nline 28 \nline 29 x\nline 30 xx\nline 31 xxx\nline 32 xxxx\nline 33 xxxxx\nline 34 xxxxxx\nline 35 \nline 36 x\nline 37 xx\nline 38 xxx\nline 39 xxxx",
+        1,
+        "h"
+      ],
+      "out": "line\n… cut at --budget 1: about 115 more tokens (40 lines) left out. h\n"
+    },
+    {
+      "args": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        100,
+        "one line"
+      ],
+      "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n… cut at --budget 100: about 150 more tokens (1 lines) left out. one line\n"
+    },
+    {
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n```js\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        100,
+        "fence"
+      ],
+      "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n```js\n```\n… cut at --budget 100: about 13 more tokens (1 lines) left out. fence\n"
+    },
+    {
+      "args": [
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        100,
+        "emoji"
+      ],
+      "out": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\n… cut at --budget 100: about 50 more tokens (1 lines) left out. emoji\n"
+    },
+    {
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb",
+        100,
+        "edge"
+      ],
+      "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n… cut at --budget 100: about 1 more tokens (1 lines) left out. edge\n"
+    },
+    {
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb",
+        100,
+        "fits"
+      ],
+      "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb"
+    },
+    {
+      "args": [
+        "```\ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n```\ndddddddddd",
+        100,
+        "closed"
+      ],
+      "out": "```\n```\n… cut at --budget 100: about 129 more tokens (3 lines) left out. closed\n"
+    },
+    {
+      "args": [
+        "x\r```\neeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        100,
+        "cr fence"
+      ],
+      "out": "x\r```\n```\n… cut at --budget 100: about 126 more tokens (1 lines) left out. cr fence\n"
+    }
+  ],
+  "flatLine": [
+    {
+      "args": [
+        "a\nb"
+      ],
+      "out": "a b"
+    },
+    {
+      "args": [
+        "\u001b[31mred"
+      ],
+      "out": " [31mred"
+    },
+    {
+      "args": [
+        "x y z"
+      ],
+      "out": "x y z"
+    },
+    {
+      "args": [
+        "tab\there"
+      ],
+      "out": "tab here"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "out": ""
+    },
+    {
+      "args": [
+        "multi\n\n\r\nlines"
+      ],
+      "out": "multi lines"
+    },
+    {
+      "args": [
+        "c1end"
+      ],
+      "out": "c1 end"
+    },
+    {
+      "args": [
+        "del"
+      ],
+      "out": "del "
+    },
+    {
+      "args": [
+        "ünï ✓ 😀"
+      ],
+      "out": "ünï ✓ 😀"
+    }
+  ],
+  "parseAddress": [
+    {
+      "args": [
+        "3f2b8a52"
+      ],
+      "out": {
+        "ids": [
+          "3f2b8a52"
+        ]
+      }
+    },
+    {
+      "args": [
+        "3F2B/9C1D"
+      ],
+      "out": {
+        "ids": [
+          "3f2b",
+          "9c1d"
+        ]
+      }
+    },
+    {
+      "args": [
+        "#node-n1"
+      ],
+      "out": {
+        "ids": [],
+        "anchor": {
+          "kind": "node",
+          "key": "n1"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#file-src/app.ts:L12-L30"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "lines": {
+          "start": 12,
+          "end": 30
+        },
+        "anchor": {
+          "kind": "file",
+          "key": "src/app.ts"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#sheet-s1!b4"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "cell": "B4",
+        "anchor": {
+          "kind": "sheet",
+          "key": "s1"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#sheet-s1!B4:c9"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "cell": "B4:C9",
+        "anchor": {
+          "kind": "sheet",
+          "key": "s1"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#node-n1!B4"
+      ],
+      "out": {
+        "error": "A cell (!B4) needs a #sheet- anchor"
+      }
+    },
+    {
+      "args": [
+        "{#card-c2}"
+      ],
+      "out": {
+        "ids": [],
+        "anchor": {
+          "kind": "card",
+          "key": "c2"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b{#card-c2}"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "anchor": {
+          "kind": "card",
+          "key": "c2"
+        }
+      }
+    },
+    {
+      "args": [
+        "  3f2b  "
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ]
+      }
+    },
+    {
+      "args": [
+        ""
+      ],
+      "out": {
+        "error": "Empty address \"\""
+      }
+    },
+    {
+      "args": [
+        "xyz"
+      ],
+      "out": {
+        "error": "Bad pokki id \"xyz\" in \"xyz\" (a full id or its first 4+ characters)"
+      }
+    },
+    {
+      "args": [
+        "3f2b:L0"
+      ],
+      "out": {
+        "error": "Bad line range in \"3f2b:L0\""
+      }
+    },
+    {
+      "args": [
+        "3f2b:L5-L2"
+      ],
+      "out": {
+        "error": "Bad line range in \"3f2b:L5-L2\""
+      }
+    },
+    {
+      "args": [
+        "3f2b:L3"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "lines": {
+          "start": 3,
+          "end": 3
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b:L3-4"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "lines": {
+          "start": 3,
+          "end": 4
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#bad"
+      ],
+      "out": {
+        "error": "Bad anchor \"#bad\" in \"3f2b#bad\" (expected #kind-key, e.g. #node-n1)"
+      }
+    },
+    {
+      "args": [
+        "3f2b#-x"
+      ],
+      "out": {
+        "error": "Bad anchor \"#-x\" in \"3f2b#-x\" (expected #kind-key, e.g. #node-n1)"
+      }
+    },
+    {
+      "args": [
+        "3f2b#Kind-x"
+      ],
+      "out": {
+        "error": "Bad anchor \"#Kind-x\" in \"3f2b#Kind-x\" (expected #kind-key, e.g. #node-n1)"
+      }
+    },
+    {
+      "args": [
+        "3f2b//9c1d"
+      ],
+      "out": {
+        "error": "Bad pokki id \"\" in \"3f2b//9c1d\" (a full id or its first 4+ characters)"
+      }
+    },
+    {
+      "args": [
+        "abc"
+      ],
+      "out": {
+        "error": "Bad pokki id \"abc\" in \"abc\" (a full id or its first 4+ characters)"
+      }
+    },
+    {
+      "args": [
+        "3f2b#file-a:L1:L2"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "lines": {
+          "start": 2,
+          "end": 2
+        },
+        "anchor": {
+          "kind": "file",
+          "key": "a:L1"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#node-ü"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "anchor": {
+          "kind": "node",
+          "key": "ü"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#file-a!b"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "anchor": {
+          "kind": "file",
+          "key": "a!b"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#sheet-s!ABCD1"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "anchor": {
+          "kind": "sheet",
+          "key": "s!ABCD1"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b#node-a\nb"
+      ],
+      "out": {
+        "error": "Bad anchor \"#node-a\nb\" in \"3f2b#node-a\nb\" (expected #kind-key, e.g. #node-n1)"
+      }
+    },
+    {
+      "args": [
+        "3f2b8a52-aaaa-4bbb-8ccc-000000000001/abcd#card-c2"
+      ],
+      "out": {
+        "ids": [
+          "3f2b8a52-aaaa-4bbb-8ccc-000000000001",
+          "abcd"
+        ],
+        "anchor": {
+          "kind": "card",
+          "key": "c2"
+        }
+      }
+    },
+    {
+      "args": [
+        "3f2b-"
+      ],
+      "out": {
+        "ids": [
+          "3f2b-"
+        ]
+      }
+    },
+    {
+      "args": [
+        "g000"
+      ],
+      "out": {
+        "error": "Bad pokki id \"g000\" in \"g000\" (a full id or its first 4+ characters)"
+      }
+    },
+    {
+      "args": [
+        "3f2b#doc-x{#y}"
+      ],
+      "out": {
+        "ids": [
+          "3f2b"
+        ],
+        "anchor": {
+          "kind": "doc",
+          "key": "x#y"
+        }
+      }
+    }
+  ],
+  "resolvePrefix": [
+    {
+      "args": [
+        "3F2B8A52-AAAA-4BBB-8CCC-000000000001",
+        []
+      ],
+      "out": {
+        "id": "3f2b8a52-aaaa-4bbb-8ccc-000000000001"
+      }
+    },
+    {
+      "args": [
+        "abc",
+        [
+          "abcd"
+        ]
+      ],
+      "out": {
+        "error": "\"abc\" is too short: use 4 or more characters of the id",
+        "matches": []
+      }
+    },
+    {
+      "args": [
+        "3f2b",
+        [
+          "3f2b8a52-x",
+          "9c1d0000-y"
+        ]
+      ],
+      "out": {
+        "id": "3f2b8a52-x"
+      }
+    },
+    {
+      "args": [
+        "3f2",
+        []
+      ],
+      "out": {
+        "error": "\"3f2\" is too short: use 4 or more characters of the id",
+        "matches": []
+      }
+    },
+    {
+      "args": [
+        "ab12",
+        [
+          "AB12ff",
+          "ab12cd",
+          "ab12ff",
+          "zz"
+        ]
+      ],
+      "out": {
+        "error": "\"ab12\" matches 2 pokkis; use more characters",
+        "matches": [
+          "ab12cd",
+          "ab12ff"
+        ]
+      }
+    },
+    {
+      "args": [
+        "dead",
+        [
+          "beef"
+        ]
+      ],
+      "out": {
+        "error": "No pokki of yours starts with \"dead\" (prefixes resolve only among your own pokkis; use the full id)",
+        "matches": []
+      }
+    },
+    {
+      "args": [
+        "ü000",
+        [
+          "ü0001"
+        ]
+      ],
+      "out": {
+        "id": "ü0001"
+      }
+    }
+  ],
+  "rowColToA1": [
+    {
+      "args": [
+        0,
+        0
+      ],
+      "out": "A1"
+    },
+    {
+      "args": [
+        9,
+        25
+      ],
+      "out": "Z10"
+    },
+    {
+      "args": [
+        0,
+        26
+      ],
+      "out": "AA1"
+    },
+    {
+      "args": [
+        99,
+        701
+      ],
+      "out": "ZZ100"
+    },
+    {
+      "args": [
+        0,
+        702
+      ],
+      "out": "AAA1"
+    },
+    {
+      "args": [
+        -1,
+        0
+      ],
+      "out": {
+        "error": "Invalid row/col: -1, 0"
+      }
+    },
+    {
+      "args": [
+        0,
+        -1
+      ],
+      "out": {
+        "error": "Invalid row/col: 0, -1"
+      }
+    },
+    {
+      "args": [
+        1048575,
+        16383
+      ],
+      "out": "XFD1048576"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "stdout": [
+    "Updated config at <HOME>/.config/pokki/config.json",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://example.test\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: Listening needs the write token of the session that made this pokki, or pokki login as its owner.",
+    ""
+  ],
+  "requests": [
+    [
+      "WS /ws/p/3f2b8a52-0000-4000-8000-000000000001",
+      "  authorization: Bearer tok_valid",
+      "  > {\"name\":\"Agent\",\"type\":\"listen\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

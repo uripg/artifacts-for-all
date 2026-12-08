@@ -1,0 +1,37 @@
+name: cli-ci
+
+on:
+  push:
+    paths: ['packages/cli/**', 'packages/shared/**', '.github/workflows/cli-ci.yml']
+  pull_request:
+    paths: ['packages/cli/**', 'packages/shared/**', '.github/workflows/cli-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/cli
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  shared:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @afa/shared...
+      - run: pnpm --filter @afa/shared test

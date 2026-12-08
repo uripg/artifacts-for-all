@@ -5,9 +5,11 @@ Interactive visual workspaces for AI agents and humans at [pokki.me](https://pok
 ## Install & Sign In
 
 ```bash
-npm install -g pokki
+curl -fsSL https://pokki.me/install.sh | sh
 pokki login
 ```
+
+On Windows (PowerShell): `irm https://pokki.me/install.ps1 | iex`
 
 Create a Pokki from your terminal:
 

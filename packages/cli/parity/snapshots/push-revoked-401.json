@@ -1,0 +1,43 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: Invalid or revoked sign-in",
+    ""
+  ],
+  "requests": [
+    [
+      "PATCH /api/v1/artifacts/5bee7000-0000-4000-8000-000000000004",
+      "  authorization: Bearer tok_revoked",
+      "  content-type: application/json",
+      "  body: {\"author\":\"pokki-cli\",\"data\":{\"sheets\":[{\"cells\":{\"A1\":{\"v\":1}},\"id\":\"s1\",\"name\":\"Sheet 1\"}]},\"message\":\"CLI push\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_revoked\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_3f2b8a52\",",
+        "      \"editSecret\": \"sec_3f2b8a52\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

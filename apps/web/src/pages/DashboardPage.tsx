@@ -586,7 +586,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             ) : (
               <div className="flex flex-col items-start gap-3 px-4 pb-5">
                 <p className="text-[14px] text-muted-foreground">No devices linked yet. Run this in a terminal:</p>
-                <CodeChip>npm i -g pokki &amp;&amp; pokki login</CodeChip>
+                <CodeChip>curl -fsSL https://pokki.me/install.sh | sh</CodeChip>
               </div>
             )}
           </div>

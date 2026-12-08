@@ -1,0 +1,31 @@
+{
+  "exit": 0,
+  "stdout": [
+    "ok 3f2b8a52 v8",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "PATCH /api/v1/artifacts/3f2b8a52-0000-4000-8000-000000000001",
+      "  content-type: application/json",
+      "  x-write-token: pk_explicit",
+      "  body: {\"author\":\"pokki-cli\",\"data\":{\"markdown\":\"# Hello\\n\\nA doc from the parity harness.\\n\"},\"message\":\"CLI push\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

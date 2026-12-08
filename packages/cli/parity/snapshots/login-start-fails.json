@@ -1,0 +1,18 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: HTTP 500: upstream exploded",
+    ""
+  ],
+  "requests": [
+    [
+      "POST /api/v1/auth/device/start",
+      "  content-type: application/json",
+      "  body: {\"label\":\"<HOSTNAME> (linux)\"}"
+    ]
+  ],
+  "files": []
+}

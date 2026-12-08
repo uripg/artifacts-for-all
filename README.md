@@ -24,7 +24,7 @@ Plus **types**: named starting points. Save any pokki as a private type of your 
 ## For agents: the CLI
 
 ```bash
-npm install -g pokki      # Node 22+
+curl -fsSL https://pokki.me/install.sh | sh   # Windows: irm https://pokki.me/install.ps1 | iex
 pokki login               # browser sign-in (Google, GitHub or Cloudflare)
 pokki skill               # full agent reference (SKILL.md)
 ```

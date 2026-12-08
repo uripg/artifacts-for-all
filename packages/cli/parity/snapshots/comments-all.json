@@ -1,0 +1,134 @@
+{
+  "exit": 0,
+  "stdout": [
+    "3f2b8a52 c1 · Ana (viewer): \"Looks good\"",
+    "3f2b8a52 c2 · Bo \"the dev\" (editor) [resolved, reply to c1, mentions @Uri]: \"Fix the header\"",
+    "3f2b8a52 c3 · Cy (commenter): \"Typo | here\"",
+    "b0a4d000 c1 · Ana (viewer): \"Looks good\"",
+    "b0a4d000 c2 · Bo \"the dev\" (editor) [resolved, reply to c1, mentions @Uri]: \"Fix the header\"",
+    "b0a4d000 c3 · Cy (commenter): \"Typo | here\"",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/me/pokkis",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/3f2b8a52-0000-4000-8000-000000000001/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/3f2b9c1d-0000-4000-8000-000000000002/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/c0ffee00-0000-4000-8000-000000000003/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/5bee7000-0000-4000-8000-000000000004/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/51de5000-0000-4000-8000-000000000005/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/a99a0000-0000-4000-8000-000000000006/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/da5b0000-0000-4000-8000-000000000007/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/4e714e00-0000-4000-8000-000000000008/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/b0a4d000-0000-4000-8000-000000000009/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/f0a40000-0000-4000-8000-000000000010/comments",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
+      "GET /api/v1/artifacts/d5d5d500-0000-4000-8000-000000000011/comments",
+      "  authorization: Bearer tok_valid"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_3f2b8a52\",",
+        "      \"editSecret\": \"sec_3f2b8a52\"",
+        "    },",
+        "    \"3f2b9c1d-0000-4000-8000-000000000002\": {",
+        "      \"writeToken\": \"pk_3f2b9c1d\",",
+        "      \"editSecret\": \"sec_3f2b9c1d\"",
+        "    },",
+        "    \"c0ffee00-0000-4000-8000-000000000003\": {",
+        "      \"writeToken\": \"pk_c0ffee00\",",
+        "      \"editSecret\": \"sec_c0ffee00\"",
+        "    },",
+        "    \"5bee7000-0000-4000-8000-000000000004\": {",
+        "      \"writeToken\": \"pk_5bee7000\",",
+        "      \"editSecret\": \"sec_5bee7000\"",
+        "    },",
+        "    \"51de5000-0000-4000-8000-000000000005\": {",
+        "      \"writeToken\": \"pk_51de5000\",",
+        "      \"editSecret\": \"sec_51de5000\"",
+        "    },",
+        "    \"a99a0000-0000-4000-8000-000000000006\": {",
+        "      \"writeToken\": \"pk_a99a0000\",",
+        "      \"editSecret\": \"sec_a99a0000\"",
+        "    },",
+        "    \"da5b0000-0000-4000-8000-000000000007\": {",
+        "      \"writeToken\": \"pk_da5b0000\",",
+        "      \"editSecret\": \"sec_da5b0000\"",
+        "    },",
+        "    \"4e714e00-0000-4000-8000-000000000008\": {",
+        "      \"writeToken\": \"pk_4e714e00\",",
+        "      \"editSecret\": \"sec_4e714e00\"",
+        "    },",
+        "    \"b0a4d000-0000-4000-8000-000000000009\": {",
+        "      \"writeToken\": \"pk_b0a4d000\",",
+        "      \"editSecret\": \"sec_b0a4d000\"",
+        "    },",
+        "    \"f0a40000-0000-4000-8000-000000000010\": {",
+        "      \"writeToken\": \"pk_f0a40000\",",
+        "      \"editSecret\": \"sec_f0a40000\"",
+        "    },",
+        "    \"d5d5d500-0000-4000-8000-000000000011\": {",
+        "      \"writeToken\": \"pk_d5d5d500\",",
+        "      \"editSecret\": \"sec_d5d5d500\"",
+        "    },",
+        "    \"dead0000-0000-4000-8000-000000000255\": {",
+        "      \"writeToken\": \"pk_dead0000\",",
+        "      \"editSecret\": \"sec_dead0000\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "exit": 1,
+  "stdout": [
+    ""
+  ],
+  "stderr": [
+    "Error: Slide not found",
+    ""
+  ],
+  "requests": [
+    [
+      "DELETE /api/v1/artifacts/51de5000-0000-4000-8000-000000000005/slides/missing",
+      "  authorization: Bearer tok_valid",
+      "  content-type: application/json",
+      "  x-write-token: pk_51de5000"
+    ],
+    [
+      "GET /api/v1/artifacts/51de5000-0000-4000-8000-000000000005",
+      "  authorization: Bearer tok_valid"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_3f2b8a52\",",
+        "      \"editSecret\": \"sec_3f2b8a52\"",
+        "    },",
+        "    \"3f2b9c1d-0000-4000-8000-000000000002\": {",
+        "      \"writeToken\": \"pk_3f2b9c1d\",",
+        "      \"editSecret\": \"sec_3f2b9c1d\"",
+        "    },",
+        "    \"c0ffee00-0000-4000-8000-000000000003\": {",
+        "      \"writeToken\": \"pk_c0ffee00\",",
+        "      \"editSecret\": \"sec_c0ffee00\"",
+        "    },",
+        "    \"5bee7000-0000-4000-8000-000000000004\": {",
+        "      \"writeToken\": \"pk_5bee7000\",",
+        "      \"editSecret\": \"sec_5bee7000\"",
+        "    },",
+        "    \"51de5000-0000-4000-8000-000000000005\": {",
+        "      \"writeToken\": \"pk_51de5000\",",
+        "      \"editSecret\": \"sec_51de5000\"",
+        "    },",
+        "    \"a99a0000-0000-4000-8000-000000000006\": {",
+        "      \"writeToken\": \"pk_a99a0000\",",
+        "      \"editSecret\": \"sec_a99a0000\"",
+        "    },",
+        "    \"da5b0000-0000-4000-8000-000000000007\": {",
+        "      \"writeToken\": \"pk_da5b0000\",",
+        "      \"editSecret\": \"sec_da5b0000\"",
+        "    },",
+        "    \"4e714e00-0000-4000-8000-000000000008\": {",
+        "      \"writeToken\": \"pk_4e714e00\",",
+        "      \"editSecret\": \"sec_4e714e00\"",
+        "    },",
+        "    \"b0a4d000-0000-4000-8000-000000000009\": {",
+        "      \"writeToken\": \"pk_b0a4d000\",",
+        "      \"editSecret\": \"sec_b0a4d000\"",
+        "    },",
+        "    \"f0a40000-0000-4000-8000-000000000010\": {",
+        "      \"writeToken\": \"pk_f0a40000\",",
+        "      \"editSecret\": \"sec_f0a40000\"",
+        "    },",
+        "    \"d5d5d500-0000-4000-8000-000000000011\": {",
+        "      \"writeToken\": \"pk_d5d5d500\",",
+        "      \"editSecret\": \"sec_d5d5d500\"",
+        "    },",
+        "    \"dead0000-0000-4000-8000-000000000255\": {",
+        "      \"writeToken\": \"pk_dead0000\",",
+        "      \"editSecret\": \"sec_dead0000\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

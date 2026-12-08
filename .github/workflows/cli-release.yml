@@ -1,0 +1,81 @@
+name: cli-release
+
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: read
+
+# Two tags racing would leave `latest` pointing at whichever finished last.
+concurrency: cli-release
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-musl, file: pokki-linux-x64 }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, file: pokki-linux-arm64 }
+          - { runner: macos-14, target: aarch64-apple-darwin, file: pokki-darwin-arm64 }
+          - { runner: macos-13, target: x86_64-apple-darwin, file: pokki-darwin-x64 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, file: pokki-windows-x64.exe }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/cli
+    env:
+      # musl-tools' musl-gcc is the native-arch musl compiler on both Linux runners.
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches Cargo.toml version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "${GITHUB_REF_NAME#cli-v}" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+      - if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Rename
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          src="target/${{ matrix.target }}/release/pokki"
+          case "${{ matrix.file }}" in *.exe) src="$src.exe" ;; esac
+          cp "$src" "$GITHUB_WORKSPACE/dist/${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          test "$(ls pokki-* | wc -l)" -eq 5
+          sha256sum pokki-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload to R2 (latest last)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          version="${GITHUB_REF_NAME#cli-v}"
+          for f in dist/*; do
+            npx --yes wrangler@4 r2 object put "pokki-cli/v$version/${f##*/}" --file "$f" --remote
+          done
+          printf '%s' "$version" > latest
+          npx --yes wrangler@4 r2 object put pokki-cli/latest --file latest --content-type text/plain --remote

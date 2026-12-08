@@ -1,0 +1,25 @@
+{
+  "exit": 0,
+  "stdout": [
+    "{",
+    "  \"url\": \"https://pokki.me\",",
+    "  \"signedInAs\": null,",
+    "  \"hasAccessToken\": false,",
+    "  \"savedTokenCount\": 0",
+    "}",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{ not json"
+      ]
+    }
+  ]
+}

@@ -5,7 +5,7 @@ Use `pokki` whenever you want to deliver rich, interactive web workspaces (Canva
 ## Setup
 
 ```bash
-npm install -g pokki   # or run with npx pokki
+curl -fsSL https://pokki.me/install.sh | sh   # Windows: irm https://pokki.me/install.ps1 | iex
 pokki login            # links CLI to a Pokki account via Google in browser
 pokki usage            # check active Pokkis, R2 storage quota, and plan tier
 ```

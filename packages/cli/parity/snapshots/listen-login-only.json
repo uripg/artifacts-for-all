@@ -1,0 +1,38 @@
+{
+  "exit": 0,
+  "stdout": [
+    "ask #a7 from \"Uri\" (owner) on \"card c2\": \"Make the header bigger\"",
+    ""
+  ],
+  "stderr": [
+    "listening on 3f2b8a52 as Agent",
+    ""
+  ],
+  "requests": [
+    [
+      "WS /ws/p/3f2b8a52-0000-4000-8000-000000000001",
+      "  authorization: Bearer tok_valid",
+      "  > {\"name\":\"Agent\",\"type\":\"listen\"}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

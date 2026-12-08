@@ -1,6 +1,8 @@
 export interface Env {
   ARTIFACT_DO: DurableObjectNamespace;
   MEDIA_BUCKET: R2Bucket;
+  // pokki-cli: CLI binaries for /install.sh (keys: latest, v<version>/<file>).
+  CLI_BUCKET?: R2Bucket;
   DB: D1Database;
   ASSETS: Fetcher;
   PUBLIC_WRITE_LIMITER?: RateLimit;

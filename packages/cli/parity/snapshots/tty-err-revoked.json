@@ -1,0 +1,37 @@
+{
+  "exit": 1,
+  "stdout": [
+    "\r",
+    "  \u001b[38;5;202m✕\u001b[0m \u001b[48;5;202m\u001b[38;5;232m\u001b[1m SIGNED OUT \u001b[0m Your sign-in expired or was revoked\r",
+    "    \u001b[38;5;247mfix:\u001b[0m pokki login\r",
+    "\r",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/me/pokkis",
+      "  authorization: Bearer tok_revoked"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {",
+        "    \"3f2b8a52-0000-4000-8000-000000000001\": {",
+        "      \"writeToken\": \"pk_3f2b8a52\",",
+        "      \"editSecret\": \"sec_3f2b8a52\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

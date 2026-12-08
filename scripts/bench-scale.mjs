@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const cli = join(root, 'packages/cli/dist/cli.js');
+const cli = join(root, 'packages/cli/target/release/pokki');
 const outDir = process.argv[2] || join(root, 'tickets/evidence/T-030');
 const work = mkdtempSync(join(tmpdir(), 'pokki-scale-'));
 const CHILDREN = 1000;
@@ -19,7 +19,7 @@ const REAL = 5;
 
 const pokki = (args) => {
   try {
-    return execFileSync('node', [cli, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    return execFileSync(cli, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
   } catch (err) {
     return `${err.stdout || ''}${err.stderr || ''}`;
   }
