@@ -63,7 +63,7 @@ import {
 } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
 import { ACTIVE_WORKSPACE_SQL } from '../lib/teamBilling.js';
-import { AI_DEFAULT_MODEL, AI_MAX_INPUT_CHARS, AI_MAX_OUTPUT_TOKENS, aiAccountFor, aiCreditsUsed, chargeAiCredit, refundAiCredit } from '../lib/aiCredits.js';
+import { AI_DEFAULT_MODEL, AI_MAX_INPUT_CHARS, AI_MAX_OUTPUT_TOKENS, aiAccountFor, aiPeriod, aiCreditsUsed, chargeAiCredit, refundAiCredit } from '../lib/aiCredits.js';
 import { getCatalog } from '../lib/catalog.js';
 import {
   isGrantRole,
@@ -1056,21 +1056,24 @@ apiRouter.get('/workspaces', async (c) => {
   const auth = await resolveAuthUserCached(c.req.raw, c.env);
   if (!auth) return c.json({ error: 'Sign in required.' }, 401);
   const rows = await c.env.DB.prepare(
-    `SELECT w.id, w.name, w.seats, w.owner_id, m.role
+    `SELECT w.id, w.name, w.seats, w.owner_id, m.role,
+       (SELECT used FROM ai_usage WHERE account = 'ws:' || w.id AND period = ?2) AS ai_used
      FROM workspaces w
      LEFT JOIN workspace_members m ON m.workspace_id = w.id
        AND m.email = (SELECT lower(email) FROM user WHERE id = ?1 AND email_verified = 1)
      WHERE w.owner_id = ?1 OR m.role IS NOT NULL
      ORDER BY w.created_at`,
   )
-    .bind(auth.user.id)
-    .all<{ id: string; name: string; seats: number; owner_id: string; role: string | null }>();
+    .bind(auth.user.id, aiPeriod())
+    .all<{ id: string; name: string; seats: number; owner_id: string; role: string | null; ai_used: number | null }>();
   return c.json({
     workspaces: (rows.results ?? []).map((w) => ({
       id: w.id,
       name: w.name,
       seats: Number(w.seats),
       role: w.owner_id === auth.user.id ? 'owner' : w.role,
+      // The pool's AI credits used this month, for the owner who pays for them.
+      ...(w.owner_id === auth.user.id ? { aiCreditsUsed: Number(w.ai_used ?? 0) } : {}),
     })),
   });
 });
@@ -1256,9 +1259,9 @@ apiRouter.get('/artifacts/:id/access', async (c) => {
     return c.json({ error: 'Only the owner can manage access' }, 403);
   }
   const [settings, grants] = await Promise.all([
-    c.env.DB.prepare('SELECT require_sign_in FROM pokkis WHERE id = ?')
+    c.env.DB.prepare('SELECT require_sign_in, ai_enabled FROM pokkis WHERE id = ?')
       .bind(id)
-      .first<{ require_sign_in: number }>(),
+      .first<{ require_sign_in: number; ai_enabled: number }>(),
     c.env.DB.prepare(
       'SELECT email, role, created_at FROM pokki_grants WHERE pokki_id = ? ORDER BY created_at',
     )
@@ -1267,6 +1270,7 @@ apiRouter.get('/artifacts/:id/access', async (c) => {
   ]);
   return c.json({
     requireSignIn: Number(settings?.require_sign_in) === 1,
+    aiEnabled: Number(settings?.ai_enabled) === 1,
     grants: grants.results.map((g) => ({ email: g.email, role: g.role, createdAt: g.created_at })),
   });
 });
@@ -1310,15 +1314,22 @@ apiRouter.put('/artifacts/:id/access/settings', async (c) => {
   if (!isValidUuid(id) || !(await requireOwner(c, id))) {
     return c.json({ error: 'Only the owner can manage access' }, 403);
   }
-  const body = (await c.req.json().catch(() => null)) as { requireSignIn?: unknown } | null;
-  if (typeof body?.requireSignIn !== 'boolean') {
-    return c.json({ error: 'Provide { requireSignIn: boolean }' }, 400);
+  const body = (await c.req.json().catch(() => null)) as { requireSignIn?: unknown; aiEnabled?: unknown } | null;
+  const gate = typeof body?.requireSignIn === 'boolean' ? body.requireSignIn : null;
+  const ai = typeof body?.aiEnabled === 'boolean' ? body.aiEnabled : null;
+  if (gate === null && ai === null) {
+    return c.json({ error: 'Provide { requireSignIn?: boolean, aiEnabled?: boolean }' }, 400);
   }
-  await c.env.DB.prepare('UPDATE pokkis SET require_sign_in = ?, updated_at = ? WHERE id = ?')
-    .bind(body.requireSignIn ? 1 : 0, Date.now(), id)
+  await c.env.DB.prepare(
+    `UPDATE pokkis SET require_sign_in = COALESCE(?, require_sign_in), ai_enabled = COALESCE(?, ai_enabled), updated_at = ? WHERE id = ?`,
+  )
+    .bind(gate === null ? null : gate ? 1 : 0, ai === null ? null : ai ? 1 : 0, Date.now(), id)
     .run();
-  if (body.requireSignIn) await closeSockets(c.env, id);
-  return c.json({ requireSignIn: body.requireSignIn });
+  if (gate) await closeSockets(c.env, id);
+  const row = await c.env.DB.prepare('SELECT require_sign_in, ai_enabled FROM pokkis WHERE id = ?')
+    .bind(id)
+    .first<{ require_sign_in: number; ai_enabled: number }>();
+  return c.json({ requireSignIn: Number(row?.require_sign_in) === 1, aiEnabled: Number(row?.ai_enabled) === 1 });
 });
 
 apiRouter.patch('/artifacts/:id', async (c) => {
@@ -1366,8 +1377,8 @@ apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/kv', async (c) => {
   return forwardToDo(stub, '/kv', c.req.method, headers, body);
 });
 
-// pokki.use('ai') (T-044): anyone who can view the pokki may call it; the owner's account pays one
-// credit per call, and calls stop when the month's credits are gone.
+// pokki.use('ai') (T-044): only in app pokkis whose owner turned AI on, only for signed-in viewers;
+// the owner's account pays one credit per call, and calls stop when the month's credits are gone.
 apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
   const id = c.req.param('id');
   if (!isValidUuid(id)) return c.json({ error: 'Invalid Pokki ID' }, 400);
@@ -1389,8 +1400,15 @@ apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
   if (!c.env.AI) return c.json({ error: 'AI is not configured on this server' }, 503);
   const acct = await aiAccountFor(c.env, id);
   if (!acct) return c.json({ error: 'Not found' }, 404);
+  if (acct.type !== 'app' || !acct.enabled) {
+    return c.json({ error: 'AI is off for this pokki. Its owner can turn it on (pokki access <id> --ai on).', code: 'AI_DISABLED' }, 403);
+  }
+  if (!(await resolveAuthUser(c.req.raw, c.env))) {
+    return c.json({ error: 'Sign in to use AI on this page.', code: 'SIGN_IN_REQUIRED' }, 401);
+  }
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
-  if (!(await chargeAiCredit(c.env, acct.account, acct.limit))) {
+  const period = await chargeAiCredit(c.env, acct.account, acct.limit);
+  if (!period) {
     return c.json(
       {
         error: acct.limit > 0
@@ -1410,7 +1428,7 @@ apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
     return c.json({ text: out.response ?? '', credits: { used: await aiCreditsUsed(c.env, acct.account), limit: acct.limit } });
   } catch (err) {
     // A failed call costs nothing.
-    await refundAiCredit(c.env, acct.account);
+    await refundAiCredit(c.env, acct.account, period);
     console.error('AI call failed', err);
     return c.json({ error: 'The AI call failed; no credit was used. Try again.' }, 502);
   }

@@ -2025,7 +2025,7 @@ export class ArtifactDO extends DurableObject<Env> {
         if (!(await this.canEditRequest(request))) return Response.json({ error: 'Unauthorized' }, { status: 403 });
         if (request.method === 'DELETE') {
           this.sql.exec('DELETE FROM meta WHERE key = ?', key);
-          this.liveCache.delete(datasetId);
+          this.liveCache.clear();
           return Response.json({ ok: true });
         }
         if (request.method !== 'PUT') return Response.json({ error: 'Method not allowed' }, { status: 405 });
@@ -2036,21 +2036,45 @@ export class ArtifactDO extends DurableObject<Env> {
           return Response.json({ error: 'Invalid secret header or value' }, { status: 400 });
         }
         if (!material) return Response.json({ error: 'Secrets are not configured on this server' }, { status: 500 });
-        this.setMeta(key, await sealSecret(material, { header, value }));
-        this.liveCache.delete(datasetId);
-        return Response.json({ ok: true, header });
+        // The secret is bound to the source's origin now: if anyone later points the dataset elsewhere,
+        // it is not sent there.
+        const target = (this.getCurrentState().data as { datasets?: { id: string; live?: { url: string } }[] }).datasets?.find(
+          (d) => d.id === datasetId,
+        )?.live?.url;
+        let origin: string;
+        try {
+          origin = new URL(String(target)).origin;
+        } catch {
+          return Response.json({ error: 'Set the dataset\'s live URL before its secret' }, { status: 400 });
+        }
+        this.setMeta(key, await sealSecret(material, { header, value, origin }));
+        this.liveCache.clear();
+        return Response.json({ ok: true, header, origin });
       }
       if (request.method !== 'GET') return Response.json({ error: 'Method not allowed' }, { status: 405 });
       const state = this.getCurrentState().data as { datasets?: { id: string; live?: { url: string } }[] };
       const live = this.getMeta('type') === 'dashboard' ? state.datasets?.find((d) => d.id === datasetId)?.live : undefined;
       if (!live) return Response.json({ error: 'No live source for this dataset' }, { status: 404 });
-      const cached = this.liveCache.get(datasetId);
+      const cacheKey = `${datasetId}|${live.url}`;
+      const cached = this.liveCache.get(cacheKey);
       if (cached && Date.now() - cached.at < 30_000) return Response.json(cached.body);
       try {
         const sealed = this.getMeta(key);
         const secret = sealed && material ? await openSecret(material, sealed) : null;
+        let liveOrigin = '';
+        try {
+          liveOrigin = new URL(live.url).origin;
+        } catch {
+          // fetchLiveRows refuses it below
+        }
+        if (secret && secret.origin !== liveOrigin) {
+          return Response.json(
+            { error: 'The live URL changed since its secret was set; the owner must set the secret again', code: 'LIVE_SECRET_ORIGIN' },
+            { status: 409 },
+          );
+        }
         const body = { ...(await fetchLiveRows(live.url, secret)), fetchedAt: Date.now() };
-        this.liveCache.set(datasetId, { at: Date.now(), body });
+        this.liveCache.set(cacheKey, { at: Date.now(), body });
         return Response.json(body);
       } catch (err) {
         if (err instanceof LiveDataError) return Response.json({ error: err.message }, { status: err.status });

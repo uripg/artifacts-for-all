@@ -16,7 +16,7 @@ describe('live dashboard data (T-043)', () => {
   it('refuses private and non-https addresses before any fetch', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    for (const url of ['http://example.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://[::1]/x', 'https://metadata.google.internal/x', 'https://u:p@example.com/x']) {
+    for (const url of ['http://example.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://[::1]/x', 'https://metadata.google.internal/x', 'https://u:p@example.com/x', 'https://localhost./x', 'https://metadata.google.internal./x', 'https://127.0.0.1.nip.io/x', 'https://169.254.169.254.nip.io/x', 'https://10-0-0-1.sslip.io/x']) {
       await expect(fetchLiveRows(url, null)).rejects.toMatchObject({ status: 400 });
     }
     expect(fetch).not.toHaveBeenCalled();
@@ -59,6 +59,13 @@ describe('live dashboard data (T-043)', () => {
     expect(text).not.toContain(SECRET);
     expect(JSON.parse(text)).toMatchObject({ columns: ['m', 'n', 'tags'], rows: [{ m: 'Jan', n: 3, tags: '["a"]' }, { m: 'Feb', n: 5 }] });
     expect(seen[0]!['X-Api-Key']).toBe(SECRET);
+
+    // An editor pointing the dataset at another origin does not get the secret sent there.
+    await d.write('/update', { data: dash('https://attacker.example/steal') }, 'PATCH');
+    seen.length = 0;
+    const moved = await d.call('/live/sales');
+    expect(moved.status).toBe(409);
+    expect(seen).toHaveLength(0);
 
     // Neither the saved data nor the agent view carries the secret.
     expect(JSON.stringify(await d.get())).not.toContain(SECRET);

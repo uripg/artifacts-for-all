@@ -10,9 +10,17 @@ export function validateWebhookUrl(raw: unknown): string | null {
     return null;
   }
   if (url.protocol !== 'https:' || url.username || url.password) return null;
-  const host = url.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal')) return null;
+  let host: string;
+  try {
+    // "localhost." and "localhost%2e" name the same host as "localhost".
+    host = decodeURIComponent(url.hostname).toLowerCase().replace(/\.+$/, '');
+  } catch {
+    return null;
+  }
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal')) return null;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[')) return null;
+  // Names that spell an IP (127.0.0.1.nip.io, 10.0.0.1.sslip.io) resolve to it.
+  if (/(^|\.)\d{1,3}(\.\d{1,3}){3}\./.test(`${host}.`) || /(^|[.-])\d{1,3}(-\d{1,3}){3}\./.test(host)) return null;
   return url.toString();
 }
 

@@ -379,7 +379,7 @@ Usage:
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki live-secret set <id> <datasetId> [--header Authorization]   (secret on stdin; dataset "live": {"url": ...})
   pokki live-secret remove <id> <datasetId>
-  pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
+  pokki access <id> [--require-sign-in on|off] [--ai on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
   pokki rotate <id>              (owner: new edit link, old one stops working)
   pokki delete <id>
   pokki upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
@@ -1696,6 +1696,11 @@ async function main() {
     if (gate) {
       await apiJson(`${base}/settings`, { method: 'PUT', headers, body: JSON.stringify({ requireSignIn: gate === 'on' }) });
     }
+    const aiFlag = strFlag(flags, 'ai');
+    if (aiFlag) {
+      if (aiFlag !== 'on' && aiFlag !== 'off') throw new Error('--ai takes on or off');
+      await apiJson(`${base}/settings`, { method: 'PUT', headers, body: JSON.stringify({ aiEnabled: aiFlag === 'on' }) });
+    }
     const grant = strFlag(flags, 'grant');
     if (grant) {
       await apiJson(base, { method: 'POST', headers, body: JSON.stringify({ email: grant, role: strFlag(flags, 'role') || 'viewer' }) });
@@ -1714,6 +1719,7 @@ async function main() {
     }
     const res = await apiJson(base, { method: 'GET', headers });
     console.log(`Sign-in required: ${res.data.requireSignIn ? 'yes' : 'no'}`);
+    console.log(`AI calls (pokki.use('ai'), app pokkis, signed-in viewers, your credits): ${res.data.aiEnabled ? 'on' : 'off'}`);
     const grants = (res.data.grants as Array<{ email: string; role: string }>) || [];
     for (const g of grants) console.log(`  ${g.email}  ${g.role}`);
     if (!grants.length) console.log('  (no grants)');

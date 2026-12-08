@@ -1,18 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class { constructor(public ctx: unknown, public env: unknown) {} } }));
+vi.mock('../lib/auth.js', async (orig) => ({
+  ...(await orig<typeof import('../lib/auth.js')>()),
+  resolveAuthUser: async (req: Request) =>
+    req.headers.get('x-test-user') ? { user: { id: 'viewer', name: 'V', email: 'v@x.dev', plan: 'free' }, authMethod: 'session' } : null,
+}));
 const { apiRouter } = await import('../routes/api.js');
 const { fakeD1, ALL_MIGRATIONS } = await import('./doHarness.js');
 
 const P = '00000000-0000-4000-8000-000000000044';
-function setup(plan: string, ai: { run: (...a: unknown[]) => Promise<unknown> }) {
+function setup(plan: string, ai: { run: (...a: unknown[]) => Promise<unknown> }, opts: { type?: string; enabled?: boolean; signedIn?: boolean } = {}) {
   const d1 = fakeD1(ALL_MIGRATIONS);
   d1.db.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at, plan) VALUES ('u1', 'U', 'u@x.dev', 1, 1, 1, ?)").run(plan);
-  d1.db.prepare("INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at) VALUES (?, 'u1', 'app', 't', 's', 1, 1)").run(P);
+  d1.db.prepare("INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, ai_enabled) VALUES (?, 'u1', ?, 't', 's', 1, 1, ?)").run(P, opts.type ?? 'app', opts.enabled === false ? 0 : 1);
   const stub = { fetch: async () => Response.json({}) };
   const env = { DB: d1, AI: ai, ARTIFACT_DO: { idFromName: (n: string) => n, get: () => stub } };
   const ask = async (body: unknown) => {
-    const res = await apiRouter.request(`/artifacts/${P}/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, env);
+    const res = await apiRouter.request(`/artifacts/${P}/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(opts.signedIn === false ? {} : { 'x-test-user': '1' }) }, body: JSON.stringify(body) }, env);
     return { status: res.status, json: (await res.json()) as Record<string, any> };
   };
   return { d1, ask };
@@ -41,6 +46,16 @@ describe("pokki.use('ai') credits (T-044)", () => {
 
     expect((await failing.ask({ prompt: 'x'.repeat(16_001) })).status).toBe(400);
     expect((await failing.ask({ messages: [{ role: 'assistant', content: 'no user turn' }] })).status).toBe(400);
+  });
+
+  it('runs only in app pokkis the owner turned AI on for, and only for signed-in viewers', async () => {
+    const run = vi.fn(async () => ({ response: 'x' }));
+    expect(await setup('pro', { run }, { enabled: false }).ask({ prompt: 'x' })).toMatchObject({ status: 403, json: { code: 'AI_DISABLED' } });
+    expect(await setup('pro', { run }, { type: 'doc' }).ask({ prompt: 'x' })).toMatchObject({ status: 403, json: { code: 'AI_DISABLED' } });
+    const anon = setup('pro', { run }, { signedIn: false });
+    expect(await anon.ask({ prompt: 'x' })).toMatchObject({ status: 401, json: { code: 'SIGN_IN_REQUIRED' } });
+    expect(run).not.toHaveBeenCalled();
+    expect(anon.d1.db.prepare('SELECT COUNT(*) AS n FROM ai_usage').get()).toEqual({ n: 0 });
   });
 
   it('settles a race for the last credit with a single winner', async () => {

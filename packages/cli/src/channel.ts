@@ -37,12 +37,21 @@ export function runChannel(pokkiId: string, version: string): void {
       const c = ev.comment as { id?: string; author?: string; role?: string; body?: string };
       if (c.role === 'agent') return; // our own replies: echoing them back would loop
       meta.comment_id = String(c.id);
-      notify({ content: `Comment from ${c.author} (${c.role}) on Pokki ${pokkiId}: ${JSON.stringify(c.body ?? '')}`, meta });
+      meta.author_role = String(c.role);
+      // Names and bodies are free text from viewers: quoted, so neither can pose as part of the frame.
+      notify({ content: `Comment from ${JSON.stringify(String(c.author ?? ''))} on Pokki ${pokkiId}: ${JSON.stringify(c.body ?? '')}`, meta });
     } else {
       notify({ content: line, meta });
     }
   });
   watch.on('exit', (code) => process.exit(code ?? 1));
+  // Never leave the watcher behind: stop it whenever this process stops.
+  const stop = () => {
+    watch.kill();
+    process.exit(0);
+  };
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, stop);
+  process.on('exit', () => watch.kill());
 
   const reply = (args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> =>
     new Promise((resolve) => {

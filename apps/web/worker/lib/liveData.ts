@@ -7,7 +7,7 @@ const MAX_ROWS = 5000;
 const TIMEOUT_MS = 8000;
 export const LIVE_HEADER_RE = /^[A-Za-z0-9-]{1,64}$/;
 
-export type LiveSecret = { header: string; value: string };
+export type LiveSecret = { header: string; value: string; origin?: string };
 type Cell = string | number | boolean | null;
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
