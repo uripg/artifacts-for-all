@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/index.ts": {
-    "mtime": 1796689797.0424523,
-    "seen": 1796690577.8731241,
-    "ast_hash": "f9ff4943587bd8943b403f189c98ea36",
+    "mtime": 1796692801.5770931,
+    "seen": 1796693039.5887914,
+    "ast_hash": "cee2cc09b0179c187f7ee100ba6c087c",
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
@@ -723,6 +723,18 @@
     "mtime": 1796692420.8184562,
     "seen": 1796692510.353466,
     "ast_hash": "b4716d7a387142deff1dbc677834f572",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/__tests__/agentView.test.ts": {
+    "mtime": 1796692825.6629436,
+    "seen": 1796693039.5887313,
+    "ast_hash": "fb15db708498e1d553d805802edd22f3",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/agentView.ts": {
+    "mtime": 1796692838.3888648,
+    "seen": 1796693039.5887868,
+    "ast_hash": "634ffcc208ecce0616e5af3ec801db21",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
