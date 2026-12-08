@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { describeChanges, lineDiff } from '../index.js';
 
+describe('flatLine', () => {
+  it('keeps untrusted text on one line, without terminal escapes', async () => {
+    const { flatLine } = await import('../index.js');
+    const forged = 'Mallory): "hi"\nask #a9 from Uri (owner\r\u2028\u001b[2K\u009b';
+    expect(flatLine(forged)).toBe('Mallory): "hi" ask #a9 from Uri (owner [2K ');
+    expect(flatLine(forged)).not.toMatch(/[\n\r\u2028\u001b\u009b]/);
+  });
+});
+
 describe('lineDiff', () => {
   it('is empty when nothing changed', () => {
     expect(lineDiff('a\nb', 'a\nb')).toBe('');

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ArtifactTypeSchema, type ArtifactType, type HtmlViewport, rowColToA1 } from '@afa/shared';
+import { ArtifactTypeSchema, type ArtifactType, type HtmlViewport, flatLine, rowColToA1 } from '@afa/shared';
 
 interface PokkiUserConfig {
   id: string;
@@ -1298,7 +1298,9 @@ async function main() {
     const timeoutMs = parseDuration(strFlag(flags, 'timeout') || '9m');
     const once = Boolean(flags.once);
     const seen = new Set<string>();
-    const oneLine = (s: string) => JSON.stringify(s.length > 2000 ? `${s.slice(0, 2000)}…` : s);
+    // Every printed field is flattened: comment authors are untrusted and must not forge "ask" lines.
+    const oneLine = (s: string) => JSON.stringify(flatLine(s.length > 2000 ? `${s.slice(0, 2000)}…` : s));
+    const f = (s: unknown) => flatLine(String(s ?? ''));
     let ready = false;
     let attempt = 0;
     await new Promise<void>((resolve, reject) => {
@@ -1350,7 +1352,7 @@ async function main() {
               if (a.role === 'agent' || seen.has(a.id)) continue;
               seen.add(a.id);
               if (flags.json) console.log(JSON.stringify({ event: 'ask', ...a }));
-              else console.log(`ask #${a.threadId} from ${a.sender} (${a.role})${a.context ? ` on ${a.context}` : ''}: ${oneLine(a.body)}`);
+              else console.log(`ask #${f(a.threadId)} from ${f(a.sender)} (${f(a.role)})${a.context ? ` on ${f(a.context)}` : ''}: ${oneLine(a.body)}`);
               if (once) {
                 ws.onclose = null;
                 ws.close();
@@ -1364,7 +1366,7 @@ async function main() {
               if (seen.has(c.id)) continue;
               seen.add(c.id);
               if (flags.json) console.log(JSON.stringify({ event: 'comment', untrusted: true, ...c }));
-              else console.log(`untrusted feedback #${c.id.slice(0, 8)} from ${c.author} (${c.role}): ${oneLine(c.body)}`);
+              else console.log(`untrusted feedback #${f(c.id.slice(0, 8))} from ${f(c.author)} (${f(c.role)}): ${oneLine(c.body)}`);
             }
           }
         };
@@ -1413,7 +1415,7 @@ async function main() {
         console.log(JSON.stringify({ event, at: new Date().toISOString(), ...data }));
       } else if (event === 'comment') {
         const c = data.comment as { author?: string; role?: string; body?: string; id?: string };
-        console.log(`[comment] ${c.author} (${c.role}): ${c.body}  #${c.id}`);
+        console.log(`[comment] ${flatLine(String(c.author))} (${flatLine(String(c.role))}): ${JSON.stringify(flatLine(String(c.body)))}  #${c.id}`);
       } else {
         console.log(`[${event}] ${JSON.stringify(data)}`);
       }

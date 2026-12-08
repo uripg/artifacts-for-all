@@ -98,6 +98,13 @@ export function rowColToA1(row: number, col: number): string {
   return `${letters}${row + 1}`;
 }
 
+// One terminal line from untrusted text: line breaks and control characters (incl. ANSI/C1
+// escapes and Unicode line separators) become spaces, so a field can never start a forged line.
+export function flatLine(s: string): string {
+  // eslint-disable-next-line no-control-regex
+  return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+}
+
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function parsePointer(pointer: string): string[] {
