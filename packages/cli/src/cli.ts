@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runChannel } from './channel.js';
 import {
   ArtifactTypeSchema,
   type ArtifactType,
@@ -374,6 +375,7 @@ Usage:
   pokki say <id> --thread <a7> "<text>"   (answer an ask in its thread)
       (only the owner can ask; let editors ask too with pokki access <id> --editors-may-ask on)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
+  pokki channel [<id>]          (Claude Code channel over MCP stdio, research preview; id from .pokki-watch if omitted)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki live-secret set <id> <datasetId> [--header Authorization]   (secret on stdin; dataset "live": {"url": ...})
   pokki live-secret remove <id> <datasetId>
@@ -1556,6 +1558,14 @@ async function main() {
     });
     emit(flags, res.data, `ok said #${thread}`);
     return;
+  }
+
+  if (cmd === 'channel') {
+    // Without an id, the pokki named in .pokki-watch (as the plugin monitor uses).
+    const id = subcmd || (await fs.readFile('.pokki-watch', 'utf8').catch(() => '')).trim();
+    if (!id) throw new Error('Usage: pokki channel [<id>]   (or put the id in .pokki-watch)');
+    runChannel(id, '0.1.0');
+    return new Promise<never>(() => {}); // runs until Claude Code closes stdin
   }
 
   if (cmd === 'watch') {

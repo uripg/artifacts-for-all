@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796702272.3398738,
-    "seen": 1796702325.1674712,
-    "ast_hash": "b2299dc455d004edac2f86499bdf4bd3",
+    "mtime": 1796702543.0875373,
+    "seen": 1796702666.943542,
+    "ast_hash": "f2bb5e7cf6ba9c90fca2c4e64c167115",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -1038,9 +1038,15 @@
     "semantic_hash": ""
   },
   "plugins/claude-code/README.md": {
-    "mtime": 1796702458.173957,
-    "seen": 1796702501.3434727,
-    "ast_hash": "a79848b6fc77c5a62d7dcc2f1909346d",
+    "mtime": 1796702623.2401402,
+    "seen": 1796702666.9441113,
+    "ast_hash": "9be99fb7caa544044653f8137757641d",
+    "semantic_hash": ""
+  },
+  "packages/cli/src/channel.ts": {
+    "mtime": 1796702623.1201408,
+    "seen": 1796702666.9435403,
+    "ast_hash": "f6de1b6abebe7d524026174390648644",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
