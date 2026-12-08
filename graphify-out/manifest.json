@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796697961.2195141,
-    "seen": 1796698111.3192053,
-    "ast_hash": "8c7b61dd0bc3d01742bdb6705ca3e720",
+    "mtime": 1796698141.7595909,
+    "seen": 1796698225.9009826,
+    "ast_hash": "3ef12f820e2772d292f6aa3da8c0c708",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796697789.7323816,
-    "seen": 1796697897.6918805,
-    "ast_hash": "798f9bf79e93dbe9c4dd226a24fc99b1",
+    "mtime": 1796698142.0345895,
+    "seen": 1796698225.9011571,
+    "ast_hash": "adfb59571e7b751b8b2feac16a7f69a7",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -849,6 +849,12 @@
     "mtime": 1796698042.3091004,
     "seen": 1796698111.318932,
     "ast_hash": "11d163a9a3daa2ddaa47a26093f301ae",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/search-api.test.ts": {
+    "mtime": 1796698165.641468,
+    "seen": 1796698225.9004872,
+    "ast_hash": "da32986a28ad2cbd7a64d62821a276ba",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

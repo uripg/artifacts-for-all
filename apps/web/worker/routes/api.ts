@@ -859,6 +859,54 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
   return markdown(`${lines.join('\n')}\n`);
 }
 
+// Search: ranked node lines. With a root, the tree under it (the root must be openable); without
+// one, only the caller's own and granted pokkis: an open pokki is reached by knowing its id, so
+// strangers' open pokkis never appear. Every hit passes VISIBLE_SQL at query time.
+apiRouter.get('/search', async (c) => {
+  const words = (c.req.query('q') ?? '').match(/[\p{L}\p{N}_]+/gu)?.slice(0, 8) ?? [];
+  if (!words.length) return markdown('search needs words to look for.\n', 400);
+  // Each word quoted, so FTS5 syntax in the query is just text; the last one matches as a prefix.
+  const match = words.map((w, i) => `"${w}"${i === words.length - 1 ? '*' : ''}`).join(' ');
+  const limit = Math.min(50, Math.max(1, Number(c.req.query('limit')) || 10));
+  const root = c.req.query('root');
+  const caller = (await resolveAuthUserCached(c.req.raw, c.env))?.user.id ?? '';
+  if (root) {
+    if (!isValidUuid(root)) return markdown('Invalid Pokki ID.\n', 400);
+    const access = await resolveAccess(c.env, c.req.raw, root);
+    if (!access.exists) return markdown('No such Pokki.\n', 404);
+    if (access.gated && !roleAllows(access.role, 'viewer')) {
+      return markdown('This Pokki requires sign-in with an invited account. Run `pokki login` first.\n', 401);
+    }
+  } else if (!caller) {
+    return markdown('Sign in (pokki login) to search your pokkis, or pass a root pokki to search under it.\n', 401);
+  }
+  const scope = root
+    ? `n.pokki_id IN (SELECT id FROM tree)`
+    : `(p.owner_id = ?1 OR EXISTS (SELECT 1 FROM pokki_grants g JOIN user u ON lower(u.email) = g.email
+         WHERE g.pokki_id = p.id AND u.id = ?1 AND u.email_verified = 1))`;
+  const res = await c.env.DB.prepare(
+    `WITH RECURSIVE tree(id, d) AS (
+       SELECT ?3, 0 UNION SELECT e.child_id, t.d + 1 FROM pokki_edges e JOIN tree t ON e.parent_id = t.id WHERE t.d < 10
+     )
+     SELECT n.pokki_id, n.address, n.version, p.type, p.title,
+       snippet(pokki_search, 1, '[', ']', '…', 12) AS snip
+     FROM pokki_search
+     JOIN search_nodes n ON n.rowid = pokki_search.rowid
+     JOIN pokkis p ON p.id = n.pokki_id AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?4)
+     WHERE pokki_search MATCH ?2 AND ${scope} AND ${VISIBLE_SQL}
+     ORDER BY rank LIMIT ?5`,
+  )
+    .bind(caller, match, root ?? '', Date.now(), limit)
+    .all<{ pokki_id: string; address: string; version: number; type: string; title: string; snip: string }>();
+  const rows = res.results ?? [];
+  const lines = rows.map(
+    (r) => `${r.pokki_id}${r.address ? `#${r.address}` : ''} [${r.type}] ${flatLine(r.title)} · v${r.version} — ${flatLine(r.snip)}`,
+  );
+  if (!lines.length) lines.push('(no matches)');
+  else if (rows.length === limit) lines.push(`(first ${limit}; narrow the words or pass --limit up to 50)`);
+  return markdown(`${lines.join('\n')}\n`);
+});
+
 apiRouter.get('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
   const format = c.req.query('format');

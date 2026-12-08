@@ -246,6 +246,21 @@ async function resolvePokkiId(cfg: PokkiConfig, token: string): Promise<string> 
   throw new Error([found.error, ...list].join('\n  '));
 }
 
+async function searchCommand(cfg: PokkiConfig, first: string | undefined, rest: string[]) {
+  const { positionals, flags } = parseFlags(rest);
+  const args = [first, ...positionals].filter((a): a is string => Boolean(a));
+  if (!args.length || args.length > 2) throw new Error('Usage: pokki search [root] "<words>"');
+  const params = new URLSearchParams({ q: args.at(-1)! });
+  if (args.length === 2) {
+    const ids = parseAddress(args[0]!).ids;
+    params.set('root', await resolvePokkiId(cfg, ids[ids.length - 1] ?? args[0]!));
+  }
+  const limit = strFlag(flags, 'limit');
+  if (limit) params.set('limit', limit);
+  const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
+  process.stdout.write(await apiText(`${cfg.url}/api/v1/search?${params}`, { headers }));
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
@@ -329,6 +344,8 @@ Usage:
   pokki get <id> [--json] [--files <a.html,b.css>] [--path <pointer|address>] [--since <version>]
       (agent view: Markdown with {#addresses} and open comments; --path one part, e.g. card-c2 or /cards/c2;
        --since what changed from that version; --json for raw data)
+  pokki search [root] "<words>" [--limit N]   (ranked lines: address, type, title, version, snippet;
+      without a root: your own and shared-with-you pokkis)
   pokki get <id> --card     (one line: id, type, title, version, children, open comments)
   pokki get <id> --outline [--depth 1-5] [--page N] [--filter "type=doc,sheet status=open"]
       (the pokkis under a canvas, 100 per page)
@@ -653,6 +670,8 @@ async function main() {
     process.stdout.write(await apiText(`${cfg.url}/api/v1/artifacts/${id}?format=md${q}`, { method: 'GET', headers }));
     return;
   }
+
+  if (cmd === 'search') return searchCommand(cfg, subcmd, rest);
 
   if (cmd === 'push') {
     const id = subcmd;
