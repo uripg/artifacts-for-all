@@ -15,6 +15,7 @@ import type {
   OwnedPokkiSummary,
   UserProfile,
   VersionSummary,
+  EditOp,
 } from '@afa/shared';
 import { authClient } from './authClient.js';
 
@@ -201,6 +202,24 @@ export async function updateArtifact(
   if (!res.ok) {
     throw new Error(data.error || `Failed (${res.status})`);
   }
+  return data;
+}
+
+/** Structured, all-or-nothing edits (POST /ops); a failed test op answers 400 and changes nothing. */
+export async function applyArtifactOps(
+  id: string,
+  ops: EditOp[],
+  editSecret?: string | null,
+  message?: string,
+): Promise<{ version: number }> {
+  const res = await fetch(`/api/v1/artifacts/${id}/ops`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...authHeaders({ editSecret }) },
+    body: JSON.stringify({ ops, author: 'human', message }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `Failed (${res.status})`), { status: res.status });
   return data;
 }
 

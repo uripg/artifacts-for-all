@@ -18,8 +18,11 @@ import {
   type ReviewData,
   type SheetData,
   type SlidesData,
+  applyEditOps,
   rewriteAssetUrls,
 } from '@afa/shared';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
+import { useUndoHistory } from '../lib/history.js';
 import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -30,7 +33,7 @@ import { ShareModal } from '../components/ShareModal.js';
 import { CommentsDrawer, formatAnchorLabel } from '../components/CommentsDrawer.js';
 import { AskPanel } from '../components/AskPanel.js';
 import { VersionDrawer } from '../components/VersionDrawer.js';
-import { getArtifact, listFormResponses, signInWith, updateArtifact } from '../lib/api.js';
+import { applyArtifactOps, getArtifact, listFormResponses, signInWith, updateArtifact } from '../lib/api.js';
 import { setRenderToken, withRenderToken } from '../lib/renderToken.js';
 import {
   setEditSecretForArtifact,
@@ -349,8 +352,49 @@ export function ArtifactPage({
     versionRef.current = artifact?.version ?? 0;
   }, [artifact?.version]);
 
+  // Undo and redo of your own edits (T-047); canvas only so far.
+  const dataRef = useRef<ArtifactData | null>(null);
+  useEffect(() => {
+    dataRef.current = artifact?.data ?? null;
+  }, [artifact?.data]);
+  const undoEnabled = artifact?.type === 'canvas' && Boolean(artifact?.canEdit);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const t = window.setTimeout(() => setNote(null), 4000);
+    return () => clearTimeout(t);
+  }, [note]);
+  const history = useUndoHistory({
+    colls: ['pages', 'nodes', 'edges'],
+    getData: () => dataRef.current,
+    onNote: setNote,
+    apply: async (ops, label) => {
+      // Land a pending live edit first, so the guarded ops see it.
+      const ws = wsRef.current;
+      if (pendingPatchTimerRef.current && ws && ws.readyState === WebSocket.OPEN) {
+        clearTimeout(pendingPatchTimerRef.current);
+        pendingPatchTimerRef.current = null;
+        ws.send(JSON.stringify({ type: 'state_patch', data: dataRef.current, baseVersion: versionRef.current }));
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      const { version } = await applyArtifactOps(artifactId, ops, editSecret, label);
+      const local = applyEditOps(dataRef.current, ops);
+      if (local.ok) {
+        dataRef.current = local.data as ArtifactData;
+        setArtifact((prev) => (prev ? { ...prev, data: local.data as ArtifactData, version } : prev));
+      }
+    },
+  });
+  const hk = useAppHotkeys();
+  const undoOpts = { enabled: undoEnabled, ignoreInputs: true } as const; // fields keep their own undo
+  useHotkey(hk['edit.undo'], () => void history.undo(), undoOpts);
+  useHotkey(hk['edit.redo'], () => void history.redo(), undoOpts);
+  useHotkey(hk['edit.redoAlt'], () => void history.redo(), undoOpts);
+
   const handleDataChange = useCallback(
     (nextData: ArtifactData, opts?: { checkpoint?: boolean; message?: string }) => {
+      if (undoEnabled) history.record(dataRef.current, nextData);
+      dataRef.current = nextData;
       setArtifact((prev) => (prev ? { ...prev, data: nextData } : prev));
       const baseVersion = versionRef.current;
 
@@ -384,7 +428,7 @@ export function ArtifactPage({
         ).then(setArtifact);
       }
     },
-    [artifactId, editSecret],
+    [artifactId, editSecret, undoEnabled, history.record],
   );
 
   const handleRenameTitle = async (nextTitle: string) => {
@@ -905,6 +949,12 @@ export function ArtifactPage({
           />
         )}
       </div>
+
+      {note && (
+        <div role="status" className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+          {note}
+        </div>
+      )}
 
       {shareOpen && (
         <ShareModal

@@ -1333,6 +1333,8 @@ export const EditOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('set'), pointer: PointerSchema, value: z.unknown() }),
   z.object({ op: z.literal('insert'), pointer: PointerSchema, value: z.unknown() }),
   z.object({ op: z.literal('remove'), pointer: PointerSchema }),
+  // Precondition: the value at pointer must equal value, or nothing in the request applies.
+  z.object({ op: z.literal('test'), pointer: PointerSchema, value: z.unknown() }),
 ]);
 export type EditOp = z.infer<typeof EditOpSchema>;
 

@@ -230,11 +230,24 @@ export function pointerToAddress(data: unknown, pointer: string): string | null 
   return found;
 }
 
+// JSON with sorted keys, so equal values compare equal whatever their key order.
+function canonical(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+}
+
 function applyOne(root: { v: unknown }, op: EditOp, textPointer?: string): void {
   const pointer = op.op === 'replace' ? (op.pointer ?? textPointer) : op.pointer;
   if (pointer === undefined) throw new Error('replace needs a pointer on this type');
   const tokens = parsePointer(pointer);
-  if ((op.op === 'set' || op.op === 'insert') && op.value === undefined) throw new Error('value is required');
+  if ((op.op === 'set' || op.op === 'insert' || op.op === 'test') && op.value === undefined) throw new Error('value is required');
+  if (op.op === 'test') {
+    if (canonical(getPointer(root.v, pointer)) !== canonical(op.value)) throw new Error(`${pointer} has changed`);
+    return;
+  }
   if (!tokens.length) throw new Error(`${op.op} needs a pointer below the root (use pokki push to replace everything)`);
   const parent = walk(root.v, tokens.slice(0, -1), pointer);
   const key = tokens[tokens.length - 1]!;

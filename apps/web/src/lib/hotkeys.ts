@@ -11,6 +11,9 @@ const definitions = {
   'present.grid': { hotkey: 'G', meta: { name: 'Toggle slide grid', group: 'View' } },
   'present.notes': { hotkey: 'N', meta: { name: 'Toggle speaker notes', group: 'View' } },
   'present.exit': { hotkey: 'Escape', meta: { name: 'Leave the presentation', group: 'View' } },
+  'edit.undo': { hotkey: 'Mod+Z', meta: { name: 'Undo', group: 'Edit' } },
+  'edit.redo': { hotkey: 'Mod+Shift+Z', meta: { name: 'Redo', group: 'Edit' } },
+  'edit.redoAlt': { hotkey: 'Mod+Y', meta: { name: 'Redo (alternative)', group: 'Edit' } },
 } as const;
 // shortcut: defineAppHotkeys validates its input only on TypeScript 6+; this repo is on TS 5, so the
 // check is skipped with a cast (keys and bindings stay typed). Drop the cast after upgrading TypeScript.

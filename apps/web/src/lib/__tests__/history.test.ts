@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { applyEditOps } from '@afa/shared';
+import { diffStep, mergeSteps, stepOps, type Step } from '../history';
+
+const C = ['pages', 'nodes', 'edges'] as const;
+const node = (id: string, x = 0, extra: Record<string, unknown> = {}) => ({ id, kind: 'markdown', x, y: 0, width: 100, height: 80, content: id, ...extra });
+const apply = (data: unknown, ops: ReturnType<typeof stepOps>['ops']) => {
+  const r = applyEditOps(data, ops);
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
+};
+
+describe('undo history (T-047)', () => {
+  it('ten undos then ten redos return to the same state', () => {
+    let data: unknown = { pages: [], nodes: [node('a'), node('b')], edges: [] };
+    const start = structuredClone(data);
+    const steps: Step[] = [];
+    const edits = [
+      (d: any) => ({ ...d, nodes: d.nodes.map((n: any) => (n.id === 'a' ? { ...n, x: 50 } : n)) }), // move
+      (d: any) => ({ ...d, nodes: [...d.nodes, node('c')] }), // add
+      (d: any) => ({ ...d, edges: [...d.edges, { id: 'e1', source: 'a', target: 'c' }] }),
+      (d: any) => ({ ...d, nodes: d.nodes.map((n: any) => (n.id === 'b' ? { ...n, width: 300 } : n)) }), // resize
+      (d: any) => ({ ...d, nodes: d.nodes.map((n: any) => (n.id === 'c' ? { ...n, content: 'hi' } : n)) }), // edit
+      (d: any) => ({ ...d, nodes: d.nodes.filter((n: any) => n.id !== 'b') }), // delete from the middle
+      (d: any) => ({ ...d, nodes: [...d.nodes, node('d', 9)] }),
+      (d: any) => ({ ...d, nodes: d.nodes.map((n: any) => (n.id === 'd' ? { ...n, y: 70 } : n)) }),
+      (d: any) => ({ ...d, nodes: d.nodes.filter((n: any) => n.id !== 'c'), edges: [] }), // delete a node and its edge
+      (d: any) => ({ ...d, pages: [{ id: 'p1', name: 'P', x: 0, y: 0, width: 10, height: 10 }] }),
+    ];
+    edits.forEach((f, i) => {
+      const next = f(data);
+      steps.push(diffStep(data, next, C, i * 10_000)!);
+      data = next;
+    });
+    const end = structuredClone(data);
+    for (const s of [...steps].reverse()) data = apply(data, stepOps(s, data, 'undo').ops);
+    expect(data).toEqual(start);
+    for (const s of steps) data = apply(data, stepOps(s, data, 'redo').ops);
+    expect(data).toEqual(end);
+  });
+
+  it('skips a step that someone else has changed since, and the server refuses it too', () => {
+    const before = { nodes: [node('a')] };
+    const after = { nodes: [node('a', 50)] };
+    const step = diffStep(before, after, C)!;
+    const theirs = { nodes: [node('a', 50, { content: 'their edit' })] };
+    const { ops, conflicts } = stepOps(step, theirs, 'undo');
+    expect(conflicts).toEqual(['a']);
+    expect(ops).toEqual([]);
+    // Even if the local view was stale, the guarded ops fail on the server's newer state.
+    const guarded = stepOps(step, after, 'undo').ops;
+    const r = applyEditOps(theirs, guarded);
+    expect(r).toMatchObject({ ok: false, error: '/nodes/a has changed' });
+  });
+
+  it('records nothing for changes outside the tracked collections, and folds a drag into one step', () => {
+    expect(diffStep({ nodes: [node('a')], viewport: { x: 0 } }, { nodes: [node('a')], viewport: { x: 9 } }, C)).toBeNull();
+    const s1 = diffStep({ nodes: [node('a')] }, { nodes: [node('a', 1)] }, C, 1000)!;
+    const s2 = diffStep({ nodes: [node('a', 1)] }, { nodes: [node('a', 2)] }, C, 1200)!;
+    const merged = mergeSteps(s1, s2)!;
+    expect(merged.changes[0]).toMatchObject({ before: { x: 0 }, after: { x: 2 } });
+    expect(mergeSteps(s1, { ...s2, at: 5000 })).toBeNull();
+  });
+});
