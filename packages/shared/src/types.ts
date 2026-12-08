@@ -1181,6 +1181,8 @@ export const ArtifactSummarySchema = z.object({
   canEdit: z.boolean(),
   expiresAt: z.number().int().nullable().optional(),
   ownerId: z.string().nullable().optional(),
+  requireSignIn: z.boolean().optional(),
+  renderToken: z.string().optional(),
 });
 export type ArtifactView = z.infer<typeof ArtifactSummarySchema>;
 

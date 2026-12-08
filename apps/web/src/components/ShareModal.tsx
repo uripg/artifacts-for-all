@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { rotateEditSecret } from '../lib/api.js';
+import { AccessSection } from './AccessSection.js';
 
 interface ShareModalProps {
   artifactId: string;
@@ -133,6 +134,8 @@ export function ShareModal({
               {rotateError && <p className="text-[11px] text-destructive">{rotateError}</p>}
             </div>
           )}
+
+          {canEdit && <AccessSection artifactId={artifactId} />}
 
           <Card size="sm">
             <CardHeader className="flex flex-row items-center justify-between gap-2">

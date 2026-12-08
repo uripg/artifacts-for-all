@@ -1,0 +1,108 @@
+import type { Env } from '../types.js';
+import { type AuthContext, resolveAuthUser } from './auth.js';
+import { hmacSha256Base64, timingSafeEqualHex } from './crypto.js';
+
+export type GrantRole = 'viewer' | 'commenter' | 'editor';
+export type AccessRole = GrantRole | 'owner';
+
+const RANK: Record<AccessRole, number> = { viewer: 1, commenter: 2, editor: 3, owner: 4 };
+
+export function isGrantRole(value: unknown): value is GrantRole {
+  return value === 'viewer' || value === 'commenter' || value === 'editor';
+}
+
+export function roleAllows(role: AccessRole | null, needed: AccessRole): boolean {
+  return role !== null && RANK[role] >= RANK[needed];
+}
+
+// What a request to /artifacts/:id[/...] needs on a sign-in-only pokki.
+export function requiredLevel(method: string, path: string): AccessRole {
+  const m = method.toUpperCase();
+  if (m === 'GET' || m === 'HEAD') return 'viewer';
+  if (/\/comments(\/[^/]+)?$/.test(path) && (m === 'POST' || m === 'PATCH')) return 'commenter';
+  if (/\/form\/responses$/.test(path) && m === 'POST') return 'commenter';
+  if (/\/kv$/.test(path) && (m === 'PUT' || m === 'DELETE')) return 'commenter';
+  return 'editor';
+}
+
+export function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const email = raw.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254 ? email : null;
+}
+
+export interface PokkiAccess {
+  exists: boolean;
+  gated: boolean;
+  role: AccessRole | null;
+  // Set for owners and editor grants: lets the worker act with edit rights on their behalf.
+  editSecret?: string;
+}
+
+const authCache = new WeakMap<Request, Promise<AuthContext | null>>();
+export function resolveAuthUserCached(request: Request, env: Env): Promise<AuthContext | null> {
+  let p = authCache.get(request);
+  if (!p) {
+    p = resolveAuthUser(request, env);
+    authCache.set(request, p);
+  }
+  return p;
+}
+
+export async function resolveAccess(env: Env, request: Request, id: string): Promise<PokkiAccess> {
+  if (!env.DB) return { exists: false, gated: false, role: null };
+  const row = await env.DB.prepare(
+    'SELECT owner_id, edit_secret, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL',
+  )
+    .bind(id)
+    .first<{ owner_id: string; edit_secret: string; require_sign_in: number }>();
+  if (!row) return { exists: false, gated: false, role: null };
+  const gated = Number(row.require_sign_in) === 1;
+  const auth = await resolveAuthUserCached(request, env);
+  if (!auth) return { exists: true, gated, role: null };
+  if (auth.user.id === row.owner_id) {
+    return { exists: true, gated, role: 'owner', editSecret: row.edit_secret };
+  }
+  // Grants match the account's verified email only.
+  const grant = await env.DB.prepare(
+    `SELECT g.role FROM pokki_grants g
+     JOIN user u ON lower(u.email) = g.email
+     WHERE g.pokki_id = ? AND u.id = ? AND u.email_verified = 1`,
+  )
+    .bind(id, auth.user.id)
+    .first<{ role: string }>();
+  const role = grant && isGrantRole(grant.role) ? grant.role : null;
+  return {
+    exists: true,
+    gated,
+    role,
+    editSecret: role === 'editor' ? row.edit_secret : undefined,
+  };
+}
+
+// Render tokens let the sandbox host (which never sees the session cookie) serve HTML of a
+// sign-in-only pokki: "<expSec>.<base64 HMAC-SHA256(secret, "render:<id>:<expSec>")>".
+async function renderSig(secret: string, id: string, expSec: number): Promise<string> {
+  return hmacSha256Base64(new TextEncoder().encode(secret), `render:${id}:${expSec}`);
+}
+
+export async function signRenderToken(secret: string, id: string, expSec: number): Promise<string> {
+  return `${expSec}.${await renderSig(secret, id, expSec)}`;
+}
+
+export async function verifyRenderToken(
+  secret: string | undefined,
+  id: string,
+  token: string | null | undefined,
+  nowSec: number,
+): Promise<boolean> {
+  if (!secret || !token) return false;
+  const dot = token.indexOf('.');
+  const expSec = Number(token.slice(0, dot));
+  if (dot <= 0 || !Number.isInteger(expSec) || expSec < nowSec) return false;
+  const expected = await renderSig(secret, id, expSec);
+  const toHex = (s: string) =>
+    Array.from(s, (ch) => ch.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const given = token.slice(dot + 1);
+  return given.length === expected.length && timingSafeEqualHex(toHex(given), toHex(expected));
+}

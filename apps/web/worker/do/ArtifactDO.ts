@@ -1399,6 +1399,20 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ ok: true });
     }
 
+    if (path === '/sockets/close' && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) {
+        return Response.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          ws.close(4001, 'Access changed');
+        } catch {
+          // Already closing.
+        }
+      }
+      return Response.json({ ok: true });
+    }
+
     if (path === '/webhook') {
       if (!(await this.canEditRequest(request))) {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });

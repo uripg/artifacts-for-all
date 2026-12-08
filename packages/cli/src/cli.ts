@@ -200,6 +200,7 @@ Usage:
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
+  pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
   pokki rotate <id>              (owner: new edit link, old one stops working)
   pokki delete <id>
   pokki upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
@@ -1171,6 +1172,30 @@ async function main() {
       return;
     }
     throw new Error('Usage: pokki webhook <set|remove|show> <id> [--url <https-url>]');
+  }
+
+  if (cmd === 'access') {
+    const id = subcmd;
+    if (!id) throw new Error('Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]');
+    const { flags } = parseFlags(rest);
+    const base = `${cfg.url}/api/v1/artifacts/${id}/access`;
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAuthToken(cfg)}` };
+    const gate = strFlag(flags, 'require-sign-in');
+    if (gate) {
+      await apiJson(`${base}/settings`, { method: 'PUT', headers, body: JSON.stringify({ requireSignIn: gate === 'on' }) });
+    }
+    const grant = strFlag(flags, 'grant');
+    if (grant) {
+      await apiJson(base, { method: 'POST', headers, body: JSON.stringify({ email: grant, role: strFlag(flags, 'role') || 'viewer' }) });
+    }
+    const revoke = strFlag(flags, 'revoke');
+    if (revoke) await apiJson(`${base}?email=${encodeURIComponent(revoke)}`, { method: 'DELETE', headers });
+    const res = await apiJson(base, { method: 'GET', headers });
+    console.log(`Sign-in required: ${res.data.requireSignIn ? 'yes' : 'no'}`);
+    const grants = (res.data.grants as Array<{ email: string; role: string }>) || [];
+    for (const g of grants) console.log(`  ${g.email}  ${g.role}`);
+    if (!grants.length) console.log('  (no grants)');
+    return;
   }
 
   if (cmd === 'rotate') {

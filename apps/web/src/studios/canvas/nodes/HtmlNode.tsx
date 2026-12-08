@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import type { HtmlViewport } from '@afa/shared';
+import { withRenderToken } from '../../../lib/renderToken.js';
 import {
   Code2Icon,
   GlobeIcon,
@@ -41,7 +42,10 @@ export function HtmlNode({ data, selected }: NodeProps) {
   const d = data as HtmlNodeData;
   const [interact, setInteract] = useState(false);
 
-  const iframeSrc = `${d.sandboxOrigin}/render/${d.artifactId}/${encodeURIComponent(d.nodeId)}?h=${hashString(d.html)}`;
+  const iframeSrc = withRenderToken(
+    `${d.sandboxOrigin}/render/${d.artifactId}/${encodeURIComponent(d.nodeId)}?h=${hashString(d.html)}`,
+    d.artifactId,
+  );
 
   return (
     <div

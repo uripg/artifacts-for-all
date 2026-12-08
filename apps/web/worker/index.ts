@@ -8,6 +8,7 @@ import { sandboxRouter } from './routes/sandbox.js';
 import { createBetterAuth } from './lib/betterAuth.js';
 import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
 import { buildOgTags, pokkiOgMeta } from './lib/og.js';
+import { resolveAccess, roleAllows } from './lib/access.js';
 import { isValidUuid } from '@afa/shared';
 
 export { ArtifactDO } from './do/ArtifactDO.js';
@@ -77,7 +78,7 @@ app.route('/api/v1/auth', authRouter);
 app.route('/api/v1/billing', billingRouter);
 app.route('/api/v1', apiRouter);
 
-const handleWs = (id: string, request: Request, env: Env) => {
+const handleWs = async (id: string, request: Request, env: Env) => {
   const stub = getArtifactStub(env, id);
   if (!stub) {
     return new Response(JSON.stringify({ error: 'Invalid Pokki ID' }), {
@@ -85,7 +86,18 @@ const handleWs = (id: string, request: Request, env: Env) => {
       headers: { 'Content-Type': 'application/json' },
     });
   }
-  return stub.fetch(new Request('https://do.internal/ws', request));
+  const access = await resolveAccess(env, request, id);
+  if (access.gated && !roleAllows(access.role, 'viewer')) {
+    return new Response(JSON.stringify({ error: 'This Pokki requires sign-in', code: 'SIGN_IN_REQUIRED' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  // Owners and editor grants join as editors without needing the edit link.
+  const headers = new Headers(request.headers);
+  headers.delete('X-Edit-Secret');
+  if (access.editSecret) headers.set('X-Edit-Secret', access.editSecret);
+  return stub.fetch(new Request('https://do.internal/ws', { method: request.method, headers }));
 };
 
 app.get('/ws/p/:id', (c) => handleWs(c.req.param('id'), c.req.raw, c.env));
@@ -123,12 +135,14 @@ app.all('*', async (c) => {
     const match = reqUrl.pathname.match(/^\/(?:p|a)\/([^/]+)\/?$/);
     let row: { title: string; type: string } | null = null;
     if (match && isValidUuid(match[1]) && c.env.DB) {
-      row = await c.env.DB.prepare(
-        'SELECT title, type FROM pokkis WHERE id = ? AND deleted_at IS NULL',
+      const found = await c.env.DB.prepare(
+        'SELECT title, type, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL',
       )
         .bind(match[1])
-        .first<{ title: string; type: string }>()
+        .first<{ title: string; type: string; require_sign_in: number }>()
         .catch(() => null);
+      // Never leak the title of a sign-in-only pokki into a link preview.
+      row = found && Number(found.require_sign_in) !== 1 ? found : null;
     }
     const tags = buildOgTags(pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`));
     return new HTMLRewriter()

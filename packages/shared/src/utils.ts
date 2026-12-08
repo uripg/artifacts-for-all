@@ -19,6 +19,7 @@ export function rewriteAssetUrls(
   html: string,
   appOrigin: string,
   artifactId: string,
+  query = '',
 ): string {
   if (!isValidUuid(artifactId)) {
     throw new Error('Invalid artifactId');
@@ -28,7 +29,7 @@ export function rewriteAssetUrls(
     if (!SAFE_ID_RE.test(rawId)) {
       return 'about:blank';
     }
-    return `${cleanOrigin}/p/${artifactId}/assets/${rawId}`;
+    return `${cleanOrigin}/p/${artifactId}/assets/${rawId}${query}`;
   });
 }
 

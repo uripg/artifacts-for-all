@@ -60,6 +60,7 @@ import {
 } from '../../components/ContextMenu.js';
 import { uploadAsset } from '../../lib/api.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
+import { withRenderToken } from '../../lib/renderToken.js';
 
 interface SlidesStudioProps {
   artifactId: string;
@@ -330,7 +331,10 @@ function SlideStage({
         style={{ background: bgStyle, borderColor: theme.border }}
       >
         <iframe
-          src={`${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(slide.id)}`}
+          src={withRenderToken(
+            `${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(slide.id)}`,
+            artifactId,
+          )}
           title={slide.title || slide.id}
           sandbox="allow-scripts allow-forms allow-popups allow-modals"
           className="h-full w-full border-0"

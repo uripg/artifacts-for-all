@@ -26,7 +26,8 @@ import { type ExportOption, TopBar } from '../components/TopBar.js';
 import { ShareModal } from '../components/ShareModal.js';
 import { CommentsDrawer } from '../components/CommentsDrawer.js';
 import { VersionDrawer } from '../components/VersionDrawer.js';
-import { getArtifact, listFormResponses, updateArtifact } from '../lib/api.js';
+import { getArtifact, listFormResponses, signInWith, updateArtifact } from '../lib/api.js';
+import { setRenderToken, withRenderToken } from '../lib/renderToken.js';
 import {
   setEditSecretForArtifact,
   upsertRecentArtifact,
@@ -166,6 +167,7 @@ export function ArtifactPage({
   const [peers, setPeers] = useState<PeerPresence[]>([]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [drawer, setDrawer] = useState<'none' | 'comments' | 'history'>('none');
   const [shareOpen, setShareOpen] = useState(false);
   const [selectedAnchor, setSelectedAnchor] = useState<CommentAnchor | null>(null);
@@ -187,6 +189,7 @@ export function ArtifactPage({
     getArtifact(artifactId, editSecret)
       .then((res) => {
         if (!active) return;
+        setRenderToken(res.id, res.renderToken);
         setArtifact(res);
         if (res.type === 'form') {
           void listFormResponses(artifactId)
@@ -210,7 +213,9 @@ export function ArtifactPage({
         }
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load artifact');
+        if (!active) return;
+        setNeedsSignIn((err as { code?: string })?.code === 'SIGN_IN_REQUIRED');
+        setError(err instanceof Error ? err.message : 'Failed to load artifact');
       });
     return () => {
       active = false;
@@ -416,6 +421,22 @@ export function ArtifactPage({
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
         </Alert>
+        {needsSignIn && (
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-sm text-muted-foreground">Sign in with the email the owner invited.</p>
+            <div className="flex gap-2">
+              {(['google', 'github'] as const).map((provider) => (
+                <Button
+                  key={provider}
+                  variant="outline"
+                  onClick={() => void signInWith(provider, window.location.pathname)}
+                >
+                  Sign in with {provider === 'google' ? 'Google' : 'GitHub'}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
         <Button onClick={onNavigateHome}>Back to Home</Button>
       </div>
     );
@@ -529,7 +550,7 @@ export function ArtifactPage({
           {
             label: 'Open Sandbox Preview',
             onClick: () => {
-              window.open(`/render/${artifact.id}/app`, '_blank', 'noopener,noreferrer');
+              window.open(withRenderToken(`/render/${artifact.id}/app`, artifact.id), '_blank', 'noopener,noreferrer');
             },
           },
           jsonOption,

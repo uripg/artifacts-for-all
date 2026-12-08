@@ -175,7 +175,7 @@ export async function getArtifact(
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.error || `Failed (${res.status})`);
+    throw Object.assign(new Error(data.error || `Failed (${res.status})`), { code: data.code });
   }
   return data;
 }
@@ -290,6 +290,30 @@ export async function kvRequest(
   if (!res.ok) throw new Error(data.error || `kv ${method} failed`);
   return data;
 }
+
+export interface PokkiAccessSettings {
+  requireSignIn: boolean;
+  grants: Array<{ email: string; role: 'viewer' | 'commenter' | 'editor'; createdAt: number }>;
+}
+
+async function accessFetch<T>(id: string, path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/v1/artifacts/${id}/access${path}`, {
+    credentials: 'same-origin',
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Access request failed');
+  return data as T;
+}
+
+export const getAccess = (id: string) => accessFetch<PokkiAccessSettings>(id, '');
+export const addGrant = (id: string, email: string, role: string) =>
+  accessFetch(id, '', { method: 'POST', body: JSON.stringify({ email, role }) });
+export const removeGrant = (id: string, email: string) =>
+  accessFetch(id, `?email=${encodeURIComponent(email)}`, { method: 'DELETE' });
+export const setRequireSignIn = (id: string, requireSignIn: boolean) =>
+  accessFetch(id, '/settings', { method: 'PUT', body: JSON.stringify({ requireSignIn }) });
 
 export async function rotateEditSecret(id: string): Promise<{ editSecret: string; editUrl: string }> {
   const res = await fetch(`/api/v1/artifacts/${id}/secrets/rotate`, {

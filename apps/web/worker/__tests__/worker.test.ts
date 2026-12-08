@@ -10,6 +10,7 @@ import {
 } from '../lib/crypto.js';
 import { resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
 import { signWebhook, validateWebhookUrl } from '../lib/webhooks.js';
+import { normalizeEmail, requiredLevel, roleAllows, signRenderToken, verifyRenderToken } from '../lib/access.js';
 import { buildOgTags, escapeAttr, pokkiOgMeta } from '../lib/og.js';
 import { KV_MAX_VALUE_BYTES, serializeKvValue, validateKvKey } from '../lib/runtime.js';
 import {
@@ -166,6 +167,26 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     const a = await signWebhook('whsec_test_secret_1234', '{"a":1}', 1796680000);
     expect(a).toMatch(/^t=1796680000,v1=[A-Za-z0-9+/]+=*$/);
     expect(await signWebhook('whsec_test_secret_1234', '{"a":2}', 1796680000)).not.toBe(a);
+  });
+
+  it('gates sign-in-only pokkis by role and render token', async () => {
+    expect(requiredLevel('GET', '/api/v1/artifacts/x/versions')).toBe('viewer');
+    expect(requiredLevel('POST', '/api/v1/artifacts/x/comments')).toBe('commenter');
+    expect(requiredLevel('PATCH', '/api/v1/artifacts/x/comments/c1')).toBe('commenter');
+    expect(requiredLevel('PATCH', '/api/v1/artifacts/x')).toBe('editor');
+    expect(requiredLevel('POST', '/api/v1/artifacts/x/canvas/page')).toBe('editor');
+    expect(roleAllows(null, 'viewer')).toBe(false);
+    expect(roleAllows('commenter', 'editor')).toBe(false);
+    expect(roleAllows('owner', 'editor')).toBe(true);
+    expect(normalizeEmail(' Ana@Example.COM ')).toBe('ana@example.com');
+    expect(normalizeEmail('nope')).toBeNull();
+    const now = 1796680000;
+    const t = await signRenderToken('secret', 'pokki-a', now + 60);
+    expect(await verifyRenderToken('secret', 'pokki-a', t, now)).toBe(true);
+    expect(await verifyRenderToken('secret', 'pokki-b', t, now)).toBe(false);
+    expect(await verifyRenderToken('other', 'pokki-a', t, now)).toBe(false);
+    expect(await verifyRenderToken('secret', 'pokki-a', t, now + 61)).toBe(false);
+    expect(await verifyRenderToken('secret', 'pokki-a', 'garbage', now)).toBe(false);
   });
 
   it('infers Maker and Pro tiers from Polar product IDs', () => {

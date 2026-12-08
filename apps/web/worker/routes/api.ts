@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, type MiddlewareHandler, Hono } from 'hono';
 import {
   type ArtifactType,
   type CanvasCreateSubArtifactRequest,
@@ -30,6 +30,16 @@ import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
 import { VERIFIED_USER_HEADER, encodeVerifiedUser, isPokkiOwner } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
+import {
+  isGrantRole,
+  normalizeEmail,
+  requiredLevel,
+  resolveAccess,
+  resolveAuthUserCached,
+  roleAllows,
+  signRenderToken,
+  verifyRenderToken,
+} from '../lib/access.js';
 
 // Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
 const trustedHeaders = new WeakSet<Headers>();
@@ -103,7 +113,7 @@ async function withOwnerHeaders(env: Env, request: Request, id: string): Promise
   // Only the worker may assert who the caller is; never trust a client-sent copy.
   out.delete(VERIFIED_USER_HEADER);
   trustedHeaders.add(out);
-  const auth = await resolveAuthUser(request, env);
+  const auth = await resolveAuthUserCached(request, env);
   if (auth) {
     out.set(
       VERIFIED_USER_HEADER,
@@ -111,10 +121,9 @@ async function withOwnerHeaders(env: Env, request: Request, id: string): Promise
     );
   }
   if (!auth || out.get('X-Edit-Secret') || out.get('X-Write-Token')) return out;
-  const row = await getPokkiRow(env, id);
-  if (row && row.owner_id === auth.user.id) {
-    out.set('X-Edit-Secret', row.edit_secret);
-  }
+  // Owners and editor grants act with the pokki's edit rights.
+  const access = await resolveAccess(env, request, id);
+  if (access.editSecret) out.set('X-Edit-Secret', access.editSecret);
   return out;
 }
 
@@ -360,6 +369,25 @@ function parseByteRange(
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
 
+// Sign-in-only pokkis: every /artifacts/:id route needs a signed-in owner or grant.
+const accessGate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
+  const id = c.req.param('id');
+  if (!id || !isValidUuid(id)) return next();
+  const access = await resolveAccess(c.env, c.req.raw, id);
+  if (!access.gated) return next();
+  if (!roleAllows(access.role, requiredLevel(c.req.method, c.req.path))) {
+    return access.role
+      ? c.json({ error: 'Your access to this Pokki does not allow this', code: 'FORBIDDEN' }, 403)
+      : c.json(
+          { error: 'This Pokki requires sign-in with an invited account', code: 'SIGN_IN_REQUIRED' },
+          401,
+        );
+  }
+  return next();
+};
+apiRouter.use('/artifacts/:id', accessGate);
+apiRouter.use('/artifacts/:id/*', accessGate);
+
 apiRouter.get('/me/pokkis', async (c) => {
   const auth = await resolveAuthUser(c.req.raw, c.env);
   if (!auth) {
@@ -496,7 +524,103 @@ apiRouter.get('/artifacts/:id', async (c) => {
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
-  return forwardToDo(stub, '/get', 'GET', headers);
+  const res = await forwardToDo(stub, '/get', 'GET', headers);
+  const access = await resolveAccess(c.env, c.req.raw, id);
+  if (!res.ok || !access.gated || !c.env.BETTER_AUTH_SECRET) return res;
+  // The sandbox host never sees the session cookie, so HTML renders carry a short-lived token.
+  const body = (await res.json()) as Record<string, unknown>;
+  const expSec = Math.floor(Date.now() / 1000) + 12 * 3600;
+  body.requireSignIn = true;
+  body.renderToken = await signRenderToken(c.env.BETTER_AUTH_SECRET, id, expSec);
+  return c.json(body);
+});
+
+// Per-person access (owner only): grants by verified email, plus the sign-in requirement.
+// Drop live sockets so every client reconnects through the access gate.
+async function closeSockets(env: Env, id: string) {
+  const row = await getPokkiRow(env, id);
+  const stub = getArtifactStub(env, id);
+  if (!row || !stub) return;
+  await stub.fetch('https://do.internal/sockets/close', {
+    method: 'POST',
+    headers: { 'X-Edit-Secret': row.edit_secret },
+  });
+}
+
+async function requireOwner(c: Context<{ Bindings: Env }>, id: string) {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  const row = auth ? await getPokkiRow(c.env, id) : null;
+  return row && isPokkiOwner(auth?.user.id, row);
+}
+
+apiRouter.get('/artifacts/:id/access', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id) || !(await requireOwner(c, id))) {
+    return c.json({ error: 'Only the owner can manage access' }, 403);
+  }
+  const [settings, grants] = await Promise.all([
+    c.env.DB.prepare('SELECT require_sign_in FROM pokkis WHERE id = ?')
+      .bind(id)
+      .first<{ require_sign_in: number }>(),
+    c.env.DB.prepare(
+      'SELECT email, role, created_at FROM pokki_grants WHERE pokki_id = ? ORDER BY created_at',
+    )
+      .bind(id)
+      .all<{ email: string; role: string; created_at: number }>(),
+  ]);
+  return c.json({
+    requireSignIn: Number(settings?.require_sign_in) === 1,
+    grants: grants.results.map((g) => ({ email: g.email, role: g.role, createdAt: g.created_at })),
+  });
+});
+
+apiRouter.post('/artifacts/:id/access', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id) || !(await requireOwner(c, id))) {
+    return c.json({ error: 'Only the owner can manage access' }, 403);
+  }
+  const body = (await c.req.json().catch(() => null)) as { email?: unknown; role?: unknown } | null;
+  const email = normalizeEmail(body?.email);
+  if (!email || !isGrantRole(body?.role)) {
+    return c.json({ error: 'Provide a valid email and role (viewer, commenter or editor)' }, 400);
+  }
+  await c.env.DB.prepare(
+    `INSERT INTO pokki_grants (pokki_id, email, role, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(pokki_id, email) DO UPDATE SET role = excluded.role`,
+  )
+    .bind(id, email, body.role, Date.now())
+    .run();
+  return c.json({ email, role: body.role }, 201);
+});
+
+apiRouter.delete('/artifacts/:id/access', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id) || !(await requireOwner(c, id))) {
+    return c.json({ error: 'Only the owner can manage access' }, 403);
+  }
+  const email = normalizeEmail(c.req.query('email'));
+  if (!email) return c.json({ error: 'Provide ?email=' }, 400);
+  await c.env.DB.prepare('DELETE FROM pokki_grants WHERE pokki_id = ? AND email = ?')
+    .bind(id, email)
+    .run();
+  await closeSockets(c.env, id);
+  return c.json({ ok: true });
+});
+
+apiRouter.put('/artifacts/:id/access/settings', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id) || !(await requireOwner(c, id))) {
+    return c.json({ error: 'Only the owner can manage access' }, 403);
+  }
+  const body = (await c.req.json().catch(() => null)) as { requireSignIn?: unknown } | null;
+  if (typeof body?.requireSignIn !== 'boolean') {
+    return c.json({ error: 'Provide { requireSignIn: boolean }' }, 400);
+  }
+  await c.env.DB.prepare('UPDATE pokkis SET require_sign_in = ?, updated_at = ? WHERE id = ?')
+    .bind(body.requireSignIn ? 1 : 0, Date.now(), id)
+    .run();
+  if (body.requireSignIn) await closeSockets(c.env, id);
+  return c.json({ requireSignIn: body.requireSignIn });
 });
 
 apiRouter.patch('/artifacts/:id', async (c) => {
@@ -1092,6 +1216,19 @@ export async function serveArtifactAsset(
   const stub = getArtifactStub(env, id);
   if (!stub || !/^[a-zA-Z0-9_-]+$/.test(assetId)) {
     return new Response('Not found', { status: 404 });
+  }
+  const access = await resolveAccess(env, request, id);
+  if (
+    access.gated &&
+    !roleAllows(access.role, 'viewer') &&
+    !(await verifyRenderToken(
+      env.BETTER_AUTH_SECRET,
+      id,
+      new URL(request.url).searchParams.get('t'),
+      Math.floor(Date.now() / 1000),
+    ))
+  ) {
+    return new Response('This Pokki requires sign-in', { status: 401 });
   }
 
   const metaRes = await stub.fetch(`https://do.internal/assets/${encodeURIComponent(assetId)}`);

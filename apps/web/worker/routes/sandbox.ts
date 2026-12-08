@@ -9,6 +9,7 @@ import {
 import type { Env } from '../types.js';
 import { getArtifactStub } from './api.js';
 import { isLocalHost, resolveAppOrigin, resolveSandboxOrigin } from '../lib/origin.js';
+import { verifyRenderToken } from '../lib/access.js';
 
 export const sandboxRouter = new Hono<{ Bindings: Env }>();
 
@@ -254,6 +255,21 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
     return c.text('Invalid artifact ID', 400);
   }
 
+  // Sign-in-only pokkis render only with a render token minted by the app origin for an allowed user.
+  const gate = c.env.DB
+    ? await c.env.DB.prepare('SELECT require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+        .bind(id)
+        .first<{ require_sign_in: number }>()
+    : null;
+  const gated = Number(gate?.require_sign_in) === 1;
+  const renderToken = c.req.query('t');
+  if (
+    gated &&
+    !(await verifyRenderToken(c.env.BETTER_AUTH_SECRET, id, renderToken, Math.floor(Date.now() / 1000)))
+  ) {
+    return c.text('This Pokki requires sign-in', 401);
+  }
+
   const res = await stub.fetch('https://do.internal/get');
   if (!res.ok) {
     return c.text('Artifact not found', 404);
@@ -287,7 +303,13 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
   }
 
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
-  const finalHtml = rewriteAssetUrls(rawHtml, appOrigin, id);
+  // Sandboxed iframes send no cookies, so gated asset URLs carry the render token.
+  const finalHtml = rewriteAssetUrls(
+    rawHtml,
+    appOrigin,
+    id,
+    gated && renderToken ? `?t=${encodeURIComponent(renderToken)}` : '',
+  );
 
   const csp = [
     'sandbox allow-scripts allow-forms allow-popups allow-modals',

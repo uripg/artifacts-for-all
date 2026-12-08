@@ -57,6 +57,7 @@ import {
 } from '../../components/ContextMenu.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 import { getMe, kvRequest } from '../../lib/api.js';
+import { withRenderToken } from '../../lib/renderToken.js';
 
 interface AppStudioProps {
   artifactId: string;
@@ -138,9 +139,12 @@ export function AppStudio({
 
   const sandboxOrigin = resolveClientSandboxOrigin();
   const contentHash = useMemo(() => hashFiles(data.files), [data.files]);
-  const iframeSrc = `${sandboxOrigin}/render/${artifactId}/app?preset=${encodeURIComponent(
-    activePresetId,
-  )}&h=${contentHash}&n=${reloadNonce}`;
+  const iframeSrc = withRenderToken(
+    `${sandboxOrigin}/render/${artifactId}/app?preset=${encodeURIComponent(
+      activePresetId,
+    )}&h=${contentHash}&n=${reloadNonce}`,
+    artifactId,
+  );
 
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {

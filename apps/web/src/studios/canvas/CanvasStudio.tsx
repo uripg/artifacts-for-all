@@ -72,6 +72,7 @@ import {
   uploadAsset,
 } from '../../lib/api.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
+import { withRenderToken } from '../../lib/renderToken.js';
 import { PageFrameNode } from './nodes/PageFrameNode.js';
 import { HtmlNode } from './nodes/HtmlNode.js';
 import { ImageNode } from './nodes/ImageNode.js';
@@ -1711,7 +1712,10 @@ function CanvasInner({
               <DialogTitle>{fullscreenNode.title}</DialogTitle>
             </DialogHeader>
             <iframe
-              src={`${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(fullscreenNode.id)}`}
+              src={withRenderToken(
+                `${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(fullscreenNode.id)}`,
+                artifactId,
+              )}
               title={fullscreenNode.title}
               sandbox="allow-scripts allow-forms allow-popups allow-modals"
               className="min-h-0 flex-1 rounded-xl border border-border bg-white"
