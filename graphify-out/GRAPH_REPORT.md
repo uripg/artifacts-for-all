@@ -1,17 +1,17 @@
 # Graph Report - artifacts-for-all  (2026-12-08)
 
 ## Corpus Check
-- 123 files · ~95,535 words
+- 123 files · ~95,553 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 4 file(s) not represented in the graph (top: (none) 2, .css 1, .jsonc 1)
 
 ## Summary
-- 1149 nodes · 3202 edges · 48 communities (42 shown, 6 thin omitted)
+- 1149 nodes · 3214 edges · 48 communities (42 shown, 6 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 13 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a6a26522`
+- Built from commit: `a6b87eb5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -126,7 +126,7 @@ Nodes (14): ExportOption, TopBar(), Avatar(), AvatarFallback(), AvatarGroup(), D
 
 ### Community 8 - "routes/api.ts"
 Cohesion: 0.06
-Nodes (32): PEER_COLORS, pickColor(), AppDataSchema, AppUpsertFileRequestSchema, AssetMeta, BoardData, BoardDataSchema, BoardMoveCardRequestSchema (+24 more)
+Nodes (33): PEER_COLORS, pickColor(), AppDataSchema, AppUpsertFileRequestSchema, ArtifactComment, BoardData, BoardDataSchema, BoardMoveCardRequestSchema (+25 more)
 
 ### Community 9 - "betterAuth.ts"
 Cohesion: 0.11
@@ -161,8 +161,8 @@ Cohesion: 0.04
 Nodes (28): isGrantRole(), requiredLevel(), resolveAccess(), resolveAuthUserCached(), roleAllows(), decodeVerifiedUser(), encodeVerifiedUser(), isPokkiOwner() (+20 more)
 
 ### Community 18 - "lib/api.ts"
-Cohesion: 0.17
-Nodes (17): AccessSection(), Switch(), accessFetch(), addGrant(), createArtifact(), getAccess(), PokkiAccessSettings, removeGrant() (+9 more)
+Cohesion: 0.14
+Nodes (22): AccessSection(), Switch(), VersionDrawer(), VersionDrawerProps, accessFetch(), addGrant(), createArtifact(), getAccess() (+14 more)
 
 ### Community 19 - "package.json"
 Cohesion: 0.14
@@ -181,12 +181,12 @@ Cohesion: 0.22
 Nodes (8): ArtifactTypeSchema, CanvasCreateSubArtifactRequestSchema, CanvasDataSchema, CanvasNodeSchema, CommentAnchorSchema, DashboardWidgetSchema, SheetDataSchema, SlidesDataSchema
 
 ### Community 23 - "DashboardPage.tsx"
-Cohesion: 0.12
-Nodes (26): DotMeter(), PokkiLogo(), CodeChip(), daysLeft(), timeAgo(), useCopy(), DropdownMenuLabel(), DropdownMenuSeparator() (+18 more)
+Cohesion: 0.13
+Nodes (23): DotMeter(), PokkiLogo(), CodeChip(), daysLeft(), timeAgo(), DropdownMenuLabel(), DropdownMenuSeparator(), deletePokki() (+15 more)
 
 ### Community 24 - "CliAuthPage.tsx"
 Cohesion: 0.14
-Nodes (20): DotIcon(), DotIconKind, P, PATTERNS, PokkiWordmark(), Provider, ProviderButtons(), PROVIDERS (+12 more)
+Nodes (19): DotIcon(), DotIconKind, P, PATTERNS, PokkiWordmark(), Provider, ProviderButtons(), PROVIDERS (+11 more)
 
 ### Community 25 - "allowBuilds"
 Cohesion: 0.25
@@ -213,8 +213,8 @@ Cohesion: 0.11
 Nodes (31): Button(), buttonVariants, Textarea(), authHeaders(), createCanvasSubArtifact(), getCanvasSubSecrets(), uploadAsset(), tokens (+23 more)
 
 ### Community 32 - "ArtifactPage.tsx"
-Cohesion: 0.13
-Nodes (27): VersionDrawer(), VersionDrawerProps, listFormResponses(), listVersions(), restoreVersion(), updateArtifact(), setRenderToken(), setEditSecretForArtifact() (+19 more)
+Cohesion: 0.17
+Nodes (21): listFormResponses(), updateArtifact(), setRenderToken(), setEditSecretForArtifact(), AppStudio, ArtifactPage(), ArtifactPageProps, BoardStudio (+13 more)
 
 ### Community 33 - "BoardStudio.tsx"
 Cohesion: 0.12
@@ -241,8 +241,8 @@ Cohesion: 0.47
 Nodes (3): Progress(), ProgressIndicator(), ProgressTrack()
 
 ### Community 41 - "HomePage.tsx"
-Cohesion: 0.22
-Nodes (12): formatBytesShort(), INK_CARD, INK_CHIP, INK_MUTED, SectionHead(), BillingToggle(), HeroBadge(), HomePage() (+4 more)
+Cohesion: 0.19
+Nodes (16): formatBytesShort(), INK_CARD, INK_CHIP, INK_MUTED, SectionHead(), ThemeToggle(), useCopy(), createBillingCheckout() (+8 more)
 
 ### Community 42 - "App.tsx"
 Cohesion: 0.23
@@ -270,12 +270,12 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.059) - this node is a cross-community bridge._
 - **Should `react` be split into smaller, more focused modules?**
   _Cohesion score 0.14717741935483872 - nodes in this community are weakly interconnected._
-- **Why does `cn` connect `react` to `BoardStudio.tsx`, `web/package.json`, `FormStudio.tsx`, `SlidesStudio.tsx`, `popover.tsx`, `HomePage.tsx`, `progress.tsx`, `field.tsx`, `ReviewStudio.tsx`, `ShareModal.tsx`, `context-menu.tsx`, `ArtifactNode.tsx`, `DashboardPage.tsx`, `CliAuthPage.tsx`, `CanvasStudio.tsx`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+- **Why does `ArtifactDO` connect `ArtifactDO` to `routes/api.ts`, `worker/index.ts`, `Pokki`?**
+  _High betweenness centrality (0.049) - this node is a cross-community bridge._
 - **Should `src/types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.02631578947368421 - nodes in this community are weakly interconnected._
-- **Why does `Button()` connect `CanvasStudio.tsx` to `react`, `ArtifactPage.tsx`, `BoardStudio.tsx`, `src/index.ts`, `FormStudio.tsx`, `SlidesStudio.tsx`, `HomePage.tsx`, `DocStudio.tsx`, `ReviewStudio.tsx`, `ShareModal.tsx`, `context-menu.tsx`, `lib/api.ts`, `ArtifactNode.tsx`, `DashboardPage.tsx`, `CliAuthPage.tsx`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+- **Why does `cn` connect `react` to `BoardStudio.tsx`, `web/package.json`, `FormStudio.tsx`, `SlidesStudio.tsx`, `popover.tsx`, `HomePage.tsx`, `progress.tsx`, `field.tsx`, `ReviewStudio.tsx`, `ShareModal.tsx`, `context-menu.tsx`, `ArtifactNode.tsx`, `DashboardPage.tsx`, `CliAuthPage.tsx`, `CanvasStudio.tsx`?**
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
 - **Should `web/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.05411764705882353 - nodes in this community are weakly interconnected._
 - **Should `src/index.ts` be split into smaller, more focused modules?**

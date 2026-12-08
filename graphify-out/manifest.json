@@ -612,9 +612,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/AccessSection.tsx": {
-    "mtime": 1796689797.0274525,
-    "seen": 1796690577.8703482,
-    "ast_hash": "48af540a1f65f8bd9ba3c73ead686583",
+    "mtime": 1796692654.6970165,
+    "seen": 1796692749.9733772,
+    "ast_hash": "bf633391340843b0989d4e844a2c23fb",
     "semantic_hash": ""
   },
   "apps/web/src/lib/renderToken.ts": {

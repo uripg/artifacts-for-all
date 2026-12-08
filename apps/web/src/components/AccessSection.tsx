@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { UsersIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
   addGrant,
@@ -70,16 +71,18 @@ export function AccessSection({ artifactId }: { artifactId: string }) {
           onChange={(e) => setEmail(e.target.value)}
           className="h-7 text-xs"
         />
-        <select
-          aria-label="Role"
-          value={role}
-          onChange={(e) => setRole(e.target.value)}
-          className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
-        >
-          <option value="viewer">Viewer</option>
-          <option value="commenter">Commenter</option>
-          <option value="editor">Editor</option>
-        </select>
+        <Select value={role} onValueChange={(v) => v && setRole(v)}>
+          <SelectTrigger size="sm" aria-label="Role" className="h-7 w-32 shrink-0 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="viewer">Viewer</SelectItem>
+              <SelectItem value="commenter">Commenter</SelectItem>
+              <SelectItem value="editor">Editor</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
         <Button type="submit" size="xs">
           Grant
         </Button>
