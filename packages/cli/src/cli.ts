@@ -10,8 +10,16 @@ import {
   ArtifactTypeSchema,
   type ArtifactType,
   type HtmlViewport,
+  DesignSystemDataSchema,
+  type DesignSystemData,
   applyBudget,
+  checkDrift,
   flatLine,
+  parseTokensCss,
+  resolveToken,
+  tokensCss,
+  tokensJson,
+  tokensTailwind,
   parseAddress,
   resolvePrefix,
   rowColToA1,
@@ -349,6 +357,23 @@ function authWriteHeaders(
   return headers;
 }
 
+async function getRaw(cfg: PokkiConfig, id: string): Promise<{ type: string; title: string; data: unknown }> {
+  const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
+  const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, { method: 'GET', headers });
+  return res.data as { type: string; title: string; data: unknown };
+}
+
+async function linkDesign(cfg: PokkiConfig, id: string, dsId: string, flags: Record<string, string | boolean>) {
+  const pin = strFlag(flags, 'pin');
+  const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/design`, {
+    method: 'PUT',
+    headers: authWriteHeaders(cfg, id, flags),
+    body: JSON.stringify({ dsId, pin: pin ? Number(pin.replace(/^v/, '')) : undefined }),
+  });
+  if (!flags.json) console.log(`${id} wears ${dsId} ${pin ? `pinned at v${pin.replace(/^v/, '')}` : '(latest)'}`);
+  return res;
+}
+
 function printHelp() {
   console.log(`pokki — Interactive Pokki Workspaces CLI
 
@@ -360,9 +385,12 @@ Usage:
   pokki list [--json]
   pokki upgrade   (open plans and pricing)
   pokki skill
-  pokki create <canvas|doc|sheet|slides|app|dashboard|review|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id>] [--json]
-  pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
-  pokki create --from design-system   (built-in living style guide; see pokki skill)
+  pokki create <canvas|doc|sheet|slides|app|dashboard|review|board|form|design-system> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id>] [--design <dsId>] [--json]
+  pokki create design-system --title <title> [--tokens ./tokens.css]   (typed tokens, components, guidelines)
+  pokki create --from <type> [--title <title>] [--json]   (start from a saved type)
+  pokki ds tokens <id> [--format md|css|tailwind|json] | ds set <id> <tokenId> <value> [--theme light]
+  pokki ds check <id> --pokki <pokkiId> [--json] | ds import <appId> | ds consumers <id>
+  pokki design <pokkiId> [--use <dsId> [--pin <version>] | --off]   (wear a design system; <url>/ds/<id>/tokens.css)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   (every command answers in one line; --json prints compact JSON, --json --pretty indents it;
  --base <version> on any write refuses it if the pokki changed since that version)
@@ -687,6 +715,11 @@ async function main() {
       type = ArtifactTypeSchema.parse(subcmd) as ArtifactType;
       const filePath = strFlag(flags, 'file');
       data = filePath ? await readArtifactDataFile(type, filePath) : undefined;
+      const tokensPath = strFlag(flags, 'tokens');
+      if (tokensPath) {
+        if (type !== 'design-system') throw new Error('--tokens is for pokki create design-system');
+        data = DesignSystemDataSchema.parse({ ...(data as object), ...parseTokensCss(await fs.readFile(tokensPath, 'utf8')) });
+      }
       defaultTitle = `Untitled ${type}`;
     }
     const title = strFlag(flags, 'title') || defaultTitle;
@@ -713,6 +746,8 @@ async function main() {
       editSecret: String(res.data.editSecret),
     };
     await saveConfig(cfg);
+    const designId = strFlag(flags, 'design');
+    if (designId) await linkDesign(cfg, id, designId, flags);
 
     // The view URL holds the id; the edit link is the same URL plus #edit=<secret>.
     // Kept under 120 characters (T-009): the type is known to the caller, expiry is shown in days.
@@ -1275,6 +1310,126 @@ async function main() {
       return;
     }
     throw new Error(`Unknown board subcommand: ${subcmd}`);
+  }
+
+  // A pokki wears a design system: follow its latest version, or --pin one.
+  if (cmd === 'design') {
+    const id = subcmd;
+    const { flags } = parseFlags(rest);
+    if (!id || id.startsWith('--')) throw new Error('Usage: pokki design <pokkiId> [--use <designSystemId> [--pin <version>] | --off]');
+    if (flags.off) {
+      await apiJson(`${cfg.url}/api/v1/artifacts/${id}/design`, { method: 'DELETE', headers: authWriteHeaders(cfg, id, flags) });
+      return emit(flags, { design: null }, `${id} wears no design system`);
+    }
+    const use = strFlag(flags, 'use');
+    if (use) return linkDesign(cfg, id, use, flags);
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/design`, { method: 'GET' });
+    const d = res.data.design as { dsId: string; pin?: number } | null;
+    return emit(flags, res.data, d ? `${id} wears ${d.dsId} ${d.pin ? `pinned at v${d.pin}` : 'latest'}` : `${id} wears no design system`);
+  }
+
+  if (cmd === 'ds') {
+    const { positionals, flags } = parseFlags(rest);
+    const id = positionals[0];
+    const usage = `Usage:
+  pokki ds tokens <id> [--format md|css|tailwind|json]
+  pokki ds set <id> <tokenId> <value> [--theme <name>]
+  pokki ds check <id> --pokki <pokkiId> [--json]
+  pokki ds import <appId> [--title <title>]
+  pokki ds consumers <id>`;
+    if (!id) throw new Error(usage);
+    if (subcmd === 'import') {
+      const app = await getRaw(cfg, id);
+      if (app.type !== 'app') throw new Error(`${id} is a ${app.type}, not an app`);
+      const files = ((app.data as { files?: Array<{ path: string; content: string }> }).files ?? []);
+      const css = files.filter((f) => f.path.endsWith('.css')).map((f) => f.content).join('\n')
+        || files.flatMap((f) => [...f.content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])).join('\n');
+      const parsed = parseTokensCss(css);
+      if (!parsed.tokens.length) throw new Error(`No CSS custom properties found in ${id}`);
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAuthToken(cfg)}` },
+        body: JSON.stringify({ type: 'design-system', title: strFlag(flags, 'title') || app.title, data: { ...parsed, components: [], guidelines: '' }, author: cfg.user?.name || 'pokki-cli' }),
+      });
+      const dsId = String(res.data.id);
+      cfg.tokens[dsId] = { writeToken: String(res.data.writeToken), editSecret: String(res.data.editSecret) };
+      await saveConfig(cfg);
+      await linkDesign(cfg, id, dsId, { ...flags, json: true });
+      return emit(flags, res.data, `imported ${parsed.tokens.length} tokens into ${res.data.url} · ${id} now wears it`);
+    }
+    const ds = await getRaw(cfg, id);
+    if (ds.type !== 'design-system') throw new Error(`${id} is a ${ds.type}, not a design system`);
+    const data = DesignSystemDataSchema.parse(ds.data);
+    if (subcmd === 'tokens') {
+      const format = strFlag(flags, 'format') || 'md';
+      if (format === 'css') return void process.stdout.write(tokensCss(data));
+      if (format === 'tailwind') return void process.stdout.write(tokensTailwind(data));
+      if (format === 'json') return void process.stdout.write(tokensJson(data));
+      console.log(`| token | ${data.themes.join(' | ')} |\n|---|${data.themes.map(() => '---').join('|')}|`);
+      for (const t of data.tokens) {
+        console.log(`| ${t.id} | ${data.themes.map((th) => `${t.alias ? `→ ${t.alias} ` : ''}${resolveToken(data, t.id, th) ?? '?'}`).join(' | ')} |`);
+      }
+      return;
+    }
+    if (subcmd === 'consumers') {
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/consumers`, { method: 'GET', headers: cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {} });
+      const list = (res.data.consumers as Array<{ id: string; type: string; title: string; pin?: number }> | undefined) ?? [];
+      if (flags.json) return emit(flags, res.data, '');
+      console.log(`used by ${res.data.count} pokkis`);
+      for (const c of list) console.log(`${c.id} ${c.type} ${c.pin ? `v${c.pin}` : 'latest'} ${c.title}`);
+      return;
+    }
+    if (subcmd === 'set') {
+      const [, tokenId, value] = positionals;
+      if (!tokenId || value === undefined) throw new Error(usage);
+      const i = data.tokens.findIndex((t) => t.id === tokenId);
+      const theme = strFlag(flags, 'theme');
+      if (theme && !data.themes.includes(theme)) throw new Error(`No theme "${theme}" (themes: ${data.themes.join(', ')})`);
+      const tok = data.tokens[i];
+      let op: { op: 'set'; pointer: string; value: unknown };
+      if (!tok) {
+        op = { op: 'set', pointer: `/tokens/${data.tokens.length}`, value: { id: tokenId, ...(/^#|^(rgb|hsl|oklch)/i.test(value) ? { type: 'color' } : {}), value: theme ? { [theme]: value } : value } };
+      } else if (theme && typeof tok.value === 'object') {
+        op = { op: 'set', pointer: `/tokens/${i}/value/${theme}`, value };
+      } else if (theme && data.themes.length > 1) {
+        // A shared value splits per theme: the other themes keep the old one.
+        const old = tok.alias ? undefined : tok.value;
+        op = { op: 'set', pointer: `/tokens/${i}`, value: { ...tok, alias: undefined, value: Object.fromEntries(data.themes.map((th) => [th, th === theme ? value : (resolveToken(data, tokenId, th) ?? old)])) } };
+      } else {
+        op = { op: 'set', pointer: `/tokens/${i}`, value: { ...tok, alias: undefined, value } };
+      }
+      const before = tok ? resolveToken(data, tokenId, theme ?? data.themes[0]!) : undefined;
+      const users = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/consumers`, { method: 'GET' }).then((r) => Number(r.data.count) || 0).catch(() => 0);
+      const message = `${tokenId.replace(/^color\./, '')}${theme ? ` (${theme})` : ''} changed from ${before ?? 'nothing'} to ${value}${users ? `, ${users} Pokki${users === 1 ? '' : 's'} affected` : ''}`;
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/ops`, {
+        method: 'POST',
+        headers: authWriteHeaders(cfg, id, flags),
+        body: JSON.stringify({ ops: [op], base: baseVersion(flags), author: cfg.user?.name || 'pokki-cli', message }),
+      });
+      return emit(flags, res.data, `${okLine(id, res.data)} · ${message}`);
+    }
+    if (subcmd === 'check') {
+      const target = strFlag(flags, 'pokki');
+      if (!target) throw new Error(usage);
+      const p = await getRaw(cfg, target);
+      const strings: string[] = [];
+      const walk = (v: unknown): void => {
+        if (typeof v === 'string') strings.push(v);
+        else if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+      };
+      walk(p.data);
+      const report = checkDrift(data, strings);
+      if (flags.json) return emit(flags, report, '');
+      const parts = [
+        report.offColors.length ? `${report.offColors.length} colors off-system (${report.offColors.slice(0, 3).map((c) => `${c.value} near ${c.nearest}`).join(', ')})` : '',
+        report.offFonts.length ? `${report.offFonts.length} font${report.offFonts.length === 1 ? '' : 's'} not in tokens (${report.offFonts.join(', ')})` : '',
+        report.contrast.length ? `${report.contrast.length} contrast pairs under AA` : '',
+      ].filter(Boolean);
+      console.log(parts.length ? parts.join(', ') : `${target} is on-system`);
+      return;
+    }
+    throw new Error(usage);
   }
 
   if (cmd === 'form') {

@@ -9,6 +9,7 @@ import {
   type CanvasData,
   type CommentAnchor,
   type DashboardData,
+  type DesignSystemData,
   type DocData,
   type FormData,
   type FormResponse,
@@ -18,6 +19,8 @@ import {
   type SlidesData,
   applyEditOps,
   rewriteAssetUrls,
+  tokensCss,
+  tokensJson,
 } from '@afa/shared';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { useUndoHistory } from '../lib/history.js';
@@ -73,6 +76,9 @@ const BoardStudio = lazy(() =>
 );
 const FormStudio = lazy(() =>
   import('../studios/form/FormStudio.js').then((m) => ({ default: m.FormStudio })),
+);
+const DesignSystemStudio = lazy(() =>
+  import('../studios/design/DesignSystemStudio.js').then((m) => ({ default: m.DesignSystemStudio })),
 );
 
 interface ArtifactPageProps {
@@ -712,6 +718,12 @@ export function ArtifactPage({
           },
           jsonOption,
         ];
+      case 'design-system':
+        return [
+          { label: 'Export tokens.css', onClick: () => downloadBlob(`${slug}.tokens.css`, tokensCss(artifact.data as DesignSystemData), 'text/css') },
+          { label: 'Export tokens.json (W3C)', onClick: () => downloadBlob(`${slug}.tokens.json`, tokensJson(artifact.data as DesignSystemData), 'application/json') },
+          jsonOption,
+        ];
       case 'board':
         return [
           {
@@ -905,6 +917,17 @@ export function ArtifactPage({
                 jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
                 onResponsesChange={setFormResponses}
+                onSelectionAnchorChange={setSelectedAnchor}
+                onOpenComments={handleOpenComments}
+              />
+            )}
+            {artifact.type === 'design-system' && (
+              <DesignSystemStudio
+                artifactId={artifact.id}
+                data={artifact.data as DesignSystemData}
+                canEdit={artifact.canEdit}
+                jumpAnchor={jumpTarget}
+                onChange={handleDataChange}
                 onSelectionAnchorChange={setSelectedAnchor}
                 onOpenComments={handleOpenComments}
               />

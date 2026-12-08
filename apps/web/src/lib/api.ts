@@ -243,6 +243,13 @@ export async function uploadAsset(
   return data;
 }
 
+export async function getDesignConsumers(id: string): Promise<{ count: number; consumers?: Array<{ id: string; type: ArtifactType; title: string; pin?: number }> }> {
+  const res = await fetch(`/api/v1/artifacts/${id}/consumers`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load consumers');
+  return data;
+}
+
 export async function listVersions(id: string): Promise<VersionSummary[]> {
   const res = await fetch(`/api/v1/artifacts/${id}/versions`);
   const data = await res.json();

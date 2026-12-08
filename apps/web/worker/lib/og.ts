@@ -48,6 +48,7 @@ const TYPE_LABELS: Record<string, string> = {
   app: 'App',
   dashboard: 'Dashboard',
   review: 'Code review',
+  'design-system': 'Design system',
   board: 'Board',
   form: 'Form',
 };

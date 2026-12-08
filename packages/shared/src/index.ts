@@ -7,3 +7,4 @@ export * from './address.js';
 export * from './inPlace.js';
 export * from './plans.js';
 export * from './keyBridge.js';
+export * from './design.js';

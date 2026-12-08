@@ -44,6 +44,8 @@ import { opsPayloadError,
   CreateCommentRequestSchema,
   DashboardDataSchema,
   DashboardUpsertWidgetRequestSchema,
+  DesignSystemDataSchema,
+  tokensCss,
   DocDataSchema,
   DocUpdateMarkdownRequestSchema,
   FormDataSchema,
@@ -1624,6 +1626,13 @@ export class ArtifactDO extends DurableObject<Env> {
       return Response.json({ file: parsed.file, artifact: this.buildSummary(true) });
     }
 
+    // Edit rights only, for worker routes that write elsewhere (a design system link lives in D1).
+    if (path === '/can-edit' && request.method === 'POST') {
+      return (await this.canEditRequest(request))
+        ? Response.json({ ok: true })
+        : Response.json({ error: 'Unauthorized: edit rights required' }, { status: 403 });
+    }
+
     if (path === '/board/card' && request.method === 'POST') {
       if (!(await this.canEditRequest(request))) {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });
@@ -1779,6 +1788,23 @@ export class ArtifactDO extends DurableObject<Env> {
         )
         .toArray();
       return Response.json({ versions });
+    }
+
+    // A design system's tokens as CSS, latest or one version: only the token export, which is what
+    // consumers wear, never the rest of an old version.
+    if (path === '/tokens-css' && request.method === 'GET') {
+      if (this.getMeta('type') !== 'design-system') return Response.json({ error: 'Not a design system' }, { status: 404 });
+      const pinned = url.searchParams.get('v');
+      let state: unknown = this.getCurrentState().data;
+      if (pinned) {
+        const v = Number(pinned);
+        const json = Number.isInteger(v) && v > 0 ? this.versionState(v) : undefined;
+        if (!json) return Response.json({ error: `No version ${pinned}` }, { status: 404 });
+        state = JSON.parse(json);
+      }
+      const ds = DesignSystemDataSchema.safeParse(state);
+      if (!ds.success) return Response.json({ error: 'Stored tokens do not parse' }, { status: 500 });
+      return new Response(tokensCss(ds.data), { headers: { 'Content-Type': 'text/css; charset=utf-8' } });
     }
 
     if (path.startsWith('/versions/') && request.method === 'GET') {

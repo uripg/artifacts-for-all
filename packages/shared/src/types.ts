@@ -11,6 +11,7 @@ export const ArtifactTypeSchema = z.enum([
   'review',
   'board',
   'form',
+  'design-system',
 ]);
 export type ArtifactType = z.infer<typeof ArtifactTypeSchema>;
 
@@ -481,6 +482,75 @@ export const FormResponseSchema = z.object({
 });
 export type FormResponse = z.infer<typeof FormResponseSchema>;
 
+// --- Design system (`design-system`): tokens, components, guidelines and assets other pokkis wear ---
+
+export const DesignTokenTypeSchema = z.enum(['color', 'dimension', 'fontFamily', 'fontWeight', 'duration', 'cubicBezier', 'number', 'shadow']);
+export type DesignTokenType = z.infer<typeof DesignTokenTypeSchema>;
+const TokenIdSchema = z.string().regex(/^[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/, 'token ids look like color.cta or space.4');
+const TokenValueSchema = z.union([z.string().min(1).max(500), z.record(z.string().min(1).max(500))]);
+// Hex, or a CSS color function or keyword; a typo like #e4f2zz is refused.
+export const CSS_COLOR_RE =
+  /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\([^()]*\)|transparent|currentColor)$/i;
+
+export const DesignTokenSchema = z
+  .object({
+    id: TokenIdSchema,
+    type: DesignTokenTypeSchema.optional(),
+    // One value, or one per theme: { light: '#fff', dark: '#000' }.
+    value: TokenValueSchema.optional(),
+    // Another token's id: this one follows it.
+    alias: TokenIdSchema.optional(),
+    description: z.string().max(500).optional(),
+    assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  })
+  .superRefine((t, ctx) => {
+    if ((t.value === undefined) === (t.alias === undefined)) {
+      ctx.addIssue({ code: 'custom', message: `${t.id}: give a value or an alias, not both` });
+    }
+    if (t.type === 'color' && t.value !== undefined) {
+      const values = typeof t.value === 'string' ? [t.value] : Object.values(t.value);
+      for (const v of values) {
+        if (!CSS_COLOR_RE.test(v.trim())) ctx.addIssue({ code: 'custom', message: `${t.id}: "${v}" is not a CSS color` });
+      }
+    }
+  });
+export type DesignToken = z.infer<typeof DesignTokenSchema>;
+
+export const DesignComponentSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+  title: z.string().min(1).max(120),
+  // {variant} and {state} in the HTML are filled in for each preview.
+  html: z.string().max(20_000),
+  css: z.string().max(20_000).optional(),
+  variants: z.array(z.string().min(1).max(40)).max(20).default([]),
+  states: z.array(z.string().min(1).max(40)).max(20).default([]),
+  guidance: z.string().max(20_000).optional(),
+});
+export type DesignComponent = z.infer<typeof DesignComponentSchema>;
+
+export const DesignAssetSchema = z.object({
+  assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+  role: z.enum(['logo', 'font', 'icon', 'image', 'other']).default('other'),
+  name: z.string().max(120).optional(),
+});
+export type DesignAsset = z.infer<typeof DesignAssetSchema>;
+
+export const DesignSystemDataSchema = z.object({
+  themes: z.array(z.string().regex(/^[a-z][a-z0-9-]*$/)).min(1).max(8).default(['light', 'dark']),
+  tokens: z.array(DesignTokenSchema).default([]),
+  components: z.array(DesignComponentSchema).default([]),
+  guidelines: z.string().max(200_000).default(''),
+  assets: z.array(DesignAssetSchema).default([]),
+});
+export type DesignSystemData = z.infer<typeof DesignSystemDataSchema>;
+
+// A pokki wearing a design system: follow the latest version, or pin one.
+export const DesignLinkSchema = z.object({
+  dsId: z.string().uuid(),
+  pin: z.number().int().positive().optional(),
+});
+export type DesignLink = z.infer<typeof DesignLinkSchema>;
+
 export const ArtifactDataSchema = z.union([
   CanvasDataSchema,
   DocDataSchema,
@@ -491,6 +561,7 @@ export const ArtifactDataSchema = z.union([
   ReviewDataSchema,
   BoardDataSchema,
   FormDataSchema,
+  DesignSystemDataSchema,
 ]);
 export type ArtifactData = z.infer<typeof ArtifactDataSchema>;
 
@@ -514,6 +585,8 @@ export function parseArtifactData(type: ArtifactType, data: unknown): ArtifactDa
       return BoardDataSchema.parse(data);
     case 'form':
       return FormDataSchema.parse(data);
+    case 'design-system':
+      return DesignSystemDataSchema.parse(data);
   }
 }
 
@@ -976,6 +1049,73 @@ export function checkSlidingWindow(
           },
         ],
       } satisfies FormData;
+    case 'design-system':
+      return {
+        themes: ['light', 'dark'],
+        tokens: [
+          { id: 'color.background', type: 'color', value: { light: '#ffffff', dark: '#08090a' } },
+          { id: 'color.foreground', type: 'color', value: { light: '#08090a', dark: '#f2f3f5' } },
+          { id: 'color.card', type: 'color', value: { light: '#f5f6f1', dark: '#141518' } },
+          { id: 'color.muted', type: 'color', value: { light: '#55595f', dark: '#9aa0a8' } },
+          { id: 'color.border', type: 'color', value: { light: '#e2e4dc', dark: '#23252a' } },
+          { id: 'color.cta', type: 'color', value: '#e4f222' },
+          { id: 'color.ink', type: 'color', value: '#08090a' },
+          { id: 'color.cta-fg', type: 'color', alias: 'color.ink' },
+          { id: 'color.danger', type: 'color', value: { light: '#d4380d', dark: '#ff6a2a' } },
+          { id: 'font.body', type: 'fontFamily', value: "'Inter', system-ui, sans-serif" },
+          { id: 'font.mono', type: 'fontFamily', value: "'JetBrains Mono', ui-monospace, monospace" },
+          { id: 'text.sm', type: 'dimension', value: '13px' },
+          { id: 'text.base', type: 'dimension', value: '15px' },
+          { id: 'text.xl', type: 'dimension', value: '24px' },
+          { id: 'space.1', type: 'dimension', value: '4px' },
+          { id: 'space.2', type: 'dimension', value: '8px' },
+          { id: 'space.3', type: 'dimension', value: '12px' },
+          { id: 'space.4', type: 'dimension', value: '16px' },
+          { id: 'space.6', type: 'dimension', value: '24px' },
+          { id: 'radius.sm', type: 'dimension', value: '6px' },
+          { id: 'radius.lg', type: 'dimension', value: '14px' },
+          { id: 'radius.control', type: 'dimension', value: '20px' },
+          { id: 'motion.fast', type: 'duration', value: '120ms' },
+          { id: 'motion.ease', type: 'cubicBezier', value: 'cubic-bezier(0.2, 0, 0, 1)' },
+        ],
+        components: [
+          {
+            id: 'button',
+            title: 'Button',
+            html: '<button class="btn btn-{variant}" data-state="{state}">Create a Pokki</button>',
+            css: '.btn{font:600 var(--text-base)/1 var(--font-body);padding:var(--space-3) var(--space-4);border-radius:var(--radius-control);border:1.5px solid var(--color-foreground);cursor:pointer;transition:background var(--motion-fast) var(--motion-ease)}.btn-primary{background:var(--color-cta);color:var(--color-cta-fg);border-color:var(--color-cta)}.btn-outline{background:transparent;color:var(--color-foreground)}.btn-ghost{background:transparent;border-color:transparent;color:var(--color-foreground)}.btn[data-state=hover]{filter:brightness(0.95)}.btn[data-state=disabled]{opacity:.45;cursor:not-allowed}',
+            variants: ['primary', 'outline', 'ghost'],
+            states: ['default', 'hover', 'disabled'],
+            guidance: 'Use **primary** once per view, for the main action.\n\n- Do: start the label with a verb.\n- Don\'t: put two primary buttons side by side.',
+          },
+          {
+            id: 'card',
+            title: 'Card',
+            html: '<div class="card card-{variant}"><strong>Card / {variant}</strong><p>Muted text sits on the card surface.</p></div>',
+            css: '.card{font-family:var(--font-body);background:var(--color-card);color:var(--color-foreground);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-4);max-width:280px}.card p{color:var(--color-muted);margin:var(--space-2) 0 0;font-size:var(--text-sm)}.card-raised{box-shadow:0 8px 24px rgb(0 0 0 / .12)}',
+            variants: ['default', 'raised'],
+            states: [],
+          },
+          {
+            id: 'badge',
+            title: 'Badge',
+            html: '<span class="badge badge-{variant}">{variant}</span>',
+            css: '.badge{font:600 var(--text-sm)/1 var(--font-mono);text-transform:uppercase;padding:var(--space-1) var(--space-2);border-radius:999px;border:1px solid var(--color-border);color:var(--color-foreground)}.badge-cta{background:var(--color-cta);color:var(--color-cta-fg);border-color:var(--color-cta)}.badge-danger{color:var(--color-danger);border-color:var(--color-danger)}',
+            variants: ['neutral', 'cta', 'danger'],
+            states: [],
+          },
+          {
+            id: 'input',
+            title: 'Input',
+            html: '<input class="field" data-state="{state}" placeholder="Pokki title" {state} />',
+            css: '.field{font:var(--text-base) var(--font-body);padding:var(--space-3);border-radius:var(--radius-sm);border:1.5px solid var(--color-border);background:var(--color-background);color:var(--color-foreground);min-width:220px}.field[data-state=focus]{outline:2px solid var(--color-cta);outline-offset:2px}',
+            variants: [],
+            states: ['default', 'focus', 'disabled'],
+          },
+        ],
+        guidelines: '# Guidelines\n\nOne bright accent: **cta** marks the single most important action on a screen. Everything else stays ink and paper.\n\n## Layout\n\nSpace comes from the space scale only. Radius is round on controls, soft on surfaces.',
+        assets: [],
+      } satisfies DesignSystemData;
   }
 }
 
@@ -1014,6 +1154,9 @@ export const CommentAnchorSchema = z.object({
   side: z.enum(['old', 'new']).optional(),
   stepId: z.string().optional(),
   edgeId: z.string().optional(),
+  tokenId: z.string().optional(),
+  componentId: z.string().optional(),
+  variant: z.string().optional(),
   cardId: z.string().optional(),
   columnId: z.string().optional(),
   fieldId: z.string().optional(),

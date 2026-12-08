@@ -563,6 +563,14 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
   }
 
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  // A pokki wearing a design system gets its tokens first in <head>, so the page's own CSS can override them.
+  const design = c.env.DB
+    ? await c.env.DB.prepare('SELECT ds_id, pin FROM design_links WHERE pokki_id = ?').bind(id).first<{ ds_id: string; pin: number | null }>()
+    : null;
+  if (design) {
+    const link = `<link rel="stylesheet" href="${appOrigin}/ds/${design.ds_id}/tokens.css${design.pin ? `?v=${design.pin}` : ''}">`;
+    rawHtml = /<head[^>]*>/i.test(rawHtml) ? rawHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${link}`) : `${link}\n${rawHtml}`;
+  }
   // Sandboxed iframes send no cookies, so gated asset URLs carry the render token.
   const finalHtml = rewriteAssetUrls(
     rawHtml,

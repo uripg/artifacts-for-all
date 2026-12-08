@@ -20,6 +20,7 @@ export const KINDS: KindInfo[] = [
   { type: 'dashboard', label: 'BI Dashboard', short: 'Dashboard', hint: 'KPIs & SVG charts', desc: 'KPI cards, interactive SVG charts, global filters, and sortable tables.' },
   { type: 'review', label: 'Code Review', short: 'Review', hint: 'Diffs & inline critique', desc: 'Guided PR diff walkthrough combining unified/split diffs, narrative tour steps, and line-range comments.' },
   { type: 'board', label: 'Task Board', short: 'Board', hint: 'Kanban & priority list', desc: 'Kanban board, grouped list table, and roadmap timeline with quick-add & checklists.' },
+  { type: 'design-system', label: 'Design System', short: 'Design', hint: 'Tokens other Pokkis wear', desc: 'Typed color, type, space, radius and motion tokens per theme, live components, contrast checks and CSS/Tailwind/JSON export. Other Pokkis link to it and follow or pin a version.' },
   { type: 'form', label: 'Form & Poll', short: 'Form', hint: 'Intake & live responses', desc: 'Shareable decision poll or sign-off form persisting responses inside the Pokki Durable Object in real time.' },
 ];
 

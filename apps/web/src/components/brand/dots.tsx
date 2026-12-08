@@ -12,6 +12,7 @@ const PATTERNS: Record<ArtifactType | 'check', string[]> = {
   review: ['..X..', '.XXX.', '..X..', '.....', '.XXX.'],
   board: ['X.X.X', 'X.X.X', 'X.X..', 'X....', '.....'],
   form: ['X.XXX', '.....', 'X.XXX', '.....', 'X.XX.'],
+  'design-system': ['XX.XX', 'XX.XX', '.....', 'XX.X.', 'XX..X'],
   check: ['....X', '...X.', 'X.X..', '.X...', '.....'],
 };
 

@@ -131,6 +131,30 @@ for (const prefix of ['/p', '/a']) {
   });
 }
 
+// A design system's tokens as CSS, for pages that wear it: latest, or ?v=<version> when pinned.
+app.get('/ds/:id/tokens.css', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub || !c.env.DB) return c.text('/* not found */', 404);
+  const row = await c.env.DB.prepare('SELECT type, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+    .bind(id)
+    .first<{ type: string; require_sign_in: number }>();
+  // shortcut: sign-in-only design systems are not served (stylesheets carry no session); serve them with a render token if needed.
+  if (!row || row.type !== 'design-system' || Number(row.require_sign_in) === 1) return c.text('/* not found */', 404);
+  const v = c.req.query('v');
+  const res = await stub.fetch(`https://do.internal/tokens-css${v && /^\d+$/.test(v) ? `?v=${v}` : ''}`);
+  if (!res.ok) return c.text('/* not found */', 404);
+  return new Response(await res.text(), {
+    headers: {
+      'Content-Type': 'text/css; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      // A pinned version never changes; the latest one may change any minute.
+      'Cache-Control': v ? 'public, max-age=86400, immutable' : 'public, max-age=30',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+});
+
 app.get('/p/:id/assets/:assetId', (c) => {
   return serveArtifactAsset(c.req.raw, c.env, c.req.param('id'), c.req.param('assetId'));
 });

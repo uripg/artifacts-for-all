@@ -30,7 +30,8 @@ describe('applyTextPatch', () => {
 
 describe('built-in pokki types', () => {
   it('have valid names and data for their base type', () => {
-    expect(BUILTIN_TEMPLATES.map((t) => t.name)).toContain('design-system');
+    // design-system became its own kind, not an app template.
+    expect(BUILTIN_TEMPLATES.map((t) => t.name)).not.toContain('design-system');
     for (const t of BUILTIN_TEMPLATES) {
       expect(t.name).toMatch(TEMPLATE_NAME_RE);
       expect(() => parseArtifactData(t.baseType, t.data)).not.toThrow();

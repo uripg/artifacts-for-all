@@ -17,8 +17,9 @@ Hosted at **[pokki.me](https://pokki.me)**. Private by default: unguessable link
 | `app` | Multi-file HTML/CSS/JS prototype with device presets and the `pokki.use()` runtime (shared KV, user, realtime room) |
 | `dashboard` | KPIs, charts, tables and markdown over datasets; every widget can cite its `source` |
 | `review` · `board` · `form` | Code review, kanban, forms with responses |
+| `design-system` | Typed tokens per theme, components with variants, guidelines and assets; contrast checks; CSS / Tailwind / W3C JSON export. Other pokkis wear it (`pokki design <id> --use <dsId> [--pin N]`) |
 
-Plus **types**: named starting points. `design-system` is built in (a living style guide with `tokens.css`), and you can save any pokki as a private type of your own.
+Plus **types**: named starting points. Save any pokki as a private type of your own.
 
 ## For agents: the CLI
 
@@ -42,7 +43,8 @@ Starting points and sharing:
 
 ```bash
 pokki types                                   # built-in and your saved types
-pokki create --from design-system --title "Acme design system"
+pokki create design-system --title "Acme" --tokens ./tokens.css
+pokki create slides --title "Q1 review" --design <dsId>
 pokki types save team-spec --from <id>
 pokki access <id> --require-sign-in on --grant ana@example.com --role editor
 pokki webhook set <id> --url https://example.com/hooks/pokki   # signed comment.created / pokki.updated

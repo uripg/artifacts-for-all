@@ -12,6 +12,7 @@ import { opsPayloadError,
   CanvasUpsertPageRequestSchema,
   CreateArtifactRequestSchema,
   CreateCommentRequestSchema,
+  DesignLinkSchema,
   DashboardUpsertWidgetRequestSchema,
   DocUpdateMarkdownRequestSchema,
   FormSubmitResponseRequestSchema,
@@ -223,6 +224,7 @@ const SUB_ARTIFACT_DEFAULT_SIZES: Record<ArtifactType, { width: number; height: 
   app: { width: 680, height: 480 },
   dashboard: { width: 680, height: 440 },
   review: { width: 640, height: 440 },
+  'design-system': { width: 640, height: 440 },
   board: { width: 680, height: 440 },
   form: { width: 500, height: 440 },
   canvas: { width: 440, height: 260 },
@@ -1812,6 +1814,67 @@ apiRouter.post('/artifacts/:id/review/files', async (c) => {
   }
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/review/file', 'POST', headers, parsed.data);
+});
+
+// --- Design system links: a pokki wears a design system, following its latest version or a pinned one ---
+
+apiRouter.get('/artifacts/:id/design', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id)) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const row = await c.env.DB.prepare('SELECT ds_id, pin FROM design_links WHERE pokki_id = ?').bind(id).first<{ ds_id: string; pin: number | null }>();
+  return c.json({ design: row ? { dsId: row.ds_id, pin: row.pin ?? undefined } : null });
+});
+
+apiRouter.put('/artifacts/:id/design', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const parsed = DesignLinkSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Give dsId (a design system id) and optionally pin (a version)', details: parsed.error.flatten() }, 400);
+  const { dsId, pin } = parsed.data;
+  if (dsId === id) return c.json({ error: 'A design system cannot wear itself' }, 400);
+  const ds = await c.env.DB.prepare('SELECT type FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+    .bind(dsId)
+    .first<{ type: string }>();
+  if (!ds || ds.type !== 'design-system') return c.json({ error: `${dsId} is not a design system` }, 404);
+  const allowed = await forwardToDo(stub, '/can-edit', 'POST', await withOwnerHeaders(c.env, c.req.raw, id), {});
+  if (!allowed.ok) return allowed;
+  await c.env.DB.prepare(
+    'INSERT INTO design_links (pokki_id, ds_id, pin, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(pokki_id) DO UPDATE SET ds_id = excluded.ds_id, pin = excluded.pin',
+  )
+    .bind(id, dsId, pin ?? null, Date.now())
+    .run();
+  return c.json({ design: { dsId, pin } });
+});
+
+apiRouter.delete('/artifacts/:id/design', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const allowed = await forwardToDo(stub, '/can-edit', 'POST', await withOwnerHeaders(c.env, c.req.raw, id), {});
+  if (!allowed.ok) return allowed;
+  await c.env.DB.prepare('DELETE FROM design_links WHERE pokki_id = ?').bind(id).run();
+  return c.json({ design: null });
+});
+
+// Who wears a design system: the count for anyone, the list for its owner.
+apiRouter.get('/artifacts/:id/consumers', async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id)) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const { results } = await c.env.DB.prepare(
+    `SELECT p.id, p.type, p.title, l.pin FROM design_links l JOIN pokkis p ON p.id = l.pokki_id
+     WHERE l.ds_id = ? AND p.deleted_at IS NULL ORDER BY p.updated_at DESC LIMIT 500`,
+  )
+    .bind(id)
+    .all<{ id: string; type: string; title: string; pin: number | null }>();
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  const owner = auth
+    ? await c.env.DB.prepare('SELECT 1 AS ok FROM pokkis WHERE id = ? AND owner_id = ?').bind(id, auth.user.id).first()
+    : null;
+  return c.json({
+    count: results.length,
+    consumers: owner ? results.map((r) => ({ id: r.id, type: r.type, title: r.title, pin: r.pin ?? undefined })) : undefined,
+  });
 });
 
 apiRouter.post('/artifacts/:id/board/cards', async (c) => {

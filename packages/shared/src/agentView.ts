@@ -11,12 +11,14 @@ import {
   type FormData,
   type FormResponse,
   type DocData,
+  type DesignSystemData,
   type SheetData,
   type SlideElement,
   type SlidesData,
   parseArtifactData,
 } from './types.js';
 import { a1ToRowCol, rowColToA1 } from './utils.js';
+import { TOKEN_GROUPS, contrastChecks, resolveToken, tokenGroup } from './design.js';
 
 // Compact Markdown view of a pokki for agents: a short header, then content with stable
 // {#kind-id} addresses. Never layout (coordinates, sizes, colours) or schema defaults.
@@ -46,6 +48,7 @@ const EDIT_HINTS: Partial<Record<ArtifactType, string>> = {
   form: 'pokki form responses <id>',
   canvas: 'pokki canvas add-markdown <id> --content "..."',
   app: 'pokki patch <id> --file index.html --find "old" --replace "new"',
+  'design-system': 'pokki ds set <id> color.cta "#d8ff3a" --theme light',
 };
 
 // Table cells: one line, pipes escaped.
@@ -374,6 +377,35 @@ function renderReview(data: ReviewData): string {
   return parts.join('\n\n');
 }
 
+function renderDesignSystem(ds: DesignSystemData): string {
+  const parts: string[] = [`themes: ${ds.themes.join(', ')} · CSS variables: \`--color-cta\` for \`color.cta\`; wear it with \`pokki design <pokkiId> --use <thisId>\``];
+  for (const group of TOKEN_GROUPS) {
+    const tokens = ds.tokens.filter((t) => tokenGroup(t) === group);
+    if (!tokens.length) continue;
+    const head = `| token | ${ds.themes.join(' | ')} |\n|---|${ds.themes.map(() => '---').join('|')}|`;
+    const rows = tokens.map((t) => {
+      const cells = ds.themes.map((th) => (t.alias ? `→ ${t.alias} (${resolveToken(ds, t.id, th) ?? '?'})` : (resolveToken(ds, t.id, th) ?? '')));
+      return `| ${t.id} {#token-${t.id}} | ${cells.join(' | ').replace(/\n/g, ' ')} |`;
+    });
+    parts.push(`## ${group}\n${head}\n${rows.join('\n')}`);
+  }
+  const checks = ds.themes.flatMap((th) => contrastChecks(ds, th).map((c) => `- ${th}: ${c.fg} on ${c.bg} ${c.ratio}:1 ${c.level}`));
+  if (checks.length) parts.push(`## Contrast\n${checks.join('\n')}`);
+  if (ds.components.length) {
+    parts.push(
+      `## Components\n${ds.components
+        .map((c) => {
+          const meta = [c.variants.length ? `variants: ${c.variants.join(', ')}` : '', c.states.length ? `states: ${c.states.join(', ')}` : ''].filter(Boolean).join(' · ');
+          return [`### ${c.title} {#component-${c.id}}${meta ? ` · ${meta}` : ''}`, fence(c.html, 'html'), c.css ? fence(c.css, 'css') : '', c.guidance ?? ''].filter(Boolean).join('\n');
+        })
+        .join('\n\n')}`,
+    );
+  }
+  if (ds.guidelines.trim()) parts.push(`## Guidelines\n${ds.guidelines.trim()}`);
+  if (ds.assets.length) parts.push(`## Assets\n${ds.assets.map((a) => `- ${a.role}: ${a.name ?? a.assetId} pokki-asset://${a.assetId}`).join('\n')}`);
+  return parts.join('\n\n');
+}
+
 type Renderer = (data: never, input: AgentViewInput) => string;
 const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   doc: renderDoc,
@@ -385,6 +417,7 @@ const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   canvas: renderCanvas,
   app: (data: AppData, input) => renderApp(data, input.files),
   review: renderReview,
+  'design-system': renderDesignSystem,
 };
 
 // A one-line summary when none was written: counts of child pokkis for a canvas, otherwise the
@@ -398,6 +431,11 @@ export function deriveSummary(type: ArtifactType, data: unknown): string {
     // No child pokkis: count what is on the canvas itself ("2 shapes, 1 markdown").
     if (!counts.size) for (const n of nodes) counts.set(n.kind, (counts.get(n.kind) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${t}${n === 1 ? '' : 's'}`).join(', ');
+  }
+  if (type === 'design-system') {
+    const ds = data as Partial<DesignSystemData> | undefined;
+    const n = (x: unknown[] | undefined, w: string) => `${x?.length ?? 0} ${w}${x?.length === 1 ? '' : 's'}`;
+    return `${n(ds?.tokens, 'token')}, ${n(ds?.components, 'component')} · ${(ds?.themes ?? []).join('/')}`;
   }
   let body: string;
   try {
@@ -483,6 +521,8 @@ export function anchorAddress(a: CommentAnchor | undefined): string | null {
     [a.sheetId, 'sheet'],
     [a.pageId, 'page'],
     [a.edgeId, 'edge'],
+    [a.tokenId, 'token'],
+    [a.componentId, 'component'],
     [a.stepId, 'step'],
   ];
   const hit = pairs.find(([v]) => v);
