@@ -635,15 +635,21 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
     return markdown('This Pokki requires sign-in with an invited account. Run `pokki login`, then `pokki get <id>`.\n', 401);
   }
   const headers = await withOwnerHeaders(env, request, id);
-  const [res, commentsRes] = await Promise.all([
-    forwardToDo(stub, '/get', 'GET', headers),
-    forwardToDo(stub, '/comments', 'GET', headers),
-  ]);
+  const res = await forwardToDo(stub, '/get', 'GET', headers);
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
     return markdown(`${err.error ?? 'Could not load this Pokki'}\n`, res.status);
   }
   const view = (await res.json()) as ArtifactView;
+  const files = new URL(request.url).searchParams.get('files')?.split(',').filter(Boolean);
+  // Rendered once per version and comment/response revision; sign-in-only pokkis are never cached.
+  const cache = !access.gated && typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(
+    new URL(`/__agent-view/${id}@v${view.version}+${view.viewRev ?? 0}?files=${files?.join(',') ?? ''}`, request.url),
+  );
+  const hit = await cache?.match(cacheKey);
+  if (hit) return markdown(await hit.text());
+  const commentsRes = await forwardToDo(stub, '/comments', 'GET', headers);
   const comments = commentsRes.ok
     ? (((await commentsRes.json()) as { comments?: ArtifactComment[] }).comments ?? [])
     : [];
@@ -652,8 +658,9 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
     const r = await forwardToDo(stub, '/form/responses', 'GET', headers);
     responses = r.ok ? (((await r.json()) as { responses?: FormResponse[] }).responses ?? []) : [];
   }
-  const files = new URL(request.url).searchParams.get('files')?.split(',').filter(Boolean);
-  return markdown(toAgentMarkdown({ ...view, comments, responses, files }));
+  const md = toAgentMarkdown({ ...view, comments, responses, files });
+  await cache?.put(cacheKey, new Response(md, { headers: { 'Cache-Control': 'max-age=86400' } }));
+  return markdown(md);
 }
 
 apiRouter.get('/artifacts/:id', async (c) => {

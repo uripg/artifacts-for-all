@@ -182,6 +182,11 @@ export class ArtifactDO extends DurableObject<Env> {
     );
   }
 
+  // Changes whenever comments or form responses change; keys the agent-view cache with the version.
+  private bumpViewRev(): void {
+    this.setMeta('view_rev', String(Number(this.getMeta('view_rev') || '0') + 1));
+  }
+
   private isInitializedAndActive(): boolean {
     const initialized = this.getMeta('initialized');
     const deleted = this.getMeta('deleted');
@@ -430,6 +435,7 @@ export class ArtifactDO extends DurableObject<Env> {
       commentCount: comments.length,
       unresolvedCommentCount,
       canEdit,
+      viewRev: Number(this.getMeta('view_rev') || '0'),
       expiresAt: expiresAt && Number.isFinite(expiresAt) ? expiresAt : null,
       ownerId: ownerId ?? null,
     };
@@ -1237,6 +1243,7 @@ export class ArtifactDO extends DurableObject<Env> {
         JSON.stringify(parsed.answers),
         createdAt,
       );
+      this.bumpViewRev();
       const responses = this.getAllFormResponses();
       const created = responses.find((r) => r.id === id)!;
       this.broadcastJson({ type: 'form_responses_sync', responses });
@@ -1251,6 +1258,7 @@ export class ArtifactDO extends DurableObject<Env> {
         return Response.json({ error: 'Not a form artifact' }, { status: 400 });
       }
       this.sql.exec('DELETE FROM form_responses');
+      this.bumpViewRev();
       this.broadcastJson({ type: 'form_responses_sync', responses: [] });
       return Response.json({ ok: true, responses: [] });
     }
@@ -1376,6 +1384,7 @@ export class ArtifactDO extends DurableObject<Env> {
       );
       const comments = this.getAllComments();
       const created = comments.find((c) => c.id === id)!;
+      this.bumpViewRev();
       this.broadcastJson({ type: 'comments_sync', comments });
       this.fireWebhook('comment.created', { comment: created });
       return Response.json({ comment: created }, { status: 201 });
@@ -1406,6 +1415,7 @@ export class ArtifactDO extends DurableObject<Env> {
         }
         this.sql.exec('UPDATE comments SET body = ? WHERE id = ?', parsed.body, commentId);
       }
+      this.bumpViewRev();
       const comments = this.getAllComments();
       const updated = comments.find((c) => c.id === commentId)!;
       this.broadcastJson({ type: 'comments_sync', comments });

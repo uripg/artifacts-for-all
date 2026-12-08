@@ -1186,6 +1186,7 @@ export const ArtifactSummarySchema = z.object({
   commentCount: z.number().int().nonnegative(),
   unresolvedCommentCount: z.number().int().nonnegative(),
   canEdit: z.boolean(),
+  viewRev: z.number().int().optional(),
   expiresAt: z.number().int().nullable().optional(),
   ownerId: z.string().nullable().optional(),
   requireSignIn: z.boolean().optional(),
