@@ -1,5 +1,6 @@
 import { planFor, teamLimits, type AccountUsage, type PlanLimits, type UserProfile } from '@afa/shared';
 import { ACTIVE_WORKSPACE_SQL } from './teamBilling.js';
+import { aiCreditsUsed } from './aiCredits.js';
 import type { Env } from '../types.js';
 import { createBetterAuth, syncUserPokkiRetention } from './betterAuth.js';
 import { getCatalog } from './catalog.js';
@@ -121,6 +122,7 @@ export async function getUserUsage(env: Env, user: UserProfile): Promise<Account
     limits: plan,
     activeArtifacts: Number(row?.cnt ?? 0),
     storageBytes: Number(row?.bytes ?? 0),
+    aiCreditsUsed: await aiCreditsUsed(env, `user:${user.id}`),
   };
 }
 

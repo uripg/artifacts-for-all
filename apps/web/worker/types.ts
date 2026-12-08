@@ -18,6 +18,9 @@ export interface Env {
   POLAR_ACCESS_TOKEN?: string;
   POLAR_WEBHOOK_SECRET?: string;
   POLAR_SERVER?: 'production' | 'sandbox';
+  // Workers AI for pokki.use('ai') (T-044); unset: AI calls answer 503.
+  AI?: Ai;
+  AI_MODEL?: string;
   // Enables one-off maintenance routes (/api/v1/internal/*); unset in normal operation.
   ADMIN_TOKEN?: string;
 }

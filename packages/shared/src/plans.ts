@@ -12,6 +12,7 @@ export interface PlanLimits {
   maxStorageBytes: number;
   maxUploadBytes: number;
   retentionDays: number | null; // null: kept for good
+  aiCreditsPerMonth: number; // pokki.use('ai') calls per month (T-044); 0: no AI
 }
 
 export interface PlanPrice {
@@ -63,6 +64,7 @@ const MetaSchema = z.object({
   pokki_upload_mb: count,
   pokki_max_children: count,
   pokki_retention_days: count.optional(),
+  pokki_ai_credits: z.coerce.number().int().min(0).optional(),
 });
 
 function priceOf(p: PolarProductLike): PlanPrice | null {
@@ -101,6 +103,7 @@ export function catalogFromProducts(products: PolarProductLike[], warn: (msg: st
         plan.maxStorageBytes === m.pokki_storage_mb * MB &&
         plan.maxUploadBytes === m.pokki_upload_mb * MB &&
         plan.retentionDays === (m.pokki_retention_days ?? null) &&
+        plan.aiCreditsPerMonth === (m.pokki_ai_credits ?? 0) &&
         plan.free === (price.amount === 0) &&
         plan.team === price.perSeat;
       if (!same) throw new Error(`Polar products for plan "${m.tier}" disagree (${p.id}): limits, free vs paid, or per seat must match`);
@@ -113,6 +116,7 @@ export function catalogFromProducts(products: PolarProductLike[], warn: (msg: st
         maxStorageBytes: m.pokki_storage_mb * MB,
         maxUploadBytes: m.pokki_upload_mb * MB,
         retentionDays: m.pokki_retention_days ?? null,
+        aiCreditsPerMonth: m.pokki_ai_credits ?? 0,
         order: m.pokki_order ?? 0,
         free: price.amount === 0,
         team: price.perSeat,
@@ -148,7 +152,7 @@ export function planFor(catalog: PlanCatalog, ref: { plan?: string | null; produ
 // A workspace's pooled limits: the Team plan's per-seat limits times its paid seats.
 export function teamLimits(catalog: PlanCatalog, seats: number): PlanLimits {
   const team = catalog.plans.find((p) => p.team);
-  const per = team ?? { tier: 'team', name: 'Team', maxArtifacts: 0, maxChildrenPerPokki: 0, maxStorageBytes: 0, maxUploadBytes: 0, retentionDays: null };
+  const per = team ?? { tier: 'team', name: 'Team', maxArtifacts: 0, maxChildrenPerPokki: 0, maxStorageBytes: 0, maxUploadBytes: 0, retentionDays: null, aiCreditsPerMonth: 0 };
   return {
     tier: per.tier,
     name: per.name,
@@ -157,5 +161,6 @@ export function teamLimits(catalog: PlanCatalog, seats: number): PlanLimits {
     maxStorageBytes: per.maxStorageBytes * seats,
     maxUploadBytes: per.maxUploadBytes,
     retentionDays: per.retentionDays,
+    aiCreditsPerMonth: per.aiCreditsPerMonth * seats,
   };
 }

@@ -341,6 +341,7 @@ export function PlanCard({
     `${formatBytesShort(plan.maxStorageBytes)} storage${perSeat}`,
     `${formatBytesShort(plan.maxUploadBytes)} uploads`,
     kept,
+    ...(plan.aiCreditsPerMonth ? [`${plan.aiCreditsPerMonth.toLocaleString()} AI credits/mo${perSeat}`] : []),
     ...plan.benefits,
   ].join(' · ');
   return (
@@ -389,6 +390,7 @@ export function PlanCard({
           <PlanRow k="Kept for" v={plan.retentionDays ? `${plan.retentionDays} days` : 'For good'} />
           <PlanRow k={`Storage${perSeat}`} v={formatBytesShort(plan.maxStorageBytes)} />
           <PlanRow k="Max upload" v={formatBytesShort(plan.maxUploadBytes)} />
+          <PlanRow k={`AI credits / month${perSeat}`} v={plan.aiCreditsPerMonth ? plan.aiCreditsPerMonth.toLocaleString() : '—'} />
           {plan.benefits.map((b) => (
             <li key={b} className="flex items-center gap-2">
               <CheckIcon className="size-4 shrink-0" />

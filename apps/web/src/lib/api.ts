@@ -250,6 +250,21 @@ export async function restoreVersion(
   return data;
 }
 
+export async function askAi(
+  id: string,
+  args: Record<string, unknown>,
+): Promise<{ text: string; credits: { used: number; limit: number } }> {
+  const res = await fetch(`/api/v1/artifacts/${id}/ai`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: args.prompt, system: args.system, messages: args.messages }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'AI call failed');
+  return data;
+}
+
 export async function fetchLiveDataset(
   id: string,
   datasetId: string,

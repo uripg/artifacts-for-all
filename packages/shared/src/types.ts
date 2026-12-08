@@ -1468,6 +1468,7 @@ export interface AccountUsage {
   limits: PlanLimits;
   activeArtifacts: number;
   storageBytes: number;
+  aiCreditsUsed?: number; // this calendar month (UTC)
 }
 
 export interface OwnedPokkiSummary {

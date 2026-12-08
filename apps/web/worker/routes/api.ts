@@ -63,6 +63,7 @@ import {
 } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
 import { ACTIVE_WORKSPACE_SQL } from '../lib/teamBilling.js';
+import { AI_DEFAULT_MODEL, AI_MAX_INPUT_CHARS, AI_MAX_OUTPUT_TOKENS, aiAccountFor, aiCreditsUsed, chargeAiCredit, refundAiCredit } from '../lib/aiCredits.js';
 import { getCatalog } from '../lib/catalog.js';
 import {
   isGrantRole,
@@ -1363,6 +1364,56 @@ apiRouter.on(['PUT', 'DELETE'], '/artifacts/:id/kv', async (c) => {
   const body = await c.req.json().catch(() => null);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/kv', c.req.method, headers, body);
+});
+
+// pokki.use('ai') (T-044): anyone who can view the pokki may call it; the owner's account pays one
+// credit per call, and calls stop when the month's credits are gone.
+apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
+  const id = c.req.param('id');
+  if (!isValidUuid(id)) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const body = (await c.req.json().catch(() => null)) as { prompt?: unknown; system?: unknown; messages?: unknown } | null;
+  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [];
+  if (typeof body?.system === 'string') messages.push({ role: 'system', content: body.system });
+  if (Array.isArray(body?.messages)) {
+    for (const m of body.messages.slice(0, 50) as { role?: unknown; content?: unknown }[]) {
+      if ((m?.role === 'user' || m?.role === 'assistant' || m?.role === 'system') && typeof m.content === 'string') {
+        messages.push({ role: m.role, content: m.content });
+      }
+    }
+  }
+  if (typeof body?.prompt === 'string') messages.push({ role: 'user', content: body.prompt });
+  const size = messages.reduce((n, m) => n + m.content.length, 0);
+  if (!messages.some((m) => m.role === 'user') || size > AI_MAX_INPUT_CHARS) {
+    return c.json({ error: `Send a prompt (or user messages) of at most ${AI_MAX_INPUT_CHARS} characters` }, 400);
+  }
+  if (!c.env.AI) return c.json({ error: 'AI is not configured on this server' }, 503);
+  const acct = await aiAccountFor(c.env, id);
+  if (!acct) return c.json({ error: 'Not found' }, 404);
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  if (!(await chargeAiCredit(c.env, acct.account, acct.limit))) {
+    return c.json(
+      {
+        error: acct.limit > 0
+          ? `This pokki's AI credits for the month are used up (${acct.limit}). They renew on the 1st, or upgrade at ${appOrigin}/pricing.`
+          : `AI is not included in this pokki's plan. Upgrade at ${appOrigin}/pricing.`,
+        code: acct.limit > 0 ? 'AI_CREDITS_EXHAUSTED' : 'AI_NOT_IN_PLAN',
+        upgradeUrl: `${appOrigin}/pricing`,
+      },
+      402,
+    );
+  }
+  try {
+    const out = (await c.env.AI.run((c.env.AI_MODEL ?? AI_DEFAULT_MODEL) as never, {
+      messages,
+      max_tokens: AI_MAX_OUTPUT_TOKENS,
+    } as never)) as { response?: string };
+    return c.json({ text: out.response ?? '', credits: { used: await aiCreditsUsed(c.env, acct.account), limit: acct.limit } });
+  } catch (err) {
+    // A failed call costs nothing.
+    await refundAiCredit(c.env, acct.account);
+    console.error('AI call failed', err);
+    return c.json({ error: 'The AI call failed; no credit was used. Try again.' }, 502);
+  }
 });
 
 // Live dashboard data (T-043): anyone who can view the pokki gets the rows, never the secret.

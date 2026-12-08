@@ -58,7 +58,7 @@ import {
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
-import { getMe, kvRequest } from '../../lib/api.js';
+import { askAi, getMe, kvRequest } from '../../lib/api.js';
 import { withRenderToken } from '../../lib/renderToken.js';
 
 interface AppStudioProps {
@@ -216,6 +216,7 @@ export function AppStudio({
           role: canEdit ? 'editor' : 'viewer',
         };
       }
+      if (op === 'ai.ask') return askAi(artifactId, args);
       if (op === 'room.send') {
         if (!sendRoom?.(args.payload ?? null)) throw new Error('room is not connected');
         return true;

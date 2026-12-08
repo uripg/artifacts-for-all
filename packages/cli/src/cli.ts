@@ -556,18 +556,20 @@ async function main() {
     const usage = res.data.usage as {
       activeArtifacts: number;
       storageBytes: number;
+      aiCreditsUsed?: number;
       limits: {
         name: string;
         maxArtifacts: number;
         maxStorageBytes: number;
         maxUploadBytes: number;
         retentionDays: number | null;
+        aiCreditsPerMonth?: number;
       };
     };
     emit(
       flags,
       res.data,
-      `${u.name} <${u.email}> · ${usage.limits.name} · ${usage.activeArtifacts}/${usage.limits.maxArtifacts} pokkis · ${formatBytes(usage.storageBytes)}/${formatBytes(usage.limits.maxStorageBytes)} · max upload ${formatBytes(usage.limits.maxUploadBytes)} · ${usage.limits.retentionDays ? `${usage.limits.retentionDays}-day retention` : 'permanent'}`,
+      `${u.name} <${u.email}> · ${usage.limits.name} · ${usage.activeArtifacts}/${usage.limits.maxArtifacts} pokkis · ${formatBytes(usage.storageBytes)}/${formatBytes(usage.limits.maxStorageBytes)} · max upload ${formatBytes(usage.limits.maxUploadBytes)} · ${usage.limits.retentionDays ? `${usage.limits.retentionDays}-day retention` : 'permanent'} · AI ${usage.aiCreditsUsed ?? 0}/${usage.limits.aiCreditsPerMonth ?? 0} credits this month`,
     );
     return;
   }

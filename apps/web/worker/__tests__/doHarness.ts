@@ -35,6 +35,7 @@ const fixed = (amount: number) => [{ amount_type: 'fixed', price_amount: amount,
 const meta = (tier: string, pokkis: number, mb: number, upload: number, children: number, retention?: number) => ({
   tier, pokki_max_pokkis: pokkis, pokki_storage_mb: mb, pokki_upload_mb: upload, pokki_max_children: children,
   ...(retention ? { pokki_retention_days: retention } : {}),
+  ...(tier === 'free' ? {} : { pokki_ai_credits: tier === 'maker' ? 3 : 1000 }),
 });
 export const TEST_PRODUCTS: PolarProductLike[] = [
   { id: 'prod-free', name: 'Free', recurring_interval: 'month', metadata: meta('free', 15, 250, 10, 100, 14), prices: fixed(0) },

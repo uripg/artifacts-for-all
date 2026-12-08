@@ -340,7 +340,7 @@ function buildAppHtml(
     send({ kind: 'console', level: 'error', text: (ev && ev.message) || 'Script error', ts: Date.now() });
   });
 
-  // Page runtime v0: pokki.use('kv' | 'user' | 'room'), relayed through the host page.
+  // Page runtime v0: pokki.use('kv' | 'user' | 'room' | 'ai'), relayed through the host page.
   var rpcSeq = 0;
   var rpcPending = {};
   var roomHandlers = [];
@@ -351,7 +351,7 @@ function buildAppHtml(
       send({ kind: 'rpc', id: id, op: op, args: args || {} });
       setTimeout(function() {
         if (rpcPending[id]) { delete rpcPending[id]; reject(new Error('pokki: ' + op + ' timed out')); }
-      }, 15000);
+      }, op === 'ai.ask' ? 60000 : 15000);
     });
   }
   window.addEventListener('message', function(ev) {
@@ -373,6 +373,8 @@ function buildAppHtml(
       list: function() { return rpc('kv.list'); }
     },
     user: { get: function() { return rpc('user.get'); } },
+    // ai.ask("prompt") or ai.ask({ system, messages, prompt }) -> { text, credits: { used, limit } }
+    ai: { ask: function(input) { return rpc('ai.ask', typeof input === 'string' ? { prompt: input } : (input || {})); } },
     room: {
       send: function(payload) { return rpc('room.send', { payload: payload }); },
       onMessage: function(fn) {
