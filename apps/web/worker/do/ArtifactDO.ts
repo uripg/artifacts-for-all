@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { signWebhook, validateWebhookUrl } from '../lib/webhooks.js';
+import { NO_UPGRADE_HEADER } from '../lib/access.js';
 import {
   KV_MAX_KEYS,
   ROOM_MAX_PAYLOAD_BYTES,
@@ -67,6 +68,7 @@ import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
 interface WsAttachment {
   clientId: string;
   role: 'viewer' | 'editor';
+  noUpgrade?: boolean;
   name: string;
   color: string;
   cursor?: PeerPresence['cursor'];
@@ -1571,6 +1573,7 @@ export class ArtifactDO extends DurableObject<Env> {
     const clientId = crypto.randomUUID().slice(0, 8);
     const attachment: WsAttachment = {
       clientId,
+      noUpgrade: request.headers.get(NO_UPGRADE_HEADER) === '1',
       role: canEdit ? 'editor' : 'viewer',
       name: canEdit ? 'Editor' : 'Viewer',
       color: pickColor(clientId),
@@ -1654,8 +1657,8 @@ export class ArtifactDO extends DurableObject<Env> {
     if (msg.type === 'auth') {
       const secret = typeof msg.editSecret === 'string' ? msg.editSecret : null;
       const writeToken = typeof msg.writeToken === 'string' ? msg.writeToken : null;
-      let valid = await this.checkEditSecret(secret);
-      if (!valid && writeToken) {
+      let valid = !att.noUpgrade && (await this.checkEditSecret(secret));
+      if (!valid && !att.noUpgrade && writeToken) {
         const storedHash = this.getMeta('write_token_hash');
         if (storedHash) {
           valid = timingSafeEqualHex(await sha256Hex(writeToken), storedHash);

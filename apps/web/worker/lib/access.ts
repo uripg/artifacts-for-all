@@ -3,6 +3,10 @@ import { type AuthContext, resolveAuthUser } from './auth.js';
 import { hmacSha256Base64, timingSafeEqualHex } from './crypto.js';
 
 export type GrantRole = 'viewer' | 'commenter' | 'editor';
+
+// Set only by the worker on WebSocket upgrades of sign-in-only pokkis: the socket may not
+// be promoted to editor by an in-band edit secret or write token.
+export const NO_UPGRADE_HEADER = 'X-Pokki-No-Editor-Upgrade';
 export type AccessRole = GrantRole | 'owner';
 
 const RANK: Record<AccessRole, number> = { viewer: 1, commenter: 2, editor: 3, owner: 4 };

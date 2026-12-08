@@ -683,6 +683,7 @@ apiRouter.post('/artifacts/:id/access', async (c) => {
   )
     .bind(id, email, body.role, Date.now())
     .run();
+  await closeSockets(c.env, id); // a role change (e.g. editor to viewer) applies to open sockets too
   return c.json({ email, role: body.role }, 201);
 });
 

@@ -8,7 +8,7 @@ import { sandboxRouter } from './routes/sandbox.js';
 import { createBetterAuth } from './lib/betterAuth.js';
 import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
 import { buildOgTags, pokkiOgMeta } from './lib/og.js';
-import { resolveAccess, roleAllows } from './lib/access.js';
+import { NO_UPGRADE_HEADER, resolveAccess, roleAllows } from './lib/access.js';
 import { isValidUuid } from '@afa/shared';
 
 export { ArtifactDO } from './do/ArtifactDO.js';
@@ -96,7 +96,14 @@ const handleWs = async (id: string, request: Request, env: Env) => {
   // Owners and editor grants join as editors without needing the edit link.
   const headers = new Headers(request.headers);
   headers.delete('X-Edit-Secret');
+  headers.delete(NO_UPGRADE_HEADER);
   if (access.editSecret) headers.set('X-Edit-Secret', access.editSecret);
+  // On gated pokkis only the gate decides who edits; links and tokens can't promote a socket.
+  if (access.gated) {
+    headers.delete('X-Write-Token');
+    headers.delete('Authorization');
+    if (!access.editSecret) headers.set(NO_UPGRADE_HEADER, '1');
+  }
   return stub.fetch(new Request('https://do.internal/ws', { method: request.method, headers }));
 };
 

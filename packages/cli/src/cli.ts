@@ -1208,6 +1208,10 @@ async function main() {
         }
       };
       ws.onclose = () => {
+        if (!ready) {
+          console.error(`Could not watch ${id}: the connection closed before it was ready (check the ID, or sign-in-only access).`);
+          process.exit(1);
+        }
         attempt += 1;
         const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
         if (!flags.json) console.error(`Connection closed, reconnecting in ${delay / 1000}s…`);
