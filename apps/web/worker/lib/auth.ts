@@ -41,7 +41,23 @@ function mapUserRow(row: UserRow): UserProfile {
 
 export interface AuthContext {
   user: UserProfile;
-  authMethod: 'cli_token' | 'session';
+  authMethod: 'cli_token' | 'session' | 'mcp';
+}
+
+// Requests the worker makes to its own API for a caller it already verified (the MCP tools, T-058).
+// Keyed by the Request object itself, so nothing a client sends can claim an identity here.
+export const internalCallers = new WeakMap<Request, AuthContext>();
+
+export async function loadUserProfile(env: Env, userId: string): Promise<UserProfile | null> {
+  const row = await env.DB.prepare(
+    `SELECT u.*,
+            (SELECT a.provider_id FROM account a WHERE a.user_id = u.id LIMIT 1) AS provider_id
+     FROM user u
+     WHERE u.id = ?`,
+  )
+    .bind(userId)
+    .first<UserRow>();
+  return row ? mapUserRow(row) : null;
 }
 
 export async function resolveAuthUser(
@@ -49,6 +65,8 @@ export async function resolveAuthUser(
   env: Env,
 ): Promise<AuthContext | null> {
   if (!env.DB) return null;
+  const internal = internalCallers.get(request);
+  if (internal) return internal;
   const now = Date.now();
 
   const authHeader = request.headers.get('Authorization');
@@ -86,17 +104,8 @@ export async function resolveAuthUser(
   const userId = session?.user?.id;
   if (!userId) return null;
 
-  const row = await env.DB.prepare(
-    `SELECT u.*,
-            (SELECT a.provider_id FROM account a WHERE a.user_id = u.id LIMIT 1) AS provider_id
-     FROM user u
-     WHERE u.id = ?`,
-  )
-    .bind(userId)
-    .first<UserRow>();
-
-  if (!row) return null;
-  return { user: mapUserRow(row), authMethod: 'session' };
+  const user = await loadUserProfile(env, userId);
+  return user ? { user, authMethod: 'session' } : null;
 }
 
 // A sub-pokki made inside a live canvas of the same owner and scope does not count toward the plan

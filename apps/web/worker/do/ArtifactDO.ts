@@ -1314,7 +1314,7 @@ export class ArtifactDO extends DurableObject<Env> {
       let label: AskRole | null = null;
       if (verified?.method === 'session') label = this.mayAsk(role) ? role : null;
       else if (await this.checkWriteToken(request)) label = 'agent';
-      else if (verified?.method === 'cli_token' && role === 'owner') label = 'agent';
+      else if (verified && role === 'owner') label = 'agent'; // CLI login or MCP connector
       if (!label) return Response.json({ error: 'Not allowed to reply in this thread' }, { status: 403 });
       // Checked after access, so outsiders cannot probe which threads exist.
       if (!this.getAsks(threadId).length) return Response.json({ error: `No ask thread ${threadId}` }, { status: 404 });

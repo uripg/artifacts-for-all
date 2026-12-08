@@ -7,7 +7,7 @@ import { sha256Hex } from '../lib/crypto.js';
 // Test files must mock 'cloudflare:workers' before importing this (see do-*.test.ts).
 export const WRITE_TOKEN = 'pk_test_write_token';
 
-function fakeSql(db: DatabaseSync) {
+export function fakeSql(db: DatabaseSync) {
   return {
     exec(query: string, ...params: unknown[]) {
       let rows: Record<string, unknown>[] = [];

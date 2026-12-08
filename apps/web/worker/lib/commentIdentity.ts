@@ -5,7 +5,7 @@ export const ASKER_ROLE_HEADER = 'X-Pokki-Asker-Role';
 
 export interface VerifiedUser {
   name: string;
-  method: 'cli_token' | 'session';
+  method: 'cli_token' | 'session' | 'mcp';
   // The account id, so per-person data (pokki.use('db') own rows) can name its author.
   id?: string;
 }
@@ -19,7 +19,7 @@ export function decodeVerifiedUser(value: string | null): VerifiedUser | null {
   try {
     const parsed = JSON.parse(decodeURIComponent(value)) as Partial<VerifiedUser>;
     if (typeof parsed.name !== 'string' || !parsed.name) return null;
-    if (parsed.method !== 'cli_token' && parsed.method !== 'session') return null;
+    if (parsed.method !== 'cli_token' && parsed.method !== 'session' && parsed.method !== 'mcp') return null;
     return { name: parsed.name.slice(0, 80), method: parsed.method, ...(typeof parsed.id === 'string' && parsed.id ? { id: parsed.id.slice(0, 64) } : {}) };
   } catch {
     return null;
@@ -40,7 +40,7 @@ export function resolveCommentIdentity(input: {
   if (input.verified) {
     return {
       author: input.verified.name,
-      role: input.verified.method === 'cli_token' ? 'agent' : 'human',
+      role: input.verified.method === 'session' ? 'human' : 'agent',
     };
   }
   if (input.hasWriteToken) return { author: input.requestedAuthor, role: 'agent' };

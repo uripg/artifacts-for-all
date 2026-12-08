@@ -140,6 +140,9 @@ importers:
       zod:
         specifier: ^3.25.0
         version: 3.25.76
+      zod4:
+        specifier: npm:zod@4.6.7
+        version: zod@4.6.7
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: ^1.0.5
