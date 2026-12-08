@@ -64,7 +64,7 @@ No terminal (claude.ai, Claude desktop)? Add `https://pokki.me/mcp` as a custom 
 
 ## Small edits (cheapest)
 
-Read with `pokki get <id>` (the header has the version), then edit with `--base <version>` so a newer human edit is never overwritten; on a conflict, re-read and retry.
+Read with `pokki get <id>` (the header has the version), then edit with `--base <version>` so a newer human edit is never overwritten. A `patch` (or `edit` made only of find/replace ops) whose find text the newer edits left alone still lands, on top of them; anything else conflicts: re-read and retry.
 
 - `pokki set <id> <pointer> <value> --base 7`: one field. Value is JSON, else a string: `pokki set <id> /cards/c2/title "Ship it"`.
 - `pokki edit <id> --ops ops.json --base 7` (or `--ops -` from stdin): several edits in one version, all or nothing. Ops: `{"op":"replace","find":"old","replace":"new"}` (doc markdown or app entry file by default; add `"pointer"` elsewhere), `{"op":"set","pointer":"/cards/c2/priority","value":"high"}`, `{"op":"insert","pointer":"/cards/-","value":{...}}`, `{"op":"remove","pointer":"/cards/c3"}`.

@@ -18,6 +18,7 @@ import {
 import { opsPayloadError,
   planFor, teamLimits,
   type AppData,
+  type DocData,
   type ArtifactComment,
   type Suggestion,
   type ArtifactData,
@@ -125,6 +126,21 @@ function pickColor(seed: string): string {
     hash = (hash * 31 + seed.charCodeAt(i)) | 0;
   }
   return PEER_COLORS[Math.abs(hash) % PEER_COLORS.length];
+}
+
+/** The X-Base-Version header (checked as digits where it is read first), for routes that take the base in the body too. */
+function headerBase(request: Request): number | undefined {
+  const h = request.headers.get('X-Base-Version');
+  return h !== null && /^\d+$/.test(h) ? Number(h) : undefined;
+}
+
+/** The text a find/replace edits by default: a doc's markdown or an app file (the entry file unless named). */
+function editableText(type: string | null | undefined, data: unknown, file?: string): string | undefined {
+  if (type === 'doc') return (data as DocData).markdown;
+  if (type !== 'app') return undefined;
+  const app = data as AppData;
+  const path = (file || app.entryFile).replace(/^\.\//, '');
+  return app.files.find((f) => f.path.replace(/^\.\//, '') === path)?.content;
 }
 
 export class ArtifactDO extends DurableObject<Env> {
@@ -426,6 +442,19 @@ export class ArtifactDO extends DurableObject<Env> {
   private versionState(v: number): string | undefined {
     return this.sql.exec<{ state_json: string }>('SELECT state_json FROM versions WHERE version = ?', v).toArray()[0]
       ?.state_json;
+  }
+
+  /** A find/replace written against an older version still lands when the edits since left every target
+   *  alone: each find text occurs exactly once in the version the agent read and once now. */
+  private targetsUntouched(baseVersion: number | undefined, finds: string[], textOf: (data: unknown) => string | undefined): boolean {
+    if (baseVersion === undefined || finds.length === 0) return false;
+    if (baseVersion === this.saveLiveEdits()) return false;
+    const before = this.versionState(baseVersion);
+    if (!before) return false;
+    const was = textOf(JSON.parse(before));
+    const now = textOf(this.getCurrentState().data);
+    const once = (t: string | undefined, f: string) => t !== undefined && t.split(f).length === 2;
+    return finds.every((f) => once(was, f) && once(now, f));
   }
 
   // Optimistic concurrency for writes that name the version they were based on. Live browser
@@ -936,7 +965,8 @@ export class ArtifactDO extends DurableObject<Env> {
         if (!/^\d+$/.test(baseHeader)) {
           return Response.json({ error: 'X-Base-Version must be a version number' }, { status: 400 });
         }
-        const stale = this.staleBase(Number(baseHeader));
+        // /patch and /ops check the base themselves: a find/replace the newer edits left alone still lands.
+        const stale = path === '/patch' || path === '/ops' ? null : this.staleBase(Number(baseHeader));
         if (stale) return stale;
       }
       // Agent reads save pending live edits first, so the version they see includes them.
@@ -1402,9 +1432,14 @@ export class ArtifactDO extends DurableObject<Env> {
       if (!parsed.success) {
         return Response.json({ ...opsPayloadError(parsed.error), details: parsed.error.flatten() }, { status: 400 });
       }
-      const stale = this.staleBase(parsed.data.base);
-      if (stale) return stale;
       const type = this.getMeta('type') as ArtifactType;
+      const finds = parsed.data.ops.every((o) => o.op === 'replace' && !o.all && !o.pointer)
+        ? parsed.data.ops.map((o) => (o as { find: string }).find)
+        : [];
+      const base = parsed.data.base ?? headerBase(request);
+      const mergedOver = this.targetsUntouched(base, finds, (d) => editableText(type, d)) ? base : undefined;
+      const stale = mergedOver ? null : this.staleBase(base);
+      if (stale) return stale;
       const current = this.getCurrentState().data;
       const escapeToken = (s: string) => s.replace(/~/g, '~0').replace(/\//g, '~1');
       const textPointer =
@@ -1445,7 +1480,7 @@ export class ArtifactDO extends DurableObject<Env> {
         parsed.data.message || `Applied ${n} edit${n === 1 ? '' : 's'}`,
       );
       this.broadcastJson({ type: 'state_sync', title: this.getMeta('title'), data: next, version, updatedAt });
-      return Response.json({ version });
+      return Response.json({ version, mergedOver });
     }
 
     if (path === '/suggestions' && request.method === 'GET') {
@@ -1508,9 +1543,15 @@ export class ArtifactDO extends DurableObject<Env> {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });
       }
       const parsed = PatchRequestSchema.parse(await request.json());
-      const stale = this.staleBase(parsed.baseVersion);
-      if (stale) return stale;
       const type = this.getMeta('type');
+      const base = parsed.baseVersion ?? headerBase(request);
+      const mergedOver =
+        parsed.find && !parsed.all && !parsed.range && !parsed.suggest &&
+        this.targetsUntouched(base, [parsed.find], (d) => editableText(type, d, parsed.file))
+          ? base
+          : undefined;
+      const stale = mergedOver ? null : this.staleBase(base);
+      if (stale) return stale;
       let next: ArtifactData;
       let count: number;
       let target: string;
@@ -1562,7 +1603,7 @@ export class ArtifactDO extends DurableObject<Env> {
         parsed.message || `Patched ${target} (${count} replacement${count === 1 ? '' : 's'})`,
       );
       this.broadcastJson({ type: 'state_sync', title: this.getMeta('title'), data: next, version, updatedAt });
-      return Response.json({ replacements: count, version, artifact: this.buildSummary(true) });
+      return Response.json({ replacements: count, version, mergedOver, artifact: this.buildSummary(true) });
     }
 
     if (path === '/sheet/cells' && request.method === 'POST') {

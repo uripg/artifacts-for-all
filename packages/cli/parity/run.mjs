@@ -148,6 +148,8 @@ function normalize(s, r) {
     // Date.now().toString(36) in generated node/card/page ids.
     .replace(/(?<![0-9a-z])[0-9a-z]{8}(?![0-9a-z])/g, (t) => { const n = parseInt(t, 36); return n >= lo && n <= hi ? '<ts36>' : t; })
     .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, '<iso>')
+    // Epoch-ms expiries the mock sets relative to the current hour; fixed past stamps (T0) are kept.
+    .replace(/(?<!\d)1\d{12}(?!\d)/g, (t) => (+t >= STARTED - 3 * 86_400_000 && +t <= Date.now() + 31 * 86_400_000 ? '<ms>' : t))
     // The styled login spinner redraws every 100ms: keep none of its frames.
     .replace(/\r\x1b\[2K[^\r\n]*waiting for approval[^\r\n]*/g, '');
 }
