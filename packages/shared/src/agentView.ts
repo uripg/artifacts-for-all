@@ -1,6 +1,12 @@
 import {
+  type AppData,
   type ArtifactType,
   type BoardData,
+  type CanvasData,
+  type CanvasNode,
+  type DashboardData,
+  type FormData,
+  type FormResponse,
   type DocData,
   type SheetData,
   type SlideElement,
@@ -18,6 +24,10 @@ export interface AgentViewInput {
   title: string;
   version: number;
   data: unknown;
+  // form: responses to summarise (they are stored apart from the form data).
+  responses?: FormResponse[];
+  // app: only render these file paths (the tree still lists every file).
+  files?: string[];
 }
 
 const EDIT_HINTS: Partial<Record<ArtifactType, string>> = {
@@ -25,6 +35,10 @@ const EDIT_HINTS: Partial<Record<ArtifactType, string>> = {
   sheet: 'pokki sheet set <id> --sheet <name> --cells \'{"B2":42}\'',
   slides: 'pokki slides add <id> --file slide.json',
   board: 'pokki board move <id> <cardId> <columnId>',
+  dashboard: 'pokki dashboard upsert-widget <id> --file widget.json',
+  form: 'pokki form responses <id>',
+  canvas: 'pokki canvas add-markdown <id> --content "..."',
+  app: 'pokki patch <id> --file index.html --find "old" --replace "new"',
 };
 
 // Table cells: one line, pipes escaped.
@@ -143,12 +157,159 @@ function renderBoard(data: BoardData): string {
     .join('\n\n');
 }
 
-type Renderer = (data: never) => string;
+export function csv(columns: string[], rows: Record<string, unknown>[]): string {
+  const q = (v: unknown) => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [columns.map(q).join(','), ...rows.map((r) => columns.map((c) => q(r[c])).join(','))].join('\n');
+}
+
+function renderDashboard(data: DashboardData): string {
+  const parts: string[] = [];
+  if (data.subtitle) parts.push(data.subtitle);
+  if (data.filters.length) {
+    parts.push(
+      data.filters
+        .map((f) => `filter ${f.label} {#filter-${f.id}}: ${f.column}${f.selected ? ` = ${f.selected}` : ''}`)
+        .join('\n'),
+    );
+  }
+  const src = (s?: string) => (s ? ` · source: ${s}` : '');
+  const name = (id: string) => data.datasets.find((d) => d.id === id)?.name ?? id;
+  const kpis = data.widgets.filter((w) => w.kind === 'kpi');
+  if (kpis.length) {
+    parts.push(
+      `## KPIs\n${kpis
+        .map((w) => {
+          const extra = [w.delta, w.trend && w.trend !== 'flat' ? w.trend : '', w.subtitle].filter(Boolean).join(', ');
+          return `- ${w.title}: ${w.value}${extra ? ` (${extra})` : ''} {#widget-${w.id}}${src(w.source)}`;
+        })
+        .join('\n')}`,
+    );
+  }
+  const others = data.widgets.filter((w) => w.kind !== 'kpi');
+  if (others.length) {
+    parts.push(
+      `## Widgets\n${others
+        .map((w) => {
+          if (w.kind === 'chart') {
+            return `- ${w.title} {#widget-${w.id}}: ${w.chartType} chart of ${name(w.datasetId)}, ${w.xKey} vs ${w.yKeys.join(', ')}${src(w.source)}`;
+          }
+          if (w.kind === 'table') {
+            return `- ${w.title} {#widget-${w.id}}: table of ${name(w.datasetId)}${w.columns ? ` (${w.columns.join(', ')})` : ''}${src(w.source)}`;
+          }
+          if (w.kind === 'markdown') {
+            return `- ${w.title ?? 'Note'} {#widget-${w.id}}${src(w.source)}\n${w.content.split('\n').map((l) => `  ${l}`).join('\n')}`;
+          }
+          return '';
+        })
+        .join('\n')}`,
+    );
+  }
+  for (const d of data.datasets) {
+    const cols = d.columns.length ? d.columns : [...new Set(d.rows.flatMap((r) => Object.keys(r)))];
+    parts.push(`## Dataset: ${d.name} {#dataset-${d.id}}\n${fence(csv(cols, d.rows), 'csv')}`);
+  }
+  return parts.join('\n\n');
+}
+
+function renderForm(data: FormData, responses: FormResponse[] = []): string {
+  const parts: string[] = [];
+  if (data.description) parts.push(data.description);
+  const flags = [data.mode !== 'poll' ? data.mode : '', data.closed ? 'closed' : ''].filter(Boolean);
+  if (flags.length) parts.push(flags.join(' · '));
+  parts.push(`responses: ${responses.length}`);
+  for (const f of data.fields) {
+    const lines = [`## ${f.label}${f.required ? ' *' : ''} {#field-${f.id}}`];
+    if (f.description) lines.push(f.description);
+    const answers = responses.map((r) => r.answers[f.id]).filter((a) => a !== undefined && a !== '');
+    if (f.kind === 'single_choice' || f.kind === 'multi_choice' || f.kind === 'boolean' || f.kind === 'rating') {
+      const options = f.kind === 'boolean' ? ['true', 'false'] : (f.options ?? []);
+      const counts = new Map<string, number>(options.map((o) => [o, 0]));
+      for (const a of answers) {
+        for (const v of Array.isArray(a) ? a : [a]) counts.set(String(v), (counts.get(String(v)) ?? 0) + 1);
+      }
+      lines.push(`${f.kind.replace('_', ' ')}`);
+      for (const [o, n] of counts) lines.push(`- ${o}: ${n}`);
+    } else {
+      lines.push(f.kind);
+      const recent = responses
+        .filter((r) => typeof r.answers[f.id] === 'string' && r.answers[f.id] !== '')
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 5);
+      for (const r of recent) lines.push(`> ${r.respondent}: ${String(r.answers[f.id]).replace(/\n/g, ' ')}`);
+      if (answers.length > recent.length) lines.push(`(${answers.length - recent.length} older answers)`);
+    }
+    parts.push(lines.join('\n'));
+  }
+  return parts.join('\n\n');
+}
+
+function renderCanvasNode(n: CanvasNode): string {
+  const addr = `{#node-${n.id}}`;
+  const title = n.title ? `${n.title} ` : '';
+  switch (n.kind) {
+    case 'html':
+      return `### ${title}${addr}\n${fence(n.html, 'html')}`;
+    case 'markdown':
+      return `### ${title}${addr}\n${fence(n.content, 'md')}`;
+    case 'code':
+      return `### ${title}${addr}\n${fence(n.code, n.language)}`;
+    case 'image':
+      return `- image ${title}${addr}: ![${n.alt ?? ''}](pokki-asset://${n.assetId})${n.caption ? ` ${n.caption}` : ''}`;
+    case 'video':
+      return `- video ${title}${addr}: pokki-asset://${n.assetId}`;
+    case 'artifact':
+      // A child pokki is a card, never its content: read it with \`pokki get <artifactId>\`.
+      return `- [${n.artifactType}] ${n.title} ${addr} → pokki ${n.artifactId}${n.subtitle ? ` · ${n.subtitle}` : ''}`;
+  }
+}
+
+function renderCanvas(data: CanvasData): string {
+  const parts: string[] = [];
+  const pageIds = new Set(data.pages.map((p) => p.id));
+  const loose = data.nodes.filter((n) => !n.pageId || !pageIds.has(n.pageId));
+  if (loose.length) parts.push(...loose.map(renderCanvasNode));
+  for (const p of data.pages) {
+    const nodes = data.nodes.filter((n) => n.pageId === p.id);
+    parts.push(`## ${p.title} {#page-${p.id}}`, ...(nodes.length ? nodes.map(renderCanvasNode) : ['(empty page)']));
+  }
+  if (data.edges.length) {
+    parts.push(
+      `## Connections\n${data.edges
+        .map((e) => `- ${e.source} → ${e.target}${e.label ? `: ${e.label}` : ''} {#edge-${e.id}}`)
+        .join('\n')}`,
+    );
+  }
+  return parts.join('\n\n') || '(empty canvas)';
+}
+
+function renderApp(data: AppData, only?: string[]): string {
+  const tree = data.files
+    .map((f) => `- ${f.path}${f.path === data.entryFile ? ' (entry)' : ''} {#file-${f.path}}`)
+    .join('\n');
+  const shown = only?.length ? data.files.filter((f) => only.includes(f.path)) : data.files;
+  const presets = data.presets.length
+    ? [`## Presets\n${data.presets.map((p) => `- ${p.name} {#preset-${p.id}}${p.description ? `: ${p.description}` : ''}`).join('\n')}`]
+    : [];
+  return [
+    `## Files\n${tree || '(no files)'}`,
+    ...shown.map((f) => `## ${f.path} {#file-${f.path}}\n${fence(f.content, f.language)}`),
+    ...presets,
+  ].join('\n\n');
+}
+
+type Renderer = (data: never, input: AgentViewInput) => string;
 const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   doc: renderDoc,
   sheet: renderSheet,
   slides: renderSlides,
   board: renderBoard,
+  dashboard: renderDashboard,
+  form: (data: FormData, input) => renderForm(data, input.responses),
+  canvas: renderCanvas,
+  app: (data: AppData, input) => renderApp(data, input.files),
 };
 
 export function agentViewHeader(input: AgentViewInput, extra: string[] = []): string {
@@ -168,6 +329,6 @@ export function agentViewHeader(input: AgentViewInput, extra: string[] = []): st
 export function toAgentMarkdown(input: AgentViewInput): string {
   const data = parseArtifactData(input.type, input.data);
   const render = RENDERERS[input.type];
-  const body = render ? render(data as never) : fence(JSON.stringify(data), 'json');
+  const body = render ? render(data as never, input) : fence(JSON.stringify(data), 'json');
   return `${agentViewHeader(input)}\n\n${body}\n`;
 }

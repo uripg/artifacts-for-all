@@ -138,3 +138,82 @@ describe('agent view: doc, sheet, slides, board', () => {
     expect(md).not.toContain('medium');
   });
 });
+
+const CHILD = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+
+describe('agent view: dashboard, form, canvas, app', () => {
+  it('dashboard: KPIs as a list, datasets as CSV, widget sources', () => {
+    const md = toAgentMarkdown({
+      id: ID, type: 'dashboard', title: 'Revenue', version: 4,
+      data: {
+        datasets: [{ id: 'd1', name: 'Monthly', columns: ['month', 'mrr'], rows: [{ month: 'Jan', mrr: 100 }, { month: 'Feb, late', mrr: 120 }] }],
+        widgets: [
+          { id: 'k1', kind: 'kpi', title: 'MRR', value: '$120', delta: '+20%', trend: 'up', source: 'Stripe, 2026-12-01', span: 1 },
+          { id: 'w2', kind: 'chart', title: 'Growth', chartType: 'line', datasetId: 'd1', xKey: 'month', yKeys: ['mrr'], colors: ['#ff0000'], span: 2 },
+        ],
+      },
+    });
+    expect(md).toContain('## KPIs\n- MRR: $120 (+20%, up) {#widget-k1} · source: Stripe, 2026-12-01');
+    expect(md).toContain('- Growth {#widget-w2}: line chart of Monthly, month vs mrr');
+    expect(md).toContain('## Dataset: Monthly {#dataset-d1}');
+    expect(md).toContain('month,mrr\nJan,100\n"Feb, late",120');
+    expect(md).not.toMatch(/#ff0000|span/);
+  });
+
+  it('form: questions with choice counts and the last 5 free-text answers', () => {
+    const responses = Array.from({ length: 7 }, (_, i) => ({
+      id: `r${i}`, respondent: `p${i}`, createdAt: i, answers: { pick: i % 2 ? 'B' : 'A', why: `reason ${i}` },
+    }));
+    const md = toAgentMarkdown({
+      id: ID, type: 'form', title: 'Vote', version: 1, responses,
+      data: { fields: [
+        { id: 'pick', kind: 'single_choice', label: 'Pick one', required: true, options: ['A', 'B', 'C'] },
+        { id: 'why', kind: 'text', label: 'Why?' },
+      ] },
+    });
+    expect(md).toContain('responses: 7');
+    expect(md).toContain('## Pick one * {#field-pick}\nsingle choice\n- A: 4\n- B: 3\n- C: 0');
+    expect(md).toContain('> p6: reason 6');
+    expect(md).toContain('> p2: reason 2');
+    expect(md).not.toContain('> p1: reason 1');
+    expect(md).toContain('(2 older answers)');
+  });
+
+  it('canvas: pages as headings, content fenced, a child pokki is only a card', () => {
+    const md = toAgentMarkdown({
+      id: ID, type: 'canvas', title: 'Board', version: 9,
+      data: {
+        pages: [{ id: 'p1', title: 'Home', x: 0, y: 0, width: 1440, height: 900 }],
+        nodes: [
+          { id: 'h1', kind: 'html', title: 'Hero', html: '<h1>Hi</h1>', x: 10, y: 20, width: 800, height: 600, pageId: 'p1' },
+          { id: 'm1', kind: 'markdown', content: 'Loose note', x: 0, y: 0, width: 200, height: 100, color: '#fde68a' },
+          { id: 'a1', kind: 'artifact', artifactId: CHILD, artifactType: 'sheet', title: 'Budget', x: 0, y: 0, width: 640, height: 420, pageId: 'p1' },
+        ],
+        edges: [{ id: 'e1', source: 'm1', target: 'h1', label: 'explains' }],
+        viewport: { x: 1, y: 2, zoom: 0.5 },
+      },
+    });
+    expect(md).toContain('## Home {#page-p1}');
+    expect(md).toContain('### Hero {#node-h1}\n```html\n<h1>Hi</h1>\n```');
+    expect(md).toContain('### {#node-m1}\n```md\nLoose note');
+    expect(md).toContain(`- [sheet] Budget {#node-a1} → pokki ${CHILD}`);
+    expect(md).toContain('- m1 → h1: explains {#edge-e1}');
+    expect(md).not.toMatch(/1440|zoom|#fde68a/);
+  });
+
+  it('app: file tree, then files, limited by files', () => {
+    const input = {
+      id: ID, type: 'app' as const, title: 'Todo', version: 2,
+      data: { entryFile: 'index.html', files: [
+        { path: 'index.html', language: 'html', content: '<div id="app"></div>' },
+        { path: 'app.js', language: 'js', content: 'console.log(1)' },
+      ] },
+    };
+    const all = toAgentMarkdown(input);
+    expect(all).toContain('## Files\n- index.html (entry) {#file-index.html}\n- app.js {#file-app.js}');
+    expect(all).toContain('## app.js {#file-app.js}\n```js\nconsole.log(1)');
+    const some = toAgentMarkdown({ ...input, files: ['index.html'] });
+    expect(some).toContain('- app.js {#file-app.js}');
+    expect(some).not.toContain('console.log(1)');
+  });
+});
