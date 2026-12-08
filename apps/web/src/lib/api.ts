@@ -16,6 +16,7 @@ import type {
   UserProfile,
   VersionSummary,
   EditOp,
+  Suggestion,
 } from '@afa/shared';
 import { authClient } from './authClient.js';
 
@@ -248,6 +249,32 @@ export async function getDesignConsumers(id: string): Promise<{ count: number; c
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to load consumers');
   return data;
+}
+
+export async function listSuggestions(id: string): Promise<Suggestion[]> {
+  const res = await fetch(`/api/v1/artifacts/${id}/suggestions`, { credentials: 'same-origin' });
+  if (!res.ok) return [];
+  return ((await res.json()) as { suggestions: Suggestion[] }).suggestions;
+}
+
+/** Propose replacing `find` (exact text) with `replace`; an editor accepts or rejects it. */
+export async function createSuggestion(id: string, find: string, replace: string, author: string): Promise<void> {
+  const res = await fetch(`/api/v1/artifacts/${id}/suggestions`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ find, replace, author }),
+  });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || 'Could not suggest this edit');
+}
+
+export async function decideSuggestion(id: string, suggestionId: string, action: 'accept' | 'reject', editSecret?: string | null): Promise<void> {
+  const res = await fetch(`/api/v1/artifacts/${id}/suggestions/${encodeURIComponent(suggestionId)}/${action}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: editSecret ? { 'X-Edit-Secret': editSecret } : {},
+  });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `Could not ${action} the suggestion`);
 }
 
 export type Person = { id: string; name: string };

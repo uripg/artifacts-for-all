@@ -19,6 +19,7 @@ import { opsPayloadError,
   planFor, teamLimits,
   type AppData,
   type ArtifactComment,
+  type Suggestion,
   type ArtifactData,
   type ArtifactType,
   type AssetMeta,
@@ -42,6 +43,7 @@ import { opsPayloadError,
   CanvasNodeSchema,
   CanvasPageSchema,
   CreateCommentRequestSchema,
+  CreateSuggestionRequestSchema,
   DashboardDataSchema,
   DashboardUpsertWidgetRequestSchema,
   DesignSystemDataSchema,
@@ -191,6 +193,15 @@ export class ArtifactDO extends DurableObject<Env> {
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL,
           updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS suggestions (
+          id TEXT PRIMARY KEY,
+          author TEXT NOT NULL,
+          role TEXT NOT NULL,
+          find TEXT NOT NULL,
+          replace TEXT NOT NULL,
+          base_version INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS comment_mentions (
           comment_id TEXT PRIMARY KEY,
@@ -569,6 +580,21 @@ export class ArtifactDO extends DurableObject<Env> {
         sha256: row.sha256,
         createdAt: row.created_at,
       }));
+  }
+
+  private getSuggestions(): Suggestion[] {
+    return this.sql
+      .exec<{ id: string; author: string; role: string; find: string; replace: string; base_version: number; created_at: number }>(
+        'SELECT * FROM suggestions ORDER BY created_at ASC',
+      )
+      .toArray()
+      .map((r) => ({ id: r.id, author: r.author, role: r.role === 'agent' ? 'agent' : 'human', find: r.find, replace: r.replace, baseVersion: r.base_version, createdAt: r.created_at }));
+  }
+
+  private syncSuggestions(): Suggestion[] {
+    const suggestions = this.getSuggestions();
+    this.broadcastJson({ type: 'suggestions_sync', suggestions });
+    return suggestions;
   }
 
   private getAllComments(): ArtifactComment[] {
@@ -1371,6 +1397,61 @@ export class ArtifactDO extends DurableObject<Env> {
       );
       this.broadcastJson({ type: 'state_sync', title: this.getMeta('title'), data: next, version, updatedAt });
       return Response.json({ version });
+    }
+
+    if (path === '/suggestions' && request.method === 'GET') {
+      return Response.json({ suggestions: this.getSuggestions() });
+    }
+
+    if (path === '/suggestions' && request.method === 'POST') {
+      // Commenters and up (role set by the worker), or anyone holding edit rights (agents' write tokens).
+      const role = request.headers.get(ASKER_ROLE_HEADER);
+      const hasWriteToken = await this.checkWriteToken(request);
+      const hasEditSecret = await this.checkEditSecret(request.headers.get('X-Edit-Secret'));
+      if (!hasWriteToken && !hasEditSecret && !['owner', 'editor', 'commenter'].includes(role ?? '')) {
+        return Response.json({ error: 'Only commenters and editors can suggest edits', code: 'SUGGEST_FORBIDDEN' }, { status: 403 });
+      }
+      if (this.getMeta('type') !== 'doc') return Response.json({ error: 'Suggestions work on doc pokkis' }, { status: 400 });
+      const parsed = CreateSuggestionRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return Response.json({ error: 'Invalid suggestion', details: parsed.error.flatten() }, { status: 400 });
+      const baseVersion = this.saveLiveEdits();
+      const doc = DocDataSchema.parse(this.getCurrentState().data);
+      const check = applyTextPatch(doc.markdown, parsed.data.find, parsed.data.replace);
+      if (!check.ok) return Response.json({ error: check.error, matches: check.count }, { status: 409 });
+      const identity = resolveCommentIdentity({
+        verified: decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER)),
+        hasWriteToken,
+        hasEditSecret,
+        requestedAuthor: parsed.data.author,
+      });
+      const suggestion: Suggestion = { id: crypto.randomUUID(), author: identity.author, role: identity.role, find: parsed.data.find, replace: parsed.data.replace, baseVersion, createdAt: Date.now() };
+      this.sql.exec(
+        'INSERT INTO suggestions (id, author, role, find, replace, base_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        suggestion.id, suggestion.author, suggestion.role, suggestion.find, suggestion.replace, baseVersion, suggestion.createdAt,
+      );
+      this.syncSuggestions();
+      return Response.json({ suggestion }, { status: 201 });
+    }
+
+    const suggestionAction = /^\/suggestions\/([^/]+)\/(accept|reject)$/.exec(path);
+    if (suggestionAction && request.method === 'POST') {
+      if (!(await this.canEditRequest(request))) return Response.json({ error: 'Only editors can accept or reject suggestions' }, { status: 403 });
+      const s = this.getSuggestions().find((x) => x.id === decodeURIComponent(suggestionAction[1]!));
+      if (!s) return Response.json({ error: 'Suggestion not found' }, { status: 404 });
+      if (suggestionAction[2] === 'reject') {
+        this.sql.exec('DELETE FROM suggestions WHERE id = ?', s.id);
+        return Response.json({ suggestions: this.syncSuggestions() });
+      }
+      this.saveLiveEdits();
+      const doc = DocDataSchema.parse(this.getCurrentState().data);
+      const res = applyTextPatch(doc.markdown, s.find, s.replace);
+      // The suggested text changed since it was made: show what changed, like any stale write.
+      if (!res.ok) return this.staleBase(s.baseVersion) ?? Response.json({ error: `Suggested text is gone: ${res.error}`, code: 'VERSION_CONFLICT' }, { status: 409 });
+      const next = { markdown: res.text };
+      const { version, updatedAt } = this.persistNextVersion(next, s.author, `Accepted suggestion by ${s.author}`);
+      this.sql.exec('DELETE FROM suggestions WHERE id = ?', s.id);
+      this.broadcastJson({ type: 'state_sync', title: this.getMeta('title'), data: next, version, updatedAt });
+      return Response.json({ version, suggestions: this.syncSuggestions() });
     }
 
     if (path === '/patch' && request.method === 'POST') {
@@ -2268,6 +2349,7 @@ export class ArtifactDO extends DurableObject<Env> {
       version: Number(this.getMeta('current_version') || '1'),
       updatedAt,
       comments: this.getAllComments(),
+      suggestions: this.getSuggestions(),
       assets: this.getAllAssets(),
       role: attachment.role,
       // Shows the "Ask <agent>" button to the owner (and allowed editors) only.

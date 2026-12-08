@@ -1622,7 +1622,7 @@ async function main() {
     let replace = typeof flags.replace === 'string' ? flags.replace : undefined;
     if (!id || Boolean(find) === Boolean(range) || replace === undefined) {
       throw new Error(
-        'Usage: pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--message <msg>]\n' +
+        'Usage: pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--message <msg>] [--suggest]\n' +
           '       pokki patch <id> --range index.html:L12-L30 --replace <text|-> --base <version>\n' +
           'Use --find=<text> when the text starts with "--"; --replace - reads the text from stdin.',
       );
@@ -1643,8 +1643,10 @@ async function main() {
         author: cfg.user?.name || 'pokki-cli',
         message: strFlag(flags, 'message'),
         baseVersion: baseVersion(flags),
+        suggest: flags.suggest ? true : undefined,
       }),
     });
+    if (flags.suggest) return emit(flags, res.data, `suggested ${(res.data.suggestion as { id: string }).id} on ${id}: waits for an editor to accept`);
     emit(flags, res.data, okLine(id, res.data, `${res.data.replacements} replaced`));
     return;
   }

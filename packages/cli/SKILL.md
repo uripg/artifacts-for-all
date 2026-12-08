@@ -28,6 +28,7 @@ All commands accept `--json` for structured JSON output.
   `pokki push <id> --file <jsonOrMdPath> [--title "<title>"]`
   `pokki delete <id> --yes` (ask the user before you pass `--yes`; without it the command refuses outside a terminal; `rotate` and `access --revoke` work the same way)
   `pokki patch <id> --find "<exact text>" --replace "<text>" [--all] [--file <appFile>]` (small edit to a doc's markdown or an app file without resending it; fails on 0 matches, or 2+ without `--all`; write `--find="--color-primary: #2f5bea;"` when the text starts with `--`)
+  `pokki patch <id> --find … --replace … --suggest` (doc pokkis: propose the change instead of writing it; an editor accepts or rejects it in the doc, and accepting records a version under your name)
   `pokki comments --all [--unresolved]` (comments across every pokki you own)
   `pokki watch <id> [--json]` (stream new comments and edits as they happen; leave it running while a human reviews)
   `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` / `ask.created` events to your endpoint; `ask.created` lets a CI job or cloud agent answer an Ask with `pokki say` when no `pokki listen` is running)

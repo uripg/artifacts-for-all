@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   type AppData,
   type ArtifactComment,
+  type Suggestion,
   type ArtifactData,
   type ArtifactView,
   type AskMessage,
@@ -173,6 +174,7 @@ export function ArtifactPage({
 
   const [artifact, setArtifact] = useState<ArtifactView | null>(null);
   const [comments, setComments] = useState<ArtifactComment[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [formResponses, setFormResponses] = useState<FormResponse[]>([]);
   const [peers, setPeers] = useState<PeerPresence[]>([]);
   const [connected, setConnected] = useState(false);
@@ -257,6 +259,7 @@ export function ArtifactPage({
         if (msg.type === 'init') {
           setMayAsk(msg.mayAsk === true);
           setComments((msg.comments as ArtifactComment[]) || []);
+          setSuggestions((msg.suggestions as Suggestion[]) || []);
           setPeers((msg.peers as PeerPresence[]) || []);
           if (Array.isArray(msg.formResponses)) {
             setFormResponses(msg.formResponses as FormResponse[]);
@@ -303,6 +306,8 @@ export function ArtifactPage({
           for (const fn of roomListenersRef.current) fn(msg.payload, String(msg.from || ''));
         } else if (msg.type === 'comments_sync') {
           setComments((msg.comments as ArtifactComment[]) || []);
+        } else if (msg.type === 'suggestions_sync') {
+          setSuggestions((msg.suggestions as Suggestion[]) || []);
         } else if (msg.type === 'form_responses_sync') {
           setFormResponses((msg.responses as FormResponse[]) || []);
         } else if (msg.type === 'peer_joined') {
@@ -830,6 +835,7 @@ export function ArtifactPage({
                 canEdit={artifact.canEdit}
                 editSecret={editSecret}
                 peers={peers}
+                suggestions={suggestions}
                 jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
                 onPresenceUpdate={handlePresenceUpdate}

@@ -7,7 +7,7 @@ import Image from '@tiptap/extension-image';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Placeholder from '@tiptap/extension-placeholder';
-import type { CommentAnchor, DocData, PeerPresence } from '@afa/shared';
+import type { CommentAnchor, DocData, PeerPresence, Suggestion } from '@afa/shared';
 import {
   Bold,
   CheckSquare,
@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Minus,
   MousePointer2,
+  PencilLine,
   Plus,
   Quote,
   Redo,
@@ -48,7 +49,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
-import { uploadAsset } from '../../lib/api.js';
+import { createSuggestion, decideSuggestion, getMe, uploadAsset } from '../../lib/api.js';
+import { SuggestionsExtension, suggestionsKey } from './SuggestionsExtension.js';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { RemotePresenceExtension, remotePresenceKey } from './RemotePresenceExtension.js';
 
@@ -58,6 +60,7 @@ interface DocStudioProps {
   canEdit: boolean;
   editSecret: string | null;
   peers: PeerPresence[];
+  suggestions?: Suggestion[];
   jumpAnchor?: { anchor: CommentAnchor; seq: number } | null;
   onChange: (nextData: DocData, opts?: { checkpoint?: boolean; message?: string }) => void;
   onPresenceUpdate?: (patch: Partial<Omit<PeerPresence, 'clientId' | 'color' | 'role'>>) => void;
@@ -71,6 +74,7 @@ export function DocStudio({
   canEdit,
   editSecret,
   peers,
+  suggestions = [],
   jumpAnchor,
   onChange,
   onPresenceUpdate,
@@ -87,6 +91,21 @@ export function DocStudio({
   const onSelectionAnchorRef = useRef(onSelectionAnchorChange);
   onSelectionAnchorRef.current = onSelectionAnchorChange;
   const [uploading, setUploading] = useState(false);
+  // Suggest mode: a proposed replacement for the selected text, waiting for an editor.
+  const [suggestDraft, setSuggestDraft] = useState<{ find: string; replace: string; error?: string } | null>(null);
+  const submitSuggestion = async () => {
+    if (!suggestDraft) return;
+    try {
+      const me = await getMe().catch(() => null);
+      await createSuggestion(artifactId, suggestDraft.find, suggestDraft.replace, me?.user?.name || 'Viewer');
+      setSuggestDraft(null);
+    } catch (err) {
+      setSuggestDraft((d) => (d ? { ...d, error: err instanceof Error ? err.message : String(err) } : d));
+    }
+  };
+  const [decideError, setDecideError] = useState<string | null>(null);
+  const decide = (id: string, action: 'accept' | 'reject') =>
+    decideSuggestion(artifactId, id, action, editSecret).then(() => setDecideError(null), (err: Error) => setDecideError(err.message));
   const [selectionBubble, setSelectionBubble] = useState<{
     left: number;
     top: number;
@@ -151,6 +170,7 @@ export function DocStudio({
         placeholder: 'Start writing, or use Markdown shortcuts (#, -, [ ], ```)...',
       }),
       RemotePresenceExtension,
+      SuggestionsExtension,
     ],
     editable: canEdit,
     content: data.markdown || '',
@@ -163,6 +183,8 @@ export function DocStudio({
           '[&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:mt-5 [&_h2]:mb-2.5 ' +
           '[&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-2 ' +
           '[&_p]:my-2.5 ' +
+          '[&_.afa-sugg-del]:line-through [&_.afa-sugg-del]:bg-destructive/10 [&_.afa-sugg-del]:text-destructive ' +
+          '[&_.afa-sugg-ins]:ml-0.5 [&_.afa-sugg-ins]:no-underline [&_.afa-sugg-ins]:bg-emerald-500/15 [&_.afa-sugg-ins]:text-emerald-600 ' +
           '[&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-2 ' +
           '[&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-2 ' +
           '[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-1 ' +
@@ -242,6 +264,11 @@ export function DocStudio({
     const tr = editor.state.tr.setMeta(remotePresenceKey, peers);
     editor.view.dispatch(tr);
   }, [editor, peers]);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dispatch(editor.state.tr.setMeta(suggestionsKey, suggestions));
+  }, [editor, suggestions]);
 
   useEffect(() => {
     if (!editor || !jumpAnchor) return;
@@ -614,6 +641,53 @@ export function DocStudio({
           setContextMenu({ x: e.clientX, y: e.clientY, selectedText });
         }}
       >
+        {(suggestDraft || suggestions.length > 0) && (
+          <div className="print:hidden mx-auto mb-3 flex max-w-3xl flex-col gap-2" aria-label="Suggested edits">
+            {suggestDraft && (
+              <form
+                className="flex flex-col gap-2 rounded-[10px] border border-border bg-card p-3 text-xs"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitSuggestion();
+                }}
+              >
+                <span className="text-muted-foreground">
+                  Suggest a replacement for <del className="text-destructive">{suggestDraft.find}</del>
+                </span>
+                <textarea
+                  autoFocus
+                  aria-label="Suggested text"
+                  rows={2}
+                  value={suggestDraft.replace}
+                  onChange={(e) => setSuggestDraft({ ...suggestDraft, replace: e.target.value, error: undefined })}
+                  className="rounded-[6px] border border-border bg-background p-2"
+                />
+                {suggestDraft.error && <span role="alert" className="text-destructive">{suggestDraft.error}</span>}
+                <div className="flex justify-end gap-1.5">
+                  <Button type="button" variant="ghost" size="xs" onClick={() => setSuggestDraft(null)}>Cancel</Button>
+                  <Button type="submit" variant="cta" size="xs" disabled={suggestDraft.replace === suggestDraft.find}>Suggest</Button>
+                </div>
+              </form>
+            )}
+            {suggestions.map((s) => (
+              <div key={s.id} className="flex items-start gap-2 rounded-[10px] border border-border bg-card p-3 text-xs">
+                <PencilLine className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{s.author} suggests</div>
+                  <del className="whitespace-pre-wrap bg-destructive/10 text-destructive">{s.find}</del>{' '}
+                  <ins className="whitespace-pre-wrap bg-emerald-500/15 text-emerald-600 no-underline">{s.replace}</ins>
+                </div>
+                {canEdit && (
+                  <div className="flex shrink-0 gap-1">
+                    <Button size="xs" variant="secondary" onClick={() => void decide(s.id, 'accept')}>Accept</Button>
+                    <Button size="xs" variant="ghost" onClick={() => void decide(s.id, 'reject')}>Reject</Button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {decideError && <span role="alert" className="text-xs text-destructive">{decideError}</span>}
+          </div>
+        )}
         <div
           ref={pageCardRef}
           onMouseUp={() => {
@@ -701,6 +775,11 @@ export function DocStudio({
                   icon={<MessageSquare className="size-3 text-primary" />}
                   label="Comment"
                   onClick={() => onOpenComments?.()}
+                />
+                <SelectionActionButton
+                  icon={<PencilLine className="size-3 text-muted-foreground" />}
+                  label="Suggest"
+                  onClick={() => setSuggestDraft({ find: selectionBubble.text, replace: selectionBubble.text })}
                 />
                 <SelectionActionButton
                   icon={<Copy className="size-3 text-muted-foreground" />}

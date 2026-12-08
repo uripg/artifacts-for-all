@@ -1319,12 +1319,33 @@ export const PatchRequestSchema = z.object({
   message: z.string().max(300).optional(),
   // Optimistic concurrency: refuse the write (409) unless the pokki is still at this version.
   baseVersion: z.number().int().positive().optional(),
+  // Docs: store the change as a suggestion an editor accepts or rejects, instead of writing it.
+  suggest: z.boolean().optional(),
 }).superRefine((p, ctx) => {
   if (Boolean(p.find) === Boolean(p.range)) ctx.addIssue({ code: 'custom', message: 'give find or range, not both' });
+  if (p.suggest && !p.find) ctx.addIssue({ code: 'custom', message: 'suggest needs find' });
   // Line numbers belong to one version: a range is only safe against the version it was read from.
   if (p.range && p.baseVersion === undefined) ctx.addIssue({ code: 'custom', message: 'range needs baseVersion (--base <version>)' });
 });
 export type PatchRequest = z.infer<typeof PatchRequestSchema>;
+
+// A proposed doc change (exact markdown find/replace) waiting for an editor to accept or reject.
+export const SuggestionSchema = z.object({
+  id: z.string(),
+  author: z.string(),
+  role: z.enum(['human', 'agent']),
+  find: z.string(),
+  replace: z.string(),
+  baseVersion: z.number().int(),
+  createdAt: z.number().int(),
+});
+export type Suggestion = z.infer<typeof SuggestionSchema>;
+
+export const CreateSuggestionRequestSchema = z.object({
+  find: z.string().min(1).max(8000),
+  replace: z.string().max(8000),
+  author: z.string().min(1).max(80).default('Viewer'),
+});
 
 // Structured edits (POST /artifacts/:id/ops): JSON pointers (RFC 6901); an array segment may also
 // be an element's id (or an app file's path), e.g. /cards/c2/title or /files/index.html/content.
