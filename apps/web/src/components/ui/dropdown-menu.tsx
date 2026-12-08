@@ -1,5 +1,6 @@
 import * as React from "react"
 import * as MenuPrimitive from "@ui-sdk/react/menu"
+import { OverlayScope } from "./overlay-scope"
 import { cn } from "cn"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
@@ -31,7 +32,9 @@ function DropdownMenuContent({
       sideOffset={sideOffset}
       className={cn("max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[20px] border border-border bg-popover p-1 text-popover-foreground shadow-[0_12px_32px_rgba(0,0,0,0.55)] duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95", className )}
       {...props}
-    />
+    >
+      {typeof props.children === "function" ? props.children : <OverlayScope>{props.children}</OverlayScope>}
+    </MenuPrimitive.MenuContent>
   )
 }
 

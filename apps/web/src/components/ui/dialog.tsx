@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { OverlayScope } from "./overlay-scope"
 import * as DialogPrimitive from "@ui-sdk/react/dialog"
 import { cn } from "cn"
 
@@ -62,7 +63,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <OverlayScope>{children}</OverlayScope>
         {showCloseButton && (
           <DialogPrimitive.DialogClose
             render={

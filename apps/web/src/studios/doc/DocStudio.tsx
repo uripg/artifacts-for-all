@@ -49,6 +49,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
 import { uploadAsset } from '../../lib/api.js';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { RemotePresenceExtension, remotePresenceKey } from './RemotePresenceExtension.js';
 
 interface DocStudioProps {
@@ -282,15 +283,12 @@ export function DocStudio({
     );
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSelectionBubble(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  // Escape hides the selection toolbar, also while typing in the editor (opts in to inputs).
+  useHotkey(useAppHotkeys()['doc.dismiss'], () => setSelectionBubble(null), {
+    enabled: Boolean(selectionBubble),
+    ignoreInputs: false,
+    stopPropagation: false,
+  });
 
   if (!editor) {
     return (

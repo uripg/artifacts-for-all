@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { OverlayScope } from "./overlay-scope"
 import {
   PopoverContent as PopoverContentPrimitive,
   PopoverDescription as PopoverDescriptionPrimitive,
@@ -39,7 +40,9 @@ function PopoverContent({
         className
       )}
       {...props}
-    />
+    >
+      {typeof props.children === "function" ? props.children : <OverlayScope>{props.children}</OverlayScope>}
+    </PopoverContentPrimitive>
   )
 }
 

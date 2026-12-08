@@ -1,5 +1,6 @@
 import * as React from "react"
 import * as SheetPrimitive from "@ui-sdk/react/dialog"
+import { OverlayScope } from "./overlay-scope"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -64,7 +65,7 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
+        <OverlayScope>{children}</OverlayScope>
         {showCloseButton && (
           <SheetPrimitive.DialogClose
             render={

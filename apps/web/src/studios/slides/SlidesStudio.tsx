@@ -62,6 +62,8 @@ import {
 import { uploadAsset } from '../../lib/api.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 import { withRenderToken } from '../../lib/renderToken.js';
+import { HotkeysProvider, useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
+import { useHotkeyLabel } from '../../lib/hotkeys.js';
 import { editSource, pickedAnchor, useEditInPlace, usePicker, type InPlaceMessage, type Picked } from '../../lib/picker.js';
 
 interface SlidesStudioProps {
@@ -808,26 +810,9 @@ export function SlidesStudio({
     });
   };
 
-  useEffect(() => {
-    if (!presenterOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPresenterOpen(false);
-      } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
-        e.preventDefault();
-        setActiveIdx((i) => Math.min(slides.length - 1, i + 1));
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        e.preventDefault();
-        setActiveIdx((i) => Math.max(0, i - 1));
-      } else if (e.key.toLowerCase() === 'g') {
-        setPresenterGrid((v) => !v);
-      } else if (e.key.toLowerCase() === 'n') {
-        setPresenterNotes((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [presenterOpen, slides.length]);
+  const gridKey = useHotkeyLabel('present.grid');
+  const notesKey = useHotkeyLabel('present.notes');
+  const exitKey = useHotkeyLabel('present.exit');
 
   const updateSlide = (nextSlide: SlideItem, checkpoint = false) => {
     const nextSlides = slides.map((s, i) => (i === safeIdx ? nextSlide : s));
@@ -1585,6 +1570,15 @@ export function SlidesStudio({
 
       {presenterOpen && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black p-4 text-white">
+          <HotkeysProvider scope="presenter" exclusive>
+            <PresenterKeys
+              next={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))}
+              prev={() => setActiveIdx((i) => Math.max(0, i - 1))}
+              grid={() => setPresenterGrid((v) => !v)}
+              notes={() => setPresenterNotes((v) => !v)}
+              exit={() => setPresenterOpen(false)}
+            />
+          </HotkeysProvider>
           <div className="mb-3 flex items-center justify-between text-xs">
             <Badge variant="secondary" className="font-mono">
               Slide {safeIdx + 1} / {slides.length}
@@ -1595,24 +1589,27 @@ export function SlidesStudio({
                 variant="secondary"
                 size="sm"
                 onClick={() => setPresenterGrid((v) => !v)}
+                aria-keyshortcuts={gridKey?.aria}
               >
-                <Grid data-icon="inline-start" /> Overview (G)
+                <Grid data-icon="inline-start" /> Overview{gridKey && ` (${gridKey.label})`}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setPresenterNotes((v) => !v)}
+                aria-keyshortcuts={notesKey?.aria}
               >
-                <StickyNote data-icon="inline-start" /> Notes (N)
+                <StickyNote data-icon="inline-start" /> Notes{notesKey && ` (${notesKey.label})`}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setPresenterOpen(false)}
+                aria-keyshortcuts={exitKey?.aria}
               >
-                <X data-icon="inline-start" /> Exit (Esc)
+                <X data-icon="inline-start" /> Exit{exitKey && ` (${exitKey.label})`}
               </Button>
             </div>
           </div>
@@ -1702,4 +1699,18 @@ export function SlidesStudio({
       )}
     </div>
   );
+}
+
+// Presenting owns the keyboard (an exclusive scope): arrows, Space and Page keys move, G/N toggle, Escape leaves.
+function PresenterKeys(p: { next: () => void; prev: () => void; grid: () => void; notes: () => void; exit: () => void }) {
+  const hk = useAppHotkeys();
+  useHotkey(hk['present.next'], p.next);
+  useHotkey('Space', p.next);
+  useHotkey('PageDown', p.next);
+  useHotkey(hk['present.prev'], p.prev);
+  useHotkey('PageUp', p.prev);
+  useHotkey(hk['present.grid'], p.grid);
+  useHotkey(hk['present.notes'], p.notes);
+  useHotkey(hk['present.exit'], p.exit);
+  return null;
 }

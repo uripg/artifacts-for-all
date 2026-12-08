@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { HotkeysProvider, useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -44,17 +45,12 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
         onClose();
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
     const onWheel = () => onClose();
 
     window.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('wheel', onWheel);
     };
   }, [onClose]);
@@ -68,6 +64,9 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
       className="afa-context-menu fixed z-50 flex min-w-48 flex-col gap-0.5 rounded-[8px] border border-border bg-popover/98 p-1 text-popover-foreground shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md outline-none"
     >
+      <HotkeysProvider scope="menu" exclusive>
+        <MenuKeys onClose={onClose} />
+      </HotkeysProvider>
       {items.map((entry, idx) => {
         if (entry.type === 'separator') {
           return <Separator key={`sep-${idx}`} className="my-1" />;
@@ -164,4 +163,10 @@ export function SelectionActionButton({
       {label && <span>{label}</span>}
     </Button>
   );
+}
+
+// The open menu owns the keyboard; Escape closes it.
+function MenuKeys({ onClose }: { onClose: () => void }) {
+  useHotkey(useAppHotkeys()['menu.close'], onClose);
+  return null;
 }
