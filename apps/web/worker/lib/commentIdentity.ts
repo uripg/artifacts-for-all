@@ -6,6 +6,8 @@ export const ASKER_ROLE_HEADER = 'X-Pokki-Asker-Role';
 export interface VerifiedUser {
   name: string;
   method: 'cli_token' | 'session';
+  // The account id, so per-person data (pokki.use('db') own rows) can name its author.
+  id?: string;
 }
 
 export function encodeVerifiedUser(user: VerifiedUser): string {
@@ -18,7 +20,7 @@ export function decodeVerifiedUser(value: string | null): VerifiedUser | null {
     const parsed = JSON.parse(decodeURIComponent(value)) as Partial<VerifiedUser>;
     if (typeof parsed.name !== 'string' || !parsed.name) return null;
     if (parsed.method !== 'cli_token' && parsed.method !== 'session') return null;
-    return { name: parsed.name.slice(0, 80), method: parsed.method };
+    return { name: parsed.name.slice(0, 80), method: parsed.method, ...(typeof parsed.id === 'string' && parsed.id ? { id: parsed.id.slice(0, 64) } : {}) };
   } catch {
     return null;
   }

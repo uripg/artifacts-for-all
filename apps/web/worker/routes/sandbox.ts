@@ -324,12 +324,90 @@ const KEY_BRIDGE_JS = `
   });
 `;
 
-// Canvas HTML nodes and HTML slides get only the picker and editing (no console or page runtime).
+// Page runtime (T-061..T-064): pokki.use(name), relayed through the host page, which scopes it to this
+// pokki (and to this canvas node or slide). Every sandboxed HTML page gets the same runtime.
+const RUNTIME_JS = `
+  var rpcSeq = 0;
+  var rpcPending = {};
+  var roomHandlers = [];
+  var SLOW = { 'ai.ask': 1, 'assets.upload': 1, 'dictation.listen': 1 };
+  function rpc(op, args) {
+    return new Promise(function(resolve, reject) {
+      var id = ++rpcSeq;
+      rpcPending[id] = { resolve: resolve, reject: reject };
+      send({ kind: 'rpc', id: id, op: op, args: args || {} });
+      setTimeout(function() {
+        if (rpcPending[id]) { delete rpcPending[id]; reject(new Error('pokki: ' + op + ' timed out')); }
+      }, SLOW[op] ? 60000 : 15000);
+    });
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev && ev.data;
+    if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
+    if (d.kind === 'rpc-result' && rpcPending[d.id]) {
+      var p = rpcPending[d.id];
+      delete rpcPending[d.id];
+      if (d.error) p.reject(new Error(String(d.error))); else p.resolve(d.result);
+    } else if (d.kind === 'room-message') {
+      roomHandlers.slice().forEach(function(fn) { try { fn(d.payload, d.from); } catch (e) { console.error(e); } });
+    }
+  });
+  function collection(name) {
+    return {
+      list: function(opts) { return rpc('db.list', { c: name, opts: opts || {} }); },
+      get: function(id) { return rpc('db.get', { c: name, id: id }); },
+      insert: function(data) { return rpc('db.insert', { c: name, data: data }); },
+      update: function(id, data) { return rpc('db.update', { c: name, id: id, data: data }); },
+      delete: function(id) { return rpc('db.delete', { c: name, id: id }); }
+    };
+  }
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var namespaces = {
+    kv: {
+      get: function(key) { return rpc('kv.get', { key: key }); },
+      set: function(key, value) { return rpc('kv.set', { key: key, value: value }); },
+      delete: function(key) { return rpc('kv.delete', { key: key }); },
+      list: function() { return rpc('kv.list'); }
+    },
+    user: { get: function() { return rpc('user.get'); } },
+    // ai.ask("prompt") or ai.ask({ system, messages, prompt }) -> { text, credits: { used, limit } }
+    ai: { ask: function(input) { return rpc('ai.ask', typeof input === 'string' ? { prompt: input } : (input || {})); } },
+    room: {
+      send: function(payload) { return rpc('room.send', { payload: payload }); },
+      onMessage: function(fn) {
+        roomHandlers.push(fn);
+        return function() { roomHandlers = roomHandlers.filter(function(h) { return h !== fn; }); };
+      }
+    },
+    // assets.upload(blob | file, name?) -> { id, url, mimeType, sizeBytes }
+    assets: { upload: function(blob, name) { return rpc('assets.upload', { blob: blob, name: name || (blob && blob.name) || 'upload' }); } },
+    // downloads.save(name, text | blob, mimeType?)
+    downloads: { save: function(name, data, mime) { return rpc('downloads.save', { name: name, data: data, mime: mime }); } },
+    // db.collection("signups").insert({...}) / list({ where, after, limit }) / get / update / delete
+    db: { collection: collection },
+    // comments.list() / post(body) / reply(commentId, body): the pokki's shared comment store, as the viewer
+    comments: {
+      list: function() { return rpc('comments.list'); },
+      post: function(body) { return rpc('comments.post', { body: body }); },
+      reply: function(id, body) { return rpc('comments.post', { body: body, parentId: id }); }
+    },
+    // dictation.listen({ lang? }) -> the transcript (the host page holds the microphone)
+    dictation: Recognition ? { listen: function(opts) { return rpc('dictation.listen', opts || {}); } } : null,
+    // tts.speak(text, { lang?, rate? })
+    tts: window.speechSynthesis ? { speak: function(text, opts) { return rpc('tts.speak', Object.assign({ text: String(text) }, opts || {})); } } : null
+  };
+  window.pokki = Object.freeze({
+    use: function(name) { return Promise.resolve(Object.prototype.hasOwnProperty.call(namespaces, name) ? namespaces[name] : null); }
+  });
+`;
+
+// Canvas HTML nodes and HTML slides: the page runtime, the picker and editing (no console stream).
 const PICKER_BRIDGE = `<script>
 (function() {
   function send(payload) {
     try { window.parent.postMessage(Object.assign({ source: 'afa-app-sandbox' }, payload), '*'); } catch {}
   }
+${RUNTIME_JS}
 ${PICKER_JS}
 ${EDIT_JS}
 ${KEY_BRIDGE_JS}
@@ -423,53 +501,7 @@ function buildAppHtml(
     send({ kind: 'console', level: 'error', text: (ev && ev.message) || 'Script error', ts: Date.now() });
   });
 
-  // Page runtime v0: pokki.use('kv' | 'user' | 'room' | 'ai'), relayed through the host page.
-  var rpcSeq = 0;
-  var rpcPending = {};
-  var roomHandlers = [];
-  function rpc(op, args) {
-    return new Promise(function(resolve, reject) {
-      var id = ++rpcSeq;
-      rpcPending[id] = { resolve: resolve, reject: reject };
-      send({ kind: 'rpc', id: id, op: op, args: args || {} });
-      setTimeout(function() {
-        if (rpcPending[id]) { delete rpcPending[id]; reject(new Error('pokki: ' + op + ' timed out')); }
-      }, op === 'ai.ask' ? 60000 : 15000);
-    });
-  }
-  window.addEventListener('message', function(ev) {
-    var d = ev && ev.data;
-    if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
-    if (d.kind === 'rpc-result' && rpcPending[d.id]) {
-      var p = rpcPending[d.id];
-      delete rpcPending[d.id];
-      if (d.error) p.reject(new Error(String(d.error))); else p.resolve(d.result);
-    } else if (d.kind === 'room-message') {
-      roomHandlers.slice().forEach(function(fn) { try { fn(d.payload, d.from); } catch (e) { console.error(e); } });
-    }
-  });
-  var namespaces = {
-    kv: {
-      get: function(key) { return rpc('kv.get', { key: key }); },
-      set: function(key, value) { return rpc('kv.set', { key: key, value: value }); },
-      delete: function(key) { return rpc('kv.delete', { key: key }); },
-      list: function() { return rpc('kv.list'); }
-    },
-    user: { get: function() { return rpc('user.get'); } },
-    // ai.ask("prompt") or ai.ask({ system, messages, prompt }) -> { text, credits: { used, limit } }
-    ai: { ask: function(input) { return rpc('ai.ask', typeof input === 'string' ? { prompt: input } : (input || {})); } },
-    room: {
-      send: function(payload) { return rpc('room.send', { payload: payload }); },
-      onMessage: function(fn) {
-        roomHandlers.push(fn);
-        return function() { roomHandlers = roomHandlers.filter(function(h) { return h !== fn; }); };
-      }
-    }
-  };
-  window.pokki = Object.freeze({
-    use: function(name) { return Promise.resolve(Object.prototype.hasOwnProperty.call(namespaces, name) ? namespaces[name] : null); }
-  });
-
+  ${RUNTIME_JS}
 ${PICKER_JS}
 ${EDIT_JS}
 ${KEY_BRIDGE_JS}

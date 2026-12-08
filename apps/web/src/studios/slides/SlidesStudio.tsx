@@ -69,6 +69,7 @@ import { withRenderToken } from '../../lib/renderToken.js';
 import { HotkeysProvider, useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import { useHotkeyLabel } from '../../lib/hotkeys.js';
 import { editSource, pickedAnchor, useEditInPlace, usePicker, type InPlaceMessage, type Picked } from '../../lib/picker.js';
+import { usePageRuntime } from '../../lib/pageRuntime.js';
 
 interface SlidesStudioProps {
   artifactId: string;
@@ -249,6 +250,7 @@ function SlideStage({
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const htmlFrameRef = useRef<HTMLIFrameElement>(null);
+  usePageRuntime(htmlFrameRef, `slide-${slide.id}`, { slideId: slide.id });
   const onInPlace = useCallback((m: InPlaceMessage) => onEditInPlace?.(m) ?? 'Editing is off.', [onEditInPlace]);
   const inPlace = useEditInPlace(htmlFrameRef, onInPlace);
   const onPicked = useCallback((p: Picked) => onPickElement?.(p), [onPickElement]);

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AppData,
   type ArtifactComment,
@@ -40,6 +40,7 @@ import { AskPanel } from '../components/AskPanel.js';
 import { VersionDrawer } from '../components/VersionDrawer.js';
 import { applyArtifactOps, getArtifact, listFormResponses, signInWith, updateArtifact } from '../lib/api.js';
 import { setRenderToken, withRenderToken } from '../lib/renderToken.js';
+import { PageRuntimeContext } from '../lib/pageRuntime.js';
 import {
   setEditSecretForArtifact,
   upsertRecentArtifact,
@@ -511,6 +512,11 @@ export function ArtifactPage({
     return true;
   }, []);
 
+  const runtimeHost = useMemo(
+    () => (artifact ? { artifactId: artifact.id, canEdit: artifact.canEdit, editSecret, sendRoom, subscribeRoom } : null),
+    [artifact?.id, artifact?.canEdit, editSecret, sendRoom, subscribeRoom], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const handleCursorMove = useCallback(
     (cursor: { x: number; y: number }) => handlePresenceUpdate({ cursor }),
     [handlePresenceUpdate],
@@ -794,6 +800,7 @@ export function ArtifactPage({
 
       <div className="flex min-h-0 flex-1 overflow-hidden print:overflow-visible">
         <main className="min-w-0 flex-1 print:overflow-visible">
+          <PageRuntimeContext.Provider value={runtimeHost}>
           <Suspense
             fallback={
               <div className="flex h-full flex-col items-center justify-center gap-3 font-mono text-[12px] text-muted-foreground">
@@ -868,8 +875,6 @@ export function ArtifactPage({
                 onChange={handleDataChange}
                 onSelectionAnchorChange={setSelectedAnchor}
                 onOpenComments={handleOpenComments}
-                sendRoom={sendRoom}
-                subscribeRoom={subscribeRoom}
               />
             )}
             {artifact.type === 'dashboard' && (
@@ -933,6 +938,7 @@ export function ArtifactPage({
               />
             )}
           </Suspense>
+          </PageRuntimeContext.Provider>
         </main>
 
         {drawer === 'comments' && (

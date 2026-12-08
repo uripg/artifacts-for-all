@@ -80,6 +80,7 @@ import { opsPayloadError,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
+import * as pageDb from './pageDb.js';
 
 interface WsAttachment {
   clientId: string;
@@ -190,6 +191,11 @@ export class ArtifactDO extends DurableObject<Env> {
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL,
           updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS db_rows (
+          collection TEXT NOT NULL, id TEXT NOT NULL, author_id TEXT, author_name TEXT,
+          data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+          PRIMARY KEY (collection, id)
         );
         CREATE TABLE IF NOT EXISTS search_hashes (
           address TEXT PRIMARY KEY,
@@ -1931,6 +1937,72 @@ export class ArtifactDO extends DurableObject<Env> {
       const updated = comments.find((c) => c.id === commentId)!;
       this.broadcastJson({ type: 'comments_sync', comments });
       return Response.json({ comment: updated });
+    }
+
+    // pokki.use('db') (T-063): rows per collection, under the owner's per-collection rules.
+    if (path === '/db' || path === '/db/rules' || path.startsWith('/db/')) {
+      const rules = (pageDb.parseRules(JSON.parse(this.getMeta('db_rules') || '{}')) ?? {}) as pageDb.DbRules;
+      const verified = decodeVerifiedUser(request.headers.get(VERIFIED_USER_HEADER));
+      const caller: pageDb.DbCaller = { editor: await this.canEditRequest(request), userId: verified?.id ?? null, name: verified?.name ?? null };
+      if (path === '/db' && request.method === 'GET') {
+        const list = pageDb.collections(this.sql, rules).filter((c) => pageDb.mayRead(c, caller));
+        return Response.json({ collections: list });
+      }
+      if (path === '/db/rules' && request.method === 'PUT') {
+        if (!caller.editor) return Response.json({ error: 'Only editors set rules' }, { status: 403 });
+        const next = pageDb.parseRules(await request.json().catch(() => null));
+        if (!next) return Response.json({ error: 'Rules look like { "signups": { "read": "anyone", "write": "own" } }' }, { status: 400 });
+        this.setMeta('db_rules', JSON.stringify({ ...rules, ...next }));
+        return Response.json({ rules: { ...rules, ...next } });
+      }
+      const m = path.match(/^\/db\/([^/]+)(?:\/([^/]+))?$/);
+      if (!m || !pageDb.validCollection(m[1]!)) return Response.json({ error: 'Collection names are lowercase letters, digits, - and _' }, { status: 400 });
+      const collection = m[1]!;
+      const rowId = m[2] ? decodeURIComponent(m[2]) : undefined;
+      const rule = pageDb.ruleFor(rules, collection);
+      if (request.method === 'GET') {
+        if (!pageDb.mayRead(rule, caller)) return Response.json({ error: `Reading ${collection} needs ${rule.read === 'owner' ? 'edit rights' : 'sign-in'}` }, { status: 403 });
+        if (rowId) {
+          const row = pageDb.getRow(this.sql, collection, rowId);
+          return row ? Response.json({ row }) : Response.json({ error: `No row ${rowId}` }, { status: 404 });
+        }
+        let where: Record<string, unknown> | undefined;
+        try {
+          where = url.searchParams.get('where') ? (JSON.parse(url.searchParams.get('where')!) as Record<string, unknown>) : undefined;
+        } catch {
+          return Response.json({ error: 'where must be JSON' }, { status: 400 });
+        }
+        return Response.json(pageDb.listRows(this.sql, collection, { after: url.searchParams.get('after') ?? undefined, limit: Number(url.searchParams.get('limit')) || undefined, where }));
+      }
+      const existing = rowId ? pageDb.getRow(this.sql, collection, rowId) : undefined;
+      if (request.method === 'DELETE') {
+        if (!existing) return Response.json({ error: `No row ${rowId}` }, { status: 404 });
+        if (!pageDb.mayWrite(rule, caller, existing)) return Response.json({ error: 'Not your row' }, { status: 403 });
+        this.sql.exec('DELETE FROM db_rows WHERE collection = ? AND id = ?', collection, rowId);
+        return Response.json({ ok: true });
+      }
+      if (request.method === 'POST' || request.method === 'PUT') {
+        if (!pageDb.mayWrite(rule, caller, existing)) {
+          return Response.json({ error: existing ? 'Not your row' : `Writing ${collection} needs ${rule.write === 'owner' ? 'edit rights' : 'sign-in'}` }, { status: 403 });
+        }
+        const body = (await request.json().catch(() => null)) as { data?: unknown } | null;
+        const ser = pageDb.serializeRow(body?.data);
+        if (!ser.ok) return Response.json({ error: ser.error }, { status: 400 });
+        const now = Date.now();
+        if (existing) {
+          this.sql.exec('UPDATE db_rows SET data = ?, updated_at = ? WHERE collection = ? AND id = ?', ser.json, now, collection, existing.id);
+          return Response.json({ row: pageDb.getRow(this.sql, collection, existing.id) });
+        }
+        if (request.method === 'PUT' && rowId) return Response.json({ error: `No row ${rowId}` }, { status: 404 });
+        const total = Number(this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM db_rows').toArray()[0]?.n ?? 0);
+        if (total >= pageDb.DB_MAX_ROWS) return Response.json({ error: `A pokki holds at most ${pageDb.DB_MAX_ROWS} rows` }, { status: 413 });
+        const id = rowId ?? `r${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        this.sql.exec(
+          'INSERT INTO db_rows (collection, id, author_id, author_name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          collection, id, caller.userId, caller.name ?? (caller.editor ? 'Editor' : null), ser.json, now, now,
+        );
+        return Response.json({ row: pageDb.getRow(this.sql, collection, id) }, { status: 201 });
+      }
     }
 
     if (path === '/kv' && request.method === 'GET') {

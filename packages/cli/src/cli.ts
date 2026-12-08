@@ -251,7 +251,7 @@ function parseDuration(v: string): number {
 
 const ID_COMMANDS = new Set([
   'changes',
-  'get', 'push', 'patch', 'edit', 'set', 'listen', 'say', 'watch', 'comments', 'reply', 'access', 'delete',
+  'get', 'push', 'patch', 'edit', 'set', 'listen', 'say', 'watch', 'comments', 'reply', 'access', 'delete', 'db', 'design', 'rotate',
 ]);
 
 // Prefixes resolve only among pokkis this machine created or the signed-in account owns;
@@ -403,6 +403,7 @@ Usage:
   pokki create --from <type> [--title <title>] [--json]   (start from a saved type)
   pokki ds tokens <id> [--format md|css|tailwind|json] | ds set <id> <tokenId> <value> [--theme light]
   pokki ds check <id> --pokki <pokkiId> [--json] | ds import <appId> | ds consumers <id>
+  pokki db <id> [collection] [--rules '{"votes":{"read":"owner","write":"signed-in"}}']   (pokki.use('db') rows as a table)
   pokki design <pokkiId> [--use <dsId> [--pin <version>] | --off]   (wear a design system; <url>/ds/<id>/tokens.css)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   (every command answers in one line; --json prints compact JSON, --json --pretty indents it;
@@ -434,7 +435,7 @@ Usage:
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki live-secret set <id> <datasetId> [--header Authorization]   (secret on stdin; dataset "live": {"url": ...})
   pokki live-secret remove <id> <datasetId>
-  pokki access <id> [--require-sign-in on|off] [--ai on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
+  pokki access <id> [--require-sign-in on|off] [--ai on|off] [--uploads on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
   pokki rotate <id> [--yes]      (owner: new edit link, old one stops working)
   pokki delete <id> [--yes]      (asks for the title at a terminal; agents must pass --yes, after asking the user)
   pokki upload <id> <filePath> [--add-node] [--title <title>] [--page <pageId>] [--x N] [--y N]
@@ -1445,6 +1446,39 @@ async function main() {
     throw new Error(usage);
   }
 
+  // pokki.use('db') rows, for agents: collections, one collection as a table, or --rules.
+  if (cmd === 'db') {
+    const id = subcmd;
+    const { positionals, flags } = parseFlags(rest);
+    if (!id) throw new Error('Usage: pokki db <id> [collection] [--rules \'{"name":{"read":"anyone","write":"own"}}\'] [--json]');
+    const headers = authWriteHeaders(cfg, id, flags);
+    const rules = strFlag(flags, 'rules');
+    if (rules) {
+      const r = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/db/rules`, { method: 'PUT', headers, body: rules });
+      return emit(flags, r.data, `rules set: ${Object.entries(r.data.rules as Record<string, { read: string; write: string }>).map(([n, x]) => `${n} read ${x.read}, write ${x.write}`).join('; ')}`);
+    }
+    const collection = positionals[0];
+    if (!collection) {
+      const r = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/db`, { method: 'GET', headers });
+      const cols = r.data.collections as Array<{ name: string; rows: number; read: string; write: string }>;
+      if (flags.json) return emit(flags, r.data, '');
+      console.log(cols.length ? cols.map((c) => `${c.name} · ${c.rows} rows · read ${c.read}, write ${c.write}`).join('\n') : 'no collections');
+      return;
+    }
+    const r = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/db/${encodeURIComponent(collection)}?limit=500`, { method: 'GET', headers });
+    const rows = r.data.rows as Array<{ id: string; author: string | null; data: unknown }>;
+    if (flags.json) return emit(flags, r.data, '');
+    const keys = [...new Set(rows.flatMap((x) => (x.data && typeof x.data === 'object' ? Object.keys(x.data) : ['value'])))];
+    const cell = (v: unknown) => String(typeof v === 'object' && v !== null ? JSON.stringify(v) : (v ?? '')).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+    console.log(`| id | author | ${keys.join(' | ')} |\n|---|---|${keys.map(() => '---').join('|')}|`);
+    for (const x of rows) {
+      const d = x.data && typeof x.data === 'object' ? (x.data as Record<string, unknown>) : { value: x.data };
+      console.log(`| ${x.id} | ${cell(x.author)} | ${keys.map((k) => cell(d[k])).join(' | ')} |`);
+    }
+    if (r.data.next) console.log(`(more rows; showing the first ${rows.length})`);
+    return;
+  }
+
   if (cmd === 'form') {
     if (subcmd !== 'responses') throw new Error(`Unknown form subcommand: ${subcmd}`);
     const { positionals, flags } = parseFlags(rest);
@@ -1898,6 +1932,11 @@ async function main() {
     if (gate) {
       await apiJson(`${base}/settings`, { method: 'PUT', headers, body: JSON.stringify({ requireSignIn: gate === 'on' }) });
     }
+    const uploadsFlag = strFlag(flags, 'uploads');
+    if (uploadsFlag) {
+      if (uploadsFlag !== 'on' && uploadsFlag !== 'off') throw new Error('--uploads takes on or off');
+      await apiJson(`${base}/settings`, { method: 'PUT', headers, body: JSON.stringify({ viewerUploads: uploadsFlag === 'on' }) });
+    }
     const aiFlag = strFlag(flags, 'ai');
     if (aiFlag) {
       if (aiFlag !== 'on' && aiFlag !== 'off') throw new Error('--ai takes on or off');
@@ -1922,7 +1961,8 @@ async function main() {
     }
     const res = await apiJson(base, { method: 'GET', headers });
     console.log(`Sign-in required: ${res.data.requireSignIn ? 'yes' : 'no'}`);
-    console.log(`AI calls (pokki.use('ai'), app pokkis, signed-in viewers, your credits): ${res.data.aiEnabled ? 'on' : 'off'}`);
+    console.log(`AI calls (pokki.use('ai'), signed-in viewers, your credits): ${res.data.aiEnabled ? 'on' : 'off'}`);
+    console.log(`Viewer uploads (pokki.use('assets'), signed-in viewers): ${res.data.viewerUploads ? 'on' : 'off'}`);
     const grants = (res.data.grants as Array<{ email: string; role: string }>) || [];
     for (const g of grants) console.log(`  ${g.email}  ${g.role}`);
     if (!grants.length) console.log('  (no grants)');

@@ -106,9 +106,9 @@ Before you build UI pokkis (apps, slides, canvas HTML) for a project:
 
 Token ids are `group.name` (`color.cta`, `space.4`); the CSS variable is `--group-name`. Comments can anchor to a token or a component (`{#token-color.cta}`, `{#component-button}` in `pokki get`).
 
-## Page Runtime for `app` Pokkis (`pokki.use`)
+## Page Runtime (`pokki.use`)
 
-HTML in an `app` Pokki can keep data and talk to other viewers:
+HTML in an `app` pokki, a canvas HTML node or an HTML slide can keep data and talk to other viewers. Canvas nodes and slides get their own KV keys and room, so two nodes never share state by accident. `pokki.use(name)` gives `null` for a capability the page or browser cannot use.
 
 ```js
 const kv = await pokki.use('kv');        // shared storage, anyone with the link can read/write
@@ -118,9 +118,24 @@ const me = await (await pokki.use('user')).get(); // { signedIn, name, role: 'ed
 const room = await pokki.use('room');    // live messages to everyone with the page open
 room.onMessage((payload, from) => {});   // nothing is stored; payloads up to 8 KB
 await room.send({ type: 'cursor', x: 10 });
+
+// Rows per collection with per-person rules (default: anyone reads, signed-in people write their own rows)
+const signups = (await pokki.use('db')).collection('signups');
+await signups.insert({ name: 'Ana', slot: 'mon' });            // { id, author, authorId, data, createdAt }
+const { rows, next } = await signups.list({ where: { slot: 'mon' }, limit: 50 }); // next: pass as after
+await signups.update(id, { ... }); await signups.delete(id);   // only your own rows, unless you can edit
+
+const assets = await pokki.use('assets');      // editors; signed-in viewers when the owner allows it
+const { url } = await assets.upload(file);     // counts against the owner's storage
+await (await pokki.use('downloads')).save('report.csv', csvText, 'text/csv');
+const comments = await pokki.use('comments');  // the pokki's comment threads, as the viewer
+await comments.post('Looks good');              // list(), reply(commentId, body)
+const text = await (await pokki.use('dictation'))?.listen();   // speech to text
+await (await pokki.use('tts'))?.speak('Saved');                  // text to speech
+const ai = await pokki.use('ai');              // when the owner turned AI on; owner's credits
 ```
 
-Never store secrets in kv. Canvas HTML nodes do not have the runtime yet.
+Owner settings: `pokki access <id> --uploads on` lets signed-in viewers upload; `pokki db <id> --rules '{"votes":{"read":"owner","write":"signed-in"}}'` sets who reads (`anyone`, `signed-in`, `owner`) and writes (`anyone`, `signed-in`, `own`, `owner`). Read rows with `pokki db <id> <collection>`. Never store secrets in kv or db.
 
 ## Plan Rules
 - **Free ($0)**: 15 active Pokkis · 14-day retention · 250 MB R2 storage · 10 MB/file upload

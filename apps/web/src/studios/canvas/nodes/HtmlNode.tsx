@@ -3,6 +3,7 @@ import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import type { HtmlViewport } from '@afa/shared';
 import { withRenderToken } from '../../../lib/renderToken.js';
 import { usePicker, useEditInPlace, type InPlaceMessage, type Picked } from '../../../lib/picker.js';
+import { usePageRuntime } from '../../../lib/pageRuntime.js';
 import {
   Code2Icon,
   CrosshairIcon,
@@ -46,6 +47,7 @@ export function HtmlNode({ data, selected }: NodeProps) {
   const d = data as HtmlNodeData;
   const [interact, setInteract] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  usePageRuntime(iframeRef, `node-${d.nodeId}`, { nodeId: d.nodeId });
   const onInPlace = useCallback((m: InPlaceMessage) => d.onEditInPlace?.(d.nodeId, m) ?? 'Editing is off.', [d]);
   const inPlace = useEditInPlace(iframeRef, onInPlace);
   const onPicked = useCallback((p: Picked) => d.onPick?.(d.nodeId, p), [d]);

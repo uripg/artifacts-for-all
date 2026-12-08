@@ -158,7 +158,7 @@ async function withOwnerHeaders(env: Env, request: Request, id: string): Promise
   if (auth) {
     out.set(
       VERIFIED_USER_HEADER,
-      encodeVerifiedUser({ name: auth.user.name, method: auth.authMethod }),
+      encodeVerifiedUser({ name: auth.user.name, method: auth.authMethod, id: auth.user.id }),
     );
   }
   if (!auth || out.get('X-Edit-Secret') || out.get('X-Write-Token')) return out;
@@ -1262,9 +1262,9 @@ apiRouter.get('/artifacts/:id/access', async (c) => {
     return c.json({ error: 'Only the owner can manage access' }, 403);
   }
   const [settings, grants] = await Promise.all([
-    c.env.DB.prepare('SELECT require_sign_in, ai_enabled FROM pokkis WHERE id = ?')
+    c.env.DB.prepare('SELECT require_sign_in, ai_enabled, viewer_uploads FROM pokkis WHERE id = ?')
       .bind(id)
-      .first<{ require_sign_in: number; ai_enabled: number }>(),
+      .first<{ require_sign_in: number; ai_enabled: number; viewer_uploads: number }>(),
     c.env.DB.prepare(
       'SELECT email, role, created_at FROM pokki_grants WHERE pokki_id = ? ORDER BY created_at',
     )
@@ -1274,6 +1274,7 @@ apiRouter.get('/artifacts/:id/access', async (c) => {
   return c.json({
     requireSignIn: Number(settings?.require_sign_in) === 1,
     aiEnabled: Number(settings?.ai_enabled) === 1,
+    viewerUploads: Number(settings?.viewer_uploads) === 1,
     grants: grants.results.map((g) => ({ email: g.email, role: g.role, createdAt: g.created_at })),
   });
 });
@@ -1317,22 +1318,25 @@ apiRouter.put('/artifacts/:id/access/settings', async (c) => {
   if (!isValidUuid(id) || !(await requireOwner(c, id))) {
     return c.json({ error: 'Only the owner can manage access' }, 403);
   }
-  const body = (await c.req.json().catch(() => null)) as { requireSignIn?: unknown; aiEnabled?: unknown } | null;
-  const gate = typeof body?.requireSignIn === 'boolean' ? body.requireSignIn : null;
-  const ai = typeof body?.aiEnabled === 'boolean' ? body.aiEnabled : null;
-  if (gate === null && ai === null) {
-    return c.json({ error: 'Provide { requireSignIn?: boolean, aiEnabled?: boolean }' }, 400);
+  const body = (await c.req.json().catch(() => null)) as { requireSignIn?: unknown; aiEnabled?: unknown; viewerUploads?: unknown } | null;
+  const flag = (v: unknown) => (typeof v === 'boolean' ? (v ? 1 : 0) : null);
+  const gate = flag(body?.requireSignIn);
+  const ai = flag(body?.aiEnabled);
+  const uploads = flag(body?.viewerUploads);
+  if (gate === null && ai === null && uploads === null) {
+    return c.json({ error: 'Provide { requireSignIn?: boolean, aiEnabled?: boolean, viewerUploads?: boolean }' }, 400);
   }
   await c.env.DB.prepare(
-    `UPDATE pokkis SET require_sign_in = COALESCE(?, require_sign_in), ai_enabled = COALESCE(?, ai_enabled), updated_at = ? WHERE id = ?`,
+    `UPDATE pokkis SET require_sign_in = COALESCE(?, require_sign_in), ai_enabled = COALESCE(?, ai_enabled),
+       viewer_uploads = COALESCE(?, viewer_uploads), updated_at = ? WHERE id = ?`,
   )
-    .bind(gate === null ? null : gate ? 1 : 0, ai === null ? null : ai ? 1 : 0, Date.now(), id)
+    .bind(gate, ai, uploads, Date.now(), id)
     .run();
   if (gate) await closeSockets(c.env, id);
-  const row = await c.env.DB.prepare('SELECT require_sign_in, ai_enabled FROM pokkis WHERE id = ?')
+  const row = await c.env.DB.prepare('SELECT require_sign_in, ai_enabled, viewer_uploads FROM pokkis WHERE id = ?')
     .bind(id)
-    .first<{ require_sign_in: number; ai_enabled: number }>();
-  return c.json({ requireSignIn: Number(row?.require_sign_in) === 1, aiEnabled: Number(row?.ai_enabled) === 1 });
+    .first<{ require_sign_in: number; ai_enabled: number; viewer_uploads: number }>();
+  return c.json({ requireSignIn: Number(row?.require_sign_in) === 1, aiEnabled: Number(row?.ai_enabled) === 1, viewerUploads: Number(row?.viewer_uploads) === 1 });
 });
 
 apiRouter.patch('/artifacts/:id', async (c) => {
@@ -1388,6 +1392,36 @@ apiRouter.on(
   },
 );
 
+// pokki.use('db') (T-063): rows per collection; the DO enforces the owner's rules with the verified viewer.
+apiRouter.get('/artifacts/:id/db/*', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  const rest = new URL(c.req.url).pathname.split('/db')[1] ?? '';
+  return forwardToDo(stub, `/db${rest}${new URL(c.req.url).search}`, 'GET', await withOwnerHeaders(c.env, c.req.raw, id));
+});
+apiRouter.get('/artifacts/:id/db', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+  return forwardToDo(stub, '/db', 'GET', await withOwnerHeaders(c.env, c.req.raw, id));
+});
+apiRouter.on(
+  ['POST', 'PUT', 'DELETE'],
+  '/artifacts/:id/db/*',
+  rateLimit('KV_LIMITER', 'db', async (c) =>
+    roleAllows((await resolveAccess(c.env, c.req.raw, c.req.param('id') ?? '')).role, 'editor'),
+  ),
+  async (c) => {
+    const id = c.req.param('id');
+    const stub = getArtifactStub(c.env, id);
+    if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
+    const rest = new URL(c.req.url).pathname.split('/db')[1] ?? '';
+    const body = c.req.method === 'DELETE' ? undefined : await c.req.json().catch(() => null);
+    return forwardToDo(stub, `/db${rest}`, c.req.method, await withOwnerHeaders(c.env, c.req.raw, id), body);
+  },
+);
+
 // pokki.use('ai') (T-044): only in app pokkis whose owner turned AI on, only for signed-in viewers;
 // the owner's account pays one credit per call, and calls stop when the month's credits are gone.
 apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
@@ -1411,7 +1445,7 @@ apiRouter.post('/artifacts/:id/ai', publicWriteLimit('ai'), async (c) => {
   if (!c.env.AI) return c.json({ error: 'AI is not configured on this server' }, 503);
   const acct = await aiAccountFor(c.env, id);
   if (!acct) return c.json({ error: 'Not found' }, 404);
-  if (acct.type !== 'app' || !acct.enabled) {
+  if (!['app', 'canvas', 'slides'].includes(acct.type) || !acct.enabled) {
     return c.json({ error: 'AI is off for this pokki. Its owner can turn it on (pokki access <id> --ai on).', code: 'AI_DISABLED' }, 403);
   }
   if (!(await resolveAuthUser(c.req.raw, c.env))) {
@@ -1932,7 +1966,7 @@ apiRouter.delete('/artifacts/:id/form/responses', async (c) => {
   return forwardToDo(stub, '/form/responses', 'DELETE', headers);
 });
 
-apiRouter.post('/artifacts/:id/assets', async (c) => {
+apiRouter.post('/artifacts/:id/assets', publicWriteLimit('assets'), async (c) => {
   const id = c.req.param('id');
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
@@ -1945,7 +1979,14 @@ apiRouter.post('/artifacts/:id/assets', async (c) => {
   }
   const summary = (await authCheck.json()) as { canEdit?: boolean };
   if (!summary.canEdit) {
-    return c.json({ error: 'Unauthorized: writeToken or editSecret required' }, 403);
+    // pokki.use('assets') (T-062): signed-in viewers may upload when the owner turned it on.
+    const row = c.env.DB
+      ? await c.env.DB.prepare('SELECT viewer_uploads, edit_secret FROM pokkis WHERE id = ? AND deleted_at IS NULL').bind(id).first<{ viewer_uploads: number; edit_secret: string }>()
+      : null;
+    if (!row || Number(row.viewer_uploads) !== 1 || !(await resolveAuthUserCached(c.req.raw, c.env))) {
+      return c.json({ error: 'Unauthorized: writeToken or editSecret required' }, 403);
+    }
+    effectiveHeaders.set('X-Edit-Secret', row.edit_secret);
   }
 
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
