@@ -81,6 +81,7 @@ import { MarkdownNode } from './nodes/MarkdownNode.js';
 import { CodeNode } from './nodes/CodeNode.js';
 import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
 import { DotIcon } from '@/components/brand/dots';
+import { pickedAnchor, type Picked } from '../../lib/picker.js';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -435,6 +436,8 @@ function CanvasInner({
                 onFullscreen: (id: string) => setFullscreenNodeId(id),
                 onChangeViewport: handleChangeViewport,
                 onDeleteNode: handleDeleteNode,
+                onPick: (nodeId: string, p: Picked) =>
+                  onSelectionAnchorRef.current?.({ nodeId, ...pickedAnchor(p) }),
               },
             };
           case 'image':

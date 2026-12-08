@@ -116,6 +116,12 @@ export function applyBudget(text: string, budget: number, hint: string): string 
   return `${head}${open}\n… cut at --budget ${budget}: about ${left} more tokens (${lines.length - kept} lines) left out. ${hint}\n`;
 }
 
+// "index.html:L12-L30" (a data-pk-loc stamp) as comment-anchor fields.
+export function parseLoc(loc: unknown): { filePath: string; lineStart: number; lineEnd: number } | null {
+  const m = typeof loc === 'string' ? loc.match(/^(.+):L(\d+)-L(\d+)$/) : null;
+  return m ? { filePath: m[1]!, lineStart: Number(m[2]), lineEnd: Number(m[3]) } : null;
+}
+
 export function flatLine(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');

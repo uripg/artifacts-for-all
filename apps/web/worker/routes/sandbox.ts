@@ -22,6 +22,101 @@ function safeInlineStyle(css: string): string {
   return css.replace(/<\/style>/gi, '<\\/style>');
 }
 
+// The element picker, shared by app, canvas-node and slide renders. Needs send() in scope.
+const PICKER_JS = `
+  var picking = false;
+  var hoverBox = null;
+  function ensureBox() {
+    if (hoverBox) return hoverBox;
+    hoverBox = document.createElement('div');
+    hoverBox.setAttribute('data-afa-picker', '1');
+    hoverBox.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #6366f1;background:rgba(99,102,241,0.14);border-radius:6px;display:none;transition:all 40ms ease;';
+    (document.body || document.documentElement).appendChild(hoverBox);
+    return hoverBox;
+  }
+  function computeSelector(el) {
+    if (!el || el.nodeType !== 1) return 'body';
+    if (el.getAttribute('data-testid')) return '[data-testid="' + el.getAttribute('data-testid') + '"]';
+    if (el.id) return '#' + el.id;
+    var parts = [];
+    var cur = el;
+    while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 4) {
+      var tag = cur.tagName.toLowerCase();
+      if (cur.id) { parts.unshift('#' + cur.id); break; }
+      var cls = typeof cur.className === 'string'
+        ? cur.className.trim().split(/\\s+/).filter(Boolean).slice(0, 2).join('.')
+        : '';
+      var seg = cls ? tag + '.' + cls : tag;
+      var parent = cur.parentElement;
+      if (parent) {
+        var same = Array.prototype.filter.call(parent.children, function(c) { return c.tagName === cur.tagName; });
+        if (same.length > 1) {
+          seg += ':nth-of-type(' + (same.indexOf(cur) + 1) + ')';
+        }
+      }
+      parts.unshift(seg);
+      cur = parent;
+    }
+    return parts.join(' > ') || el.tagName.toLowerCase();
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev && ev.data;
+    if (!d || d.source !== 'afa-app-host') return;
+    if (d.kind === 'set-picker') {
+      picking = Boolean(d.enabled);
+      if (!picking && hoverBox) hoverBox.style.display = 'none';
+      document.documentElement.style.cursor = picking ? 'crosshair' : '';
+    }
+  });
+  document.addEventListener('mousemove', function(ev) {
+    if (!picking) return;
+    var t = ev.target;
+    if (!t || (hoverBox && t === hoverBox)) return;
+    var rect = t.getBoundingClientRect();
+    var box = ensureBox();
+    box.style.display = 'block';
+    box.style.left = rect.left + 'px';
+    box.style.top = rect.top + 'px';
+    box.style.width = rect.width + 'px';
+    box.style.height = rect.height + 'px';
+  }, true);
+  document.addEventListener('click', function(ev) {
+    if (!picking) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    var t = ev.target;
+    var selector = computeSelector(t);
+    var labelText = (t && t.textContent ? t.textContent.trim().replace(/\\s+/g, ' ').slice(0, 32) : '') || selector;
+    picking = false;
+    if (hoverBox) hoverBox.style.display = 'none';
+    document.documentElement.style.cursor = '';
+    // Source lines from the nearest element written in the source (data-pk-loc); script-made
+    // elements fall back to their closest stamped ancestor, and the selector stays as a fallback.
+    var stamped = t && t.closest ? t.closest('[data-pk-loc]') : null;
+    send({
+      kind: 'picked',
+      selector: selector,
+      tag: t && t.tagName ? t.tagName.toLowerCase() : 'el',
+      text: labelText,
+      loc: stamped ? stamped.getAttribute('data-pk-loc') : undefined,
+    });
+  }, true);
+`;
+
+// Canvas HTML nodes and HTML slides get only the picker (no console or page runtime).
+const PICKER_BRIDGE = `<script>
+(function() {
+  function send(payload) {
+    try { window.parent.postMessage(Object.assign({ source: 'afa-app-sandbox' }, payload), '*'); } catch {}
+  }
+${PICKER_JS}
+})();
+</script>`;
+
+function withPicker(html: string): string {
+  return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${PICKER_BRIDGE}\n</head>`) : `${PICKER_BRIDGE}\n${html}`;
+}
+
 function buildAppHtml(
   app: AppData,
   presetParam?: string | null,
@@ -105,41 +200,6 @@ function buildAppHtml(
     send({ kind: 'console', level: 'error', text: (ev && ev.message) || 'Script error', ts: Date.now() });
   });
 
-  var picking = false;
-  var hoverBox = null;
-  function ensureBox() {
-    if (hoverBox) return hoverBox;
-    hoverBox = document.createElement('div');
-    hoverBox.setAttribute('data-afa-picker', '1');
-    hoverBox.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #6366f1;background:rgba(99,102,241,0.14);border-radius:6px;display:none;transition:all 40ms ease;';
-    (document.body || document.documentElement).appendChild(hoverBox);
-    return hoverBox;
-  }
-  function computeSelector(el) {
-    if (!el || el.nodeType !== 1) return 'body';
-    if (el.getAttribute('data-testid')) return '[data-testid="' + el.getAttribute('data-testid') + '"]';
-    if (el.id) return '#' + el.id;
-    var parts = [];
-    var cur = el;
-    while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 4) {
-      var tag = cur.tagName.toLowerCase();
-      if (cur.id) { parts.unshift('#' + cur.id); break; }
-      var cls = typeof cur.className === 'string'
-        ? cur.className.trim().split(/\\s+/).filter(Boolean).slice(0, 2).join('.')
-        : '';
-      var seg = cls ? tag + '.' + cls : tag;
-      var parent = cur.parentElement;
-      if (parent) {
-        var same = Array.prototype.filter.call(parent.children, function(c) { return c.tagName === cur.tagName; });
-        if (same.length > 1) {
-          seg += ':nth-of-type(' + (same.indexOf(cur) + 1) + ')';
-        }
-      }
-      parts.unshift(seg);
-      cur = parent;
-    }
-    return parts.join(' > ') || el.tagName.toLowerCase();
-  }
   // Page runtime v0: pokki.use('kv' | 'user' | 'room'), relayed through the host page.
   var rpcSeq = 0;
   var rpcPending = {};
@@ -185,44 +245,7 @@ function buildAppHtml(
     use: function(name) { return Promise.resolve(Object.prototype.hasOwnProperty.call(namespaces, name) ? namespaces[name] : null); }
   });
 
-  window.addEventListener('message', function(ev) {
-    var d = ev && ev.data;
-    if (!d || d.source !== 'afa-app-host') return;
-    if (d.kind === 'set-picker') {
-      picking = Boolean(d.enabled);
-      if (!picking && hoverBox) hoverBox.style.display = 'none';
-      document.documentElement.style.cursor = picking ? 'crosshair' : '';
-    }
-  });
-  document.addEventListener('mousemove', function(ev) {
-    if (!picking) return;
-    var t = ev.target;
-    if (!t || (hoverBox && t === hoverBox)) return;
-    var rect = t.getBoundingClientRect();
-    var box = ensureBox();
-    box.style.display = 'block';
-    box.style.left = rect.left + 'px';
-    box.style.top = rect.top + 'px';
-    box.style.width = rect.width + 'px';
-    box.style.height = rect.height + 'px';
-  }, true);
-  document.addEventListener('click', function(ev) {
-    if (!picking) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    var t = ev.target;
-    var selector = computeSelector(t);
-    var labelText = (t && t.textContent ? t.textContent.trim().replace(/\\s+/g, ' ').slice(0, 32) : '') || selector;
-    picking = false;
-    if (hoverBox) hoverBox.style.display = 'none';
-    document.documentElement.style.cursor = '';
-    send({
-      kind: 'picked',
-      selector: selector,
-      tag: t && t.tagName ? t.tagName.toLowerCase() : 'el',
-      text: labelText,
-    });
-  }, true);
+${PICKER_JS}
 })();
 </script>`;
 
@@ -293,13 +316,13 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
     const canvas = artifact.data as CanvasData;
     const node = canvas.nodes.find((n) => n.id === nodeId && n.kind === 'html');
     if (node && node.kind === 'html') {
-      rawHtml = stamp(node.html, `node-${node.id}`);
+      rawHtml = withPicker(stamp(node.html, `node-${node.id}`));
     }
   } else if (artifact.type === 'slides') {
     const slides = artifact.data as SlidesData;
     const slide = slides.slides.find((s) => s.id === nodeId && typeof s.html === 'string');
     if (slide?.html) {
-      rawHtml = stamp(slide.html, `slide-${slide.id}`);
+      rawHtml = withPicker(stamp(slide.html, `slide-${slide.id}`));
     }
   } else if (artifact.type === 'app') {
     const presetParam = c.req.query('preset');

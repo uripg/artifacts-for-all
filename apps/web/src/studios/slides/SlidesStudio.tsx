@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CommentAnchor,
   PeerPresence,
@@ -14,6 +14,7 @@ import {
   ArrowUp,
   Code,
   Copy,
+  Crosshair,
   Grid,
   ImagePlus,
   List,
@@ -61,6 +62,7 @@ import {
 import { uploadAsset } from '../../lib/api.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 import { withRenderToken } from '../../lib/renderToken.js';
+import { pickedAnchor, usePicker, type Picked } from '../../lib/picker.js';
 
 interface SlidesStudioProps {
   artifactId: string;
@@ -216,6 +218,7 @@ function SlideStage({
   onDuplicateElement,
   onBringElementFront,
   onDeleteElement,
+  onPickElement,
 }: {
   artifactId: string;
   slide: SlideItem;
@@ -234,8 +237,12 @@ function SlideStage({
   onDuplicateElement?: (elId: string) => void;
   onBringElementFront?: (elId: string) => void;
   onDeleteElement?: (elId: string) => void;
+  onPickElement?: (picked: Picked) => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const htmlFrameRef = useRef<HTMLIFrameElement>(null);
+  const onPicked = useCallback((p: Picked) => onPickElement?.(p), [onPickElement]);
+  const picker = usePicker(htmlFrameRef, onPicked);
   const [editingElId, setEditingElId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
 
@@ -331,6 +338,7 @@ function SlideStage({
         style={{ background: bgStyle, borderColor: theme.border }}
       >
         <iframe
+          ref={htmlFrameRef}
           src={withRenderToken(
             `${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(slide.id)}`,
             artifactId,
@@ -340,6 +348,19 @@ function SlideStage({
           className="h-full w-full border-0"
         />
         {renderRemoteCursors()}
+        {onPickElement && (
+          <Button
+            type="button"
+            variant={picker.active ? 'secondary' : 'outline'}
+            size="icon-sm"
+            aria-pressed={picker.active}
+            onClick={() => picker.setPicking(!picker.active)}
+            className="absolute top-2 right-2 z-40"
+            title={picker.active ? 'Cancel picking' : 'Pick an element to comment on'}
+          >
+            <Crosshair />
+          </Button>
+        )}
       </div>
     );
   }
@@ -1463,6 +1484,7 @@ export function SlidesStudio({
               themeKey={themeKey}
               sandboxOrigin={sandboxOrigin}
               editable={canEdit}
+              onPickElement={(p) => onSelectionAnchorRef.current?.({ slideId: activeSlide.id, ...pickedAnchor(p) })}
               selectedElementId={selectedElId}
               peers={peers}
               onSelectElement={handleSelectElement}

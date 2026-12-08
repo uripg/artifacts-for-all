@@ -6,6 +6,7 @@ import type {
   CommentAnchor,
   PeerPresence,
 } from '@afa/shared';
+import { pickedAnchor } from '../../lib/picker.js';
 import {
   Code2Icon,
   CopyIcon,
@@ -166,14 +167,14 @@ export function AppStudio({
         ]);
       } else if (msg.kind === 'picked') {
         setPickerActive(false);
-        const selector = String(msg.selector || 'body');
-        const label = msg.text ? `${String(msg.text)} (${selector})` : selector;
-        setPickedSelector({ selector, label, presetId: activePresetId || undefined });
-        onSelectionAnchorChange?.({
-          selector,
-          presetId: activePresetId || undefined,
-          label,
+        const anchor = pickedAnchor({
+          selector: String(msg.selector || 'body'),
+          tag: String(msg.tag || 'el'),
+          text: String(msg.text || ''),
+          loc: typeof msg.loc === 'string' ? msg.loc : undefined,
         });
+        setPickedSelector({ selector: anchor.selector!, label: anchor.label!, presetId: activePresetId || undefined });
+        onSelectionAnchorChange?.({ ...anchor, presetId: activePresetId || undefined });
       }
     };
     window.addEventListener('message', onMessage);

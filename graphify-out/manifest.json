@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/app/AppStudio.tsx": {
-    "mtime": 1796691912.4010632,
-    "seen": 1796692510.3520057,
-    "ast_hash": "d78bf91d5bb00fe4a3c34c62427137f5",
+    "mtime": 1796699170.4801047,
+    "seen": 1796699220.2333527,
+    "ast_hash": "7ff33cd0114490497b69660ba90bca3c",
     "semantic_hash": ""
   },
   "apps/web/src/studios/board/BoardStudio.tsx": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/CanvasStudio.tsx": {
-    "mtime": 1796691912.4022412,
-    "seen": 1796692510.3520117,
-    "ast_hash": "d8a45f7d8387a765dead96588f71b297",
+    "mtime": 1796699009.7559764,
+    "seen": 1796699220.233381,
+    "ast_hash": "5411a9b73c2d041f07aeae7ad8040fea",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/CodeNode.tsx": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/HtmlNode.tsx": {
-    "mtime": 1796691912.4029791,
-    "seen": 1796692510.35202,
-    "ast_hash": "7723e638470186aa26e8f8a7508ea917",
+    "mtime": 1796698999.8200305,
+    "seen": 1796699220.2334414,
+    "ast_hash": "01c9809a10dde349edfa62175b49095f",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/ImageNode.tsx": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/SlidesStudio.tsx": {
-    "mtime": 1796691912.40586,
-    "seen": 1796692510.3524413,
-    "ast_hash": "5bb8fe4cecbde08eb829b6fb377bdfa1",
+    "mtime": 1796699010.1039743,
+    "seen": 1796699220.2338316,
+    "ast_hash": "726cfdeb0993ba709faf29189e9d040c",
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/exportPptx.ts": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
-    "mtime": 1796698852.525837,
-    "seen": 1796698928.3497925,
-    "ast_hash": "197e61d8edb323a8df60227e9ae82134",
+    "mtime": 1796698980.3701365,
+    "seen": 1796699220.2347682,
+    "ast_hash": "8f0302ee2ffb1b3dc8413cb7beef19a7",
     "semantic_hash": ""
   },
   "apps/web/worker/types.ts": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
-    "mtime": 1796698419.193159,
-    "seen": 1796698503.578352,
-    "ast_hash": "4786ee3d462d840922d03546066dbed9",
+    "mtime": 1796698992.3140714,
+    "seen": 1796699220.2351377,
+    "ast_hash": "66c25f87f9d28f9aa9f4dfb203a62341",
     "semantic_hash": ""
   },
   "packages/shared/tsconfig.json": {
@@ -885,6 +885,12 @@
     "mtime": 1796698842.8068905,
     "seen": 1796698928.3497183,
     "ast_hash": "fb94f5bd9d49657dc8934b0b413d3af0",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/picker.ts": {
+    "mtime": 1796698992.382071,
+    "seen": 1796699220.233153,
+    "ast_hash": "129846e942195c4aeb3d5bafd00c2940",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

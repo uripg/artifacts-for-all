@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import type { HtmlViewport } from '@afa/shared';
 import { withRenderToken } from '../../../lib/renderToken.js';
+import { usePicker, type Picked } from '../../../lib/picker.js';
 import {
   Code2Icon,
+  CrosshairIcon,
   Maximize2Icon,
   MonitorIcon,
   MousePointerClickIcon,
@@ -27,6 +29,7 @@ export interface HtmlNodeData extends Record<string, unknown> {
   onFullscreen: (nodeId: string) => void;
   onChangeViewport: (nodeId: string, viewport: HtmlViewport, width: number, height: number) => void;
   onDeleteNode: (nodeId: string) => void;
+  onPick?: (nodeId: string, picked: Picked) => void;
 }
 
 function hashString(str: string): string {
@@ -40,6 +43,9 @@ function hashString(str: string): string {
 export function HtmlNode({ data, selected }: NodeProps) {
   const d = data as HtmlNodeData;
   const [interact, setInteract] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const onPicked = useCallback((p: Picked) => d.onPick?.(d.nodeId, p), [d]);
+  const picker = usePicker(iframeRef, onPicked);
 
   const iframeSrc = withRenderToken(
     `${d.sandboxOrigin}/render/${d.artifactId}/${encodeURIComponent(d.nodeId)}?h=${hashString(d.html)}`,
@@ -109,6 +115,24 @@ export function HtmlNode({ data, selected }: NodeProps) {
                 <SmartphoneIcon />
               </Button>
             </>
+          )}
+
+          {d.onPick && (
+            <Button
+              type="button"
+              variant={picker.active ? 'secondary' : 'ghost'}
+              size="icon-xs"
+              aria-pressed={picker.active}
+              onClick={(e) => {
+                e.stopPropagation();
+                // Picking needs clicks to reach the page.
+                if (!picker.active) setInteract(true);
+                picker.setPicking(!picker.active);
+              }}
+              title={picker.active ? 'Cancel picking' : 'Pick an element to comment on'}
+            >
+              <CrosshairIcon />
+            </Button>
           )}
 
           <Button
@@ -181,6 +205,7 @@ export function HtmlNode({ data, selected }: NodeProps) {
 
       <div className="relative flex-1 bg-white">
         <iframe
+          ref={iframeRef}
           key={iframeSrc}
           src={iframeSrc}
           title={d.title}
