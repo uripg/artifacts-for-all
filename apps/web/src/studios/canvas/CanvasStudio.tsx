@@ -15,6 +15,7 @@ import {
   useReactFlow,
   useViewport,
 } from '@xyflow/react';
+import { CanvasNodeSchema } from '@afa/shared';
 import type {
   ArtifactType,
   CanvasData,
@@ -82,6 +83,8 @@ import { CodeNode } from './nodes/CodeNode.js';
 import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
 import { DotIcon } from '@/components/brand/dots';
 import { editSource, pickedAnchor, type InPlaceMessage, type Picked } from '../../lib/picker.js';
+import { freshCopies, readClip, shiftOrder, writeClip } from '../../lib/clipboard.js';
+import { useSelectionCommands } from '../../lib/selectionKeys.js';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -371,8 +374,9 @@ function CanvasInner({
     }
   }, []);
 
+  const pendingSelectRef = useRef<Set<string> | null>(null);
   const buildFlowNodes = useCallback(
-    (prevNodes: Node[]): Node[] => {
+    (prevNodes: Node[], pending: Set<string> | null = null): Node[] => {
       const prevMap = new Map(prevNodes.map((n) => [n.id, n]));
 
       const pageNodes: Node[] = data.pages.map((p) => {
@@ -415,7 +419,8 @@ function CanvasInner({
           zIndex: 1,
           draggable: canEdit,
           selectable: true,
-          selected: prev?.selected,
+          // Nodes just pasted or duplicated arrive selected.
+          selected: pending ? pending.has(n.id) : prev?.selected,
           measured: prev?.measured,
         };
 
@@ -562,7 +567,11 @@ function CanvasInner({
   } | null>(null);
 
   useEffect(() => {
-    setRfNodes((prev) => buildFlowNodes(prev));
+    // Once pasted or duplicated nodes are in the data, they arrive selected.
+    const pending = pendingSelectRef.current;
+    const ready = pending && [...pending].every((id) => dataRef.current.nodes.some((n) => n.id === id)) ? pending : null;
+    if (ready) pendingSelectRef.current = null;
+    setRfNodes((prev) => buildFlowNodes(prev, ready));
   }, [buildFlowNodes]);
 
   useEffect(() => {
@@ -1033,6 +1042,91 @@ function CanvasInner({
     ? data.nodes.find((n) => n.id === fullscreenNodeId && (n.kind === 'html' || n.kind === 'artifact'))
     : null;
 
+  // Selection commands (T-049); every change goes through onChange, so each is one undo step.
+  const selectedFlowIds = rfNodes.filter((n) => n.selected).map((n) => n.id);
+  const selectAfterChange = (ids: Set<string>) => {
+    pendingSelectRef.current = ids;
+    setSelectedFlowId([...ids][0] ?? null);
+  };
+  const selectFlow = (ids: Set<string>) => {
+    setRfNodes((prev) => prev.map((item) => ({ ...item, selected: ids.has(item.id) })));
+    if (!ids.size) setSelectedFlowId(null);
+  };
+  const selectedNodeIds = () => new Set(selectedFlowIds.filter((id) => !id.startsWith('page:')));
+  useSelectionCommands({
+    enabled: canEdit,
+    hasSelection: selectedFlowIds.length > 0,
+    selectAll: () => {
+      // Inside a selected page frame: its nodes; otherwise every node.
+      const cur = dataRef.current;
+      const page = selectedFlowIds.length === 1 && selectedFlowIds[0]!.startsWith('page:')
+        ? cur.pages.find((p) => `page:${p.id}` === selectedFlowIds[0])
+        : undefined;
+      selectFlow(new Set(cur.nodes.filter((n) => !page || isNodeInsidePage(n, page)).map((n) => n.id)));
+    },
+    clear: () => selectFlow(new Set()),
+    remove: () => {
+      const cur = dataRef.current;
+      const ids = new Set(selectedFlowIds);
+      onChange(
+        {
+          ...cur,
+          pages: cur.pages.filter((p) => !ids.has(`page:${p.id}`)),
+          nodes: cur.nodes.filter((n) => !ids.has(n.id)),
+          edges: cur.edges.filter((e) => !ids.has(e.source) && !ids.has(e.target)),
+        },
+        { checkpoint: true, message: `Deleted ${ids.size} item${ids.size === 1 ? '' : 's'}` },
+      );
+      selectFlow(new Set());
+    },
+    duplicate: () => {
+      const cur = dataRef.current;
+      const ids = selectedNodeIds();
+      const copies = freshCopies(cur.nodes.filter((n) => ids.has(n.id)), cur.nodes.map((n) => n.id), 32, 32);
+      if (!copies.length) return;
+      selectAfterChange(new Set(copies.map((n) => n.id)));
+      onChange({ ...cur, nodes: [...cur.nodes, ...copies] }, { checkpoint: true, message: `Duplicated ${copies.length} node${copies.length === 1 ? '' : 's'}` });
+    },
+    nudge: (dx, dy) => {
+      const cur = dataRef.current;
+      const ids = selectedNodeIds();
+      if (!ids.size) return;
+      onChange({ ...cur, nodes: cur.nodes.map((n) => (ids.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) });
+    },
+    step: (dir) => {
+      const nodes = dataRef.current.nodes;
+      if (!nodes.length) return;
+      const at = nodes.findIndex((n) => n.id === selectedFlowIds[selectedFlowIds.length - 1]);
+      const next = nodes[(at + dir + nodes.length) % nodes.length]!;
+      selectFlow(new Set([next.id]));
+      setSelectedFlowId(next.id);
+      rf.setCenter(next.x + next.width / 2, next.y + next.height / 2, { zoom: rf.getZoom(), duration: 200 });
+    },
+    reorder: (dir) => {
+      const cur = dataRef.current;
+      onChange({ ...cur, nodes: shiftOrder(cur.nodes, selectedNodeIds(), dir) });
+    },
+    copy: (dt) => {
+      const ids = selectedNodeIds();
+      const nodes = dataRef.current.nodes.filter((n) => ids.has(n.id));
+      if (!nodes.length) return false;
+      const text = nodes
+        .map((n) => [n.title, 'content' in n ? n.content : 'url' in n ? n.url : ''].filter(Boolean).join('\n'))
+        .join('\n\n');
+      writeClip(dt, 'canvas-nodes', nodes, text);
+      return true;
+    },
+    paste: (dt) => {
+      const items = readClip(dt, 'canvas-nodes', CanvasNodeSchema);
+      if (!items) return false;
+      const cur = dataRef.current;
+      const copies = freshCopies(items, cur.nodes.map((n) => n.id), 32, 32);
+      selectAfterChange(new Set(copies.map((n) => n.id)));
+      onChange({ ...cur, nodes: [...cur.nodes, ...copies] }, { checkpoint: true, message: `Pasted ${copies.length} node${copies.length === 1 ? '' : 's'}` });
+      return true;
+    },
+  });
+
   const selectedPage =
     selectedFlowId?.startsWith('page:')
       ? data.pages.find((p) => p.id === selectedFlowId.slice(5)) ?? null
@@ -1340,6 +1434,7 @@ function CanvasInner({
           nodeTypes={NODE_TYPES}
           onNodesChange={onNodesChange}
           onSelectionChange={handleSelectionChange}
+          disableKeyboardA11y
           onNodeContextMenu={(e, node) => {
             e.preventDefault();
             e.stopPropagation();

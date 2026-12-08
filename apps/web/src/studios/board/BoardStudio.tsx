@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BoardCardSchema } from '@afa/shared';
+import { freshCopies, readClip, writeClip } from '../../lib/clipboard.js';
+import { useSelectionCommands } from '../../lib/selectionKeys.js';
 import type {
   BoardCard,
   BoardColumn,
@@ -468,6 +471,54 @@ export function BoardStudio({
     if (selectedCardId === cardId) selectCard(null);
     if (editingCard?.id === cardId) setEditingCard(null);
   };
+
+  // Selection commands (T-049). Cards are selected one at a time and have no position, so select
+  // all, nudge and stacking order do not apply; new cards go to the end of their column.
+  const columnOrder = (cards: BoardCard[]) =>
+    data.columns.flatMap((col) => cards.filter((c) => c.columnId === col.id).sort((a, b) => a.order - b.order));
+  const placeCopies = (items: BoardCard[]) => {
+    const cols = new Set(data.columns.map((c) => c.id));
+    const fallback = selectedCard?.columnId ?? data.columns[0]?.id;
+    const counts = new Map<string, number>();
+    return freshCopies(items, data.cards.map((c) => c.id)).flatMap((c) => {
+      const columnId = cols.has(c.columnId) ? c.columnId : fallback;
+      if (!columnId) return [];
+      const order = (counts.get(columnId) ?? data.cards.filter((x) => x.columnId === columnId).length);
+      counts.set(columnId, order + 1);
+      return [{ ...c, columnId, order }];
+    });
+  };
+  const addCopies = (copies: BoardCard[], message: string) => {
+    if (!copies.length) return;
+    onChange({ ...data, cards: [...data.cards, ...copies] }, { checkpoint: true, message });
+    selectCard(copies[0]!);
+  };
+  useSelectionCommands({
+    enabled: canEdit && !editingCard,
+    hasSelection: Boolean(selectedCard),
+    clear: () => selectCard(null),
+    remove: () => selectedCard && deleteCard(selectedCard.id),
+    duplicate: () => selectedCard && addCopies(placeCopies([selectedCard]), `Duplicated "${selectedCard.title}"`),
+    step: (dir) => {
+      const ordered = columnOrder(filteredCards);
+      if (!ordered.length) return;
+      const at = ordered.findIndex((c) => c.id === selectedCardId);
+      const next = ordered[(at + dir + ordered.length) % ordered.length]!;
+      selectCard(next);
+      document.getElementById(`board-card-${next.id}`)?.scrollIntoView({ block: 'nearest' });
+    },
+    copy: (dt) => {
+      if (!selectedCard) return false;
+      writeClip(dt, 'board-cards', [selectedCard], [selectedCard.title, selectedCard.description].filter(Boolean).join('\n\n'));
+      return true;
+    },
+    paste: (dt) => {
+      const items = readClip(dt, 'board-cards', BoardCardSchema);
+      if (!items) return false;
+      addCopies(placeCopies(items), `Pasted ${items.length} card${items.length === 1 ? '' : 's'}`);
+      return true;
+    },
+  });
 
   const buildMenuItems = (card: BoardCard): ContextMenuEntry[] => [
     {

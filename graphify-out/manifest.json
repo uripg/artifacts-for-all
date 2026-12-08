@@ -240,15 +240,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/board/BoardStudio.tsx": {
-    "mtime": 1796691912.4016864,
-    "seen": 1796692510.3520088,
-    "ast_hash": "ccd8fa96be54b51a13022caf2ddbced1",
+    "mtime": 1796704041.9643073,
+    "seen": 1796704258.8534393,
+    "ast_hash": "cbc6c37440eaebde5d94fbb49a34c5c1",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/CanvasStudio.tsx": {
-    "mtime": 1796699744.6760287,
-    "seen": 1796699964.6780965,
-    "ast_hash": "7eb3730d813c9e8c76d40ac60299ea17",
+    "mtime": 1796704126.7908635,
+    "seen": 1796704258.8534403,
+    "ast_hash": "1cfca0b7614208b453faf59f59be86d0",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/CodeNode.tsx": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/SlidesStudio.tsx": {
-    "mtime": 1796702777.0003424,
-    "seen": 1796702945.0730028,
-    "ast_hash": "632a1e8f18249d209ea3fd7354adfb0c",
+    "mtime": 1796704026.542388,
+    "seen": 1796704258.853823,
+    "ast_hash": "164b29c2578e24f1465475a79e3b81dd",
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/exportPptx.ts": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/hotkeys.ts": {
-    "mtime": 1796703394.0377634,
-    "seen": 1796703541.3444166,
-    "ast_hash": "07ae237bdc682fbbfdbf18a630383cc8",
+    "mtime": 1796703977.2146468,
+    "seen": 1796704258.8531606,
+    "ast_hash": "17c2478ec275461809122dfced21555a",
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/keyBridge.test.ts": {
@@ -1101,6 +1101,24 @@
     "mtime": 1796703565.5278323,
     "seen": 1796703893.7370305,
     "ast_hash": "b6d22884752f44e6f7769ea98ae829ce",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/__tests__/clipboard.test.ts": {
+    "mtime": 1796704057.3122268,
+    "seen": 1796704258.8530393,
+    "ast_hash": "d8dac7e099765a755c5ba5cc780cd5f3",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/clipboard.ts": {
+    "mtime": 1796704009.0624797,
+    "seen": 1796704258.853138,
+    "ast_hash": "11895e73ac628b26cd3a5fab00c6f9d2",
+    "semantic_hash": ""
+  },
+  "apps/web/src/lib/selectionKeys.ts": {
+    "mtime": 1796703977.183647,
+    "seen": 1796704258.8532522,
+    "ast_hash": "395e8063cdbbe69be382be2d062e5049",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

@@ -14,6 +14,23 @@ const definitions = {
   'edit.undo': { hotkey: 'Mod+Z', meta: { name: 'Undo', group: 'Edit' } },
   'edit.redo': { hotkey: 'Mod+Shift+Z', meta: { name: 'Redo', group: 'Edit' } },
   'edit.redoAlt': { hotkey: 'Mod+Y', meta: { name: 'Redo (alternative)', group: 'Edit' } },
+  'sel.all': { hotkey: 'Mod+A', meta: { name: 'Select all', group: 'Selection' } },
+  'sel.clear': { hotkey: 'Escape', meta: { name: 'Clear the selection', group: 'Selection' } },
+  'sel.delete': { hotkey: 'Delete', meta: { name: 'Delete the selection', group: 'Selection' } },
+  'sel.deleteAlt': { hotkey: 'Backspace', meta: { name: 'Delete the selection (alternative)', group: 'Selection' } },
+  'sel.duplicate': { hotkey: 'Mod+D', meta: { name: 'Duplicate', group: 'Selection' } },
+  'sel.up': { hotkey: 'ArrowUp', meta: { name: 'Nudge up', group: 'Selection' } },
+  'sel.down': { hotkey: 'ArrowDown', meta: { name: 'Nudge down', group: 'Selection' } },
+  'sel.left': { hotkey: 'ArrowLeft', meta: { name: 'Nudge left', group: 'Selection' } },
+  'sel.right': { hotkey: 'ArrowRight', meta: { name: 'Nudge right', group: 'Selection' } },
+  'sel.upBig': { hotkey: 'Shift+ArrowUp', meta: { name: 'Nudge up 10', group: 'Selection' } },
+  'sel.downBig': { hotkey: 'Shift+ArrowDown', meta: { name: 'Nudge down 10', group: 'Selection' } },
+  'sel.leftBig': { hotkey: 'Shift+ArrowLeft', meta: { name: 'Nudge left 10', group: 'Selection' } },
+  'sel.rightBig': { hotkey: 'Shift+ArrowRight', meta: { name: 'Nudge right 10', group: 'Selection' } },
+  'sel.next': { hotkey: 'Tab', meta: { name: 'Select the next item', group: 'Selection' } },
+  'sel.prev': { hotkey: 'Shift+Tab', meta: { name: 'Select the previous item', group: 'Selection' } },
+  'sel.forward': { hotkey: 'Mod+[BracketRight]', meta: { name: 'Bring forward', group: 'Selection' } },
+  'sel.backward': { hotkey: 'Mod+[BracketLeft]', meta: { name: 'Send backward', group: 'Selection' } },
 } as const;
 // shortcut: defineAppHotkeys validates its input only on TypeScript 6+; this repo is on TS 5, so the
 // check is skipped with a cast (keys and bindings stay typed). Drop the cast after upgrading TypeScript.

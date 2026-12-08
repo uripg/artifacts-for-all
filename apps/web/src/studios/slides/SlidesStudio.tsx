@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SlideElementSchema } from '@afa/shared';
+import { freshCopies, readClip, shiftOrder, writeClip } from '../../lib/clipboard.js';
+import { useSelectionCommands } from '../../lib/selectionKeys.js';
 import type {
   CommentAnchor,
   PeerPresence,
@@ -922,6 +925,46 @@ export function SlidesStudio({
     );
     handleSelectElement(null);
   };
+
+  // Selection commands (T-049). Slides select one element at a time, so there is no select all;
+  // positions are percents of the slide, and one nudge step is 0.1% (about a pixel).
+  const selEl = selectedElId ? activeSlide.elements.find((e) => e.id === selectedElId) ?? null : null;
+  const clampPct = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
+  useSelectionCommands({
+    enabled: canEdit && !presenterOpen,
+    hasSelection: Boolean(selEl),
+    clear: () => handleSelectElement(null),
+    remove: () => selEl && deleteElement(selEl.id),
+    duplicate: () => selEl && duplicateElement(selEl.id),
+    nudge: (dx, dy) =>
+      selEl &&
+      updateSlide({
+        ...activeSlide,
+        elements: activeSlide.elements.map((e) =>
+          e.id === selEl.id ? { ...e, x: clampPct(e.x + dx * 0.1), y: clampPct(e.y + dy * 0.1) } : e,
+        ),
+      }),
+    step: (dir) => {
+      const els = activeSlide.elements;
+      if (!els.length) return;
+      const at = els.findIndex((e) => e.id === selectedElId);
+      handleSelectElement(els[(at + dir + els.length) % els.length]!.id);
+    },
+    reorder: (dir) => selEl && updateSlide({ ...activeSlide, elements: shiftOrder(activeSlide.elements, new Set([selEl.id]), dir) }),
+    copy: (dt) => {
+      if (!selEl) return false;
+      writeClip(dt, 'slide-elements', [selEl], getElementText(selEl));
+      return true;
+    },
+    paste: (dt) => {
+      const items = readClip(dt, 'slide-elements', SlideElementSchema);
+      if (!items) return false;
+      const copies = freshCopies(items, activeSlide.elements.map((e) => e.id), 4, 4).map((e) => ({ ...e, x: clampPct(e.x), y: clampPct(e.y) }));
+      updateSlide({ ...activeSlide, elements: [...activeSlide.elements, ...copies] }, true);
+      handleSelectElement(copies[0]!.id);
+      return true;
+    },
+  });
 
   const buildSlidesMenuItems = (): ContextMenuEntry[] => {
     if (!contextMenu) return [];
