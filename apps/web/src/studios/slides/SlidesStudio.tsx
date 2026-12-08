@@ -62,7 +62,7 @@ import {
 import { uploadAsset } from '../../lib/api.js';
 import { resolveClientSandboxOrigin } from '../../lib/origin.js';
 import { withRenderToken } from '../../lib/renderToken.js';
-import { pickedAnchor, usePicker, type Picked } from '../../lib/picker.js';
+import { editSource, pickedAnchor, useEditInPlace, usePicker, type InPlaceMessage, type Picked } from '../../lib/picker.js';
 
 interface SlidesStudioProps {
   artifactId: string;
@@ -219,6 +219,7 @@ function SlideStage({
   onBringElementFront,
   onDeleteElement,
   onPickElement,
+  onEditInPlace,
 }: {
   artifactId: string;
   slide: SlideItem;
@@ -238,11 +239,14 @@ function SlideStage({
   onBringElementFront?: (elId: string) => void;
   onDeleteElement?: (elId: string) => void;
   onPickElement?: (picked: Picked) => void;
+  onEditInPlace?: (m: InPlaceMessage) => string | null;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const htmlFrameRef = useRef<HTMLIFrameElement>(null);
   const onPicked = useCallback((p: Picked) => onPickElement?.(p), [onPickElement]);
   const picker = usePicker(htmlFrameRef, onPicked);
+  const onInPlace = useCallback((m: InPlaceMessage) => onEditInPlace?.(m) ?? 'Editing is off.', [onEditInPlace]);
+  const inPlace = useEditInPlace(htmlFrameRef, onInPlace);
   const [editingElId, setEditingElId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
 
@@ -348,6 +352,19 @@ function SlideStage({
           className="h-full w-full border-0"
         />
         {renderRemoteCursors()}
+        {editable && onEditInPlace && (
+          <Button
+            type="button"
+            variant={inPlace.active ? 'secondary' : 'outline'}
+            size="icon-sm"
+            aria-pressed={inPlace.active}
+            onClick={() => inPlace.setEditing(!inPlace.active)}
+            className="absolute top-2 right-12 z-40"
+            title={inPlace.active ? 'Done editing text' : 'Edit text on the slide'}
+          >
+            <Pencil />
+          </Button>
+        )}
         {onPickElement && (
           <Button
             type="button"
@@ -1485,6 +1502,16 @@ export function SlidesStudio({
               sandboxOrigin={sandboxOrigin}
               editable={canEdit}
               onPickElement={(p) => onSelectionAnchorRef.current?.({ slideId: activeSlide.id, ...pickedAnchor(p) })}
+              onEditInPlace={(m) => {
+                if (typeof activeSlide.html !== 'string') return 'This slide has no HTML.';
+                const res = editSource(activeSlide.html, `slide-${activeSlide.id}`, m);
+                if (!res.ok) return res.error;
+                onChange(
+                  { ...data, slides: slides.map((s) => (s.id === activeSlide.id ? { ...s, html: res.text } : s)) },
+                  { checkpoint: true, message: `Edited <${m.tag}> on slide ${safeIdx + 1} in place` },
+                );
+                return null;
+              }}
               selectedElementId={selectedElId}
               peers={peers}
               onSelectElement={handleSelectElement}

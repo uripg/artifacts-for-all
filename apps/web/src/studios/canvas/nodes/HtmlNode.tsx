@@ -2,10 +2,11 @@ import { useCallback, useRef, useState } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import type { HtmlViewport } from '@afa/shared';
 import { withRenderToken } from '../../../lib/renderToken.js';
-import { usePicker, type Picked } from '../../../lib/picker.js';
+import { usePicker, useEditInPlace, type InPlaceMessage, type Picked } from '../../../lib/picker.js';
 import {
   Code2Icon,
   CrosshairIcon,
+  PencilIcon,
   Maximize2Icon,
   MonitorIcon,
   MousePointerClickIcon,
@@ -30,6 +31,7 @@ export interface HtmlNodeData extends Record<string, unknown> {
   onChangeViewport: (nodeId: string, viewport: HtmlViewport, width: number, height: number) => void;
   onDeleteNode: (nodeId: string) => void;
   onPick?: (nodeId: string, picked: Picked) => void;
+  onEditInPlace?: (nodeId: string, m: InPlaceMessage) => string | null;
 }
 
 function hashString(str: string): string {
@@ -46,6 +48,8 @@ export function HtmlNode({ data, selected }: NodeProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const onPicked = useCallback((p: Picked) => d.onPick?.(d.nodeId, p), [d]);
   const picker = usePicker(iframeRef, onPicked);
+  const onInPlace = useCallback((m: InPlaceMessage) => d.onEditInPlace?.(d.nodeId, m) ?? 'Editing is off.', [d]);
+  const inPlace = useEditInPlace(iframeRef, onInPlace);
 
   const iframeSrc = withRenderToken(
     `${d.sandboxOrigin}/render/${d.artifactId}/${encodeURIComponent(d.nodeId)}?h=${hashString(d.html)}`,
@@ -115,6 +119,23 @@ export function HtmlNode({ data, selected }: NodeProps) {
                 <SmartphoneIcon />
               </Button>
             </>
+          )}
+
+          {d.canEdit && d.onEditInPlace && (
+            <Button
+              type="button"
+              variant={inPlace.active ? 'secondary' : 'ghost'}
+              size="icon-xs"
+              aria-pressed={inPlace.active}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!inPlace.active) setInteract(true);
+                inPlace.setEditing(!inPlace.active);
+              }}
+              title={inPlace.active ? 'Done editing text' : 'Edit text on the page'}
+            >
+              <PencilIcon />
+            </Button>
           )}
 
           {d.onPick && (

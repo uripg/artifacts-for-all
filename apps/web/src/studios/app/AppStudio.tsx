@@ -6,11 +6,12 @@ import type {
   CommentAnchor,
   PeerPresence,
 } from '@afa/shared';
-import { pickedAnchor } from '../../lib/picker.js';
+import { editSource, pickedAnchor, useEditInPlace, type InPlaceMessage } from '../../lib/picker.js';
 import {
   Code2Icon,
   CopyIcon,
   CrosshairIcon,
+  PencilIcon,
   EyeIcon,
   FileCode2Icon,
   LaptopIcon,
@@ -244,6 +245,22 @@ export function AppStudio({
     });
   }, [subscribeRoom]);
 
+  // Edit in place: the change lands on the element's source lines as a new version.
+  const onInPlace = useCallback(
+    (m: InPlaceMessage) => {
+      const path = m.loc.replace(/:L\d+-L\d+$/, '');
+      const idx = data.files.findIndex((f) => f.path.replace(/^\.\//, '') === path.replace(/^\.\//, ''));
+      if (idx < 0) return 'That element is not in this app\'s files; reload and try again.';
+      const res = editSource(data.files[idx]!.content, path, m);
+      if (!res.ok) return res.error;
+      const files = data.files.map((f, i) => (i === idx ? { ...f, content: res.text } : f));
+      onChange({ ...data, files }, { checkpoint: true, message: `Edited <${m.tag}> in ${path} in place` });
+      return null;
+    },
+    [data, onChange],
+  );
+  const inPlace = useEditInPlace(iframeRef, onInPlace);
+
   const sendPickerToIframe = useCallback((enabled: boolean) => {
     setPickerActive(enabled);
     iframeRef.current?.contentWindow?.postMessage(
@@ -460,6 +477,19 @@ export function AppStudio({
             <CrosshairIcon data-icon="inline-start" />
             {pickerActive ? 'Click an element...' : 'Pick Element'}
           </Button>
+          {canEdit && (
+            <Button
+              type="button"
+              variant={inPlace.active ? 'default' : 'outline'}
+              size="sm"
+              aria-pressed={inPlace.active}
+              onClick={() => inPlace.setEditing(!inPlace.active)}
+              title="Click text on the page to retype it, or change its colour and size"
+            >
+              <PencilIcon data-icon="inline-start" />
+              {inPlace.active ? 'Done editing' : 'Edit text'}
+            </Button>
+          )}
 
           <Button
             type="button"

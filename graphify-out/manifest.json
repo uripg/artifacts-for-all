@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/app/AppStudio.tsx": {
-    "mtime": 1796699170.4801047,
-    "seen": 1796699220.2333527,
-    "ast_hash": "7ff33cd0114490497b69660ba90bca3c",
+    "mtime": 1796699744.3850303,
+    "seen": 1796699964.6780736,
+    "ast_hash": "6a07608c803e26e7f1b5e932afa24518",
     "semantic_hash": ""
   },
   "apps/web/src/studios/board/BoardStudio.tsx": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/CanvasStudio.tsx": {
-    "mtime": 1796699009.7559764,
-    "seen": 1796699220.233381,
-    "ast_hash": "5411a9b73c2d041f07aeae7ad8040fea",
+    "mtime": 1796699744.6760287,
+    "seen": 1796699964.6780965,
+    "ast_hash": "7eb3730d813c9e8c76d40ac60299ea17",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/CodeNode.tsx": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/HtmlNode.tsx": {
-    "mtime": 1796698999.8200305,
-    "seen": 1796699220.2334414,
-    "ast_hash": "01c9809a10dde349edfa62175b49095f",
+    "mtime": 1796699744.5620294,
+    "seen": 1796699964.6781409,
+    "ast_hash": "11566c393f29faaff15c22eefce86377",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/ImageNode.tsx": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/SlidesStudio.tsx": {
-    "mtime": 1796699010.1039743,
-    "seen": 1796699220.2338316,
-    "ast_hash": "726cfdeb0993ba709faf29189e9d040c",
+    "mtime": 1796699744.9500272,
+    "seen": 1796699964.6784883,
+    "ast_hash": "1d4f3c4d753a26a47234ec9309e60033",
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/exportPptx.ts": {
@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "apps/web/vite.config.ts": {
-    "mtime": 1796671046.119839,
-    "seen": 1796674716.9261532,
-    "ast_hash": "7d94ad5f92c3a35e3b2beddedb757b55",
+    "mtime": 1796699934.6270187,
+    "seen": 1796699964.6785645,
+    "ast_hash": "411d17658990ff2c03862353afb3fdb6",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/worker.test.ts": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
-    "mtime": 1796698980.3701365,
-    "seen": 1796699220.2347682,
-    "ast_hash": "8f0302ee2ffb1b3dc8413cb7beef19a7",
+    "mtime": 1796699848.591476,
+    "seen": 1796699964.6792886,
+    "ast_hash": "e64a0a505235dcbff2d943fa27d59caa",
     "semantic_hash": ""
   },
   "apps/web/worker/types.ts": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/index.ts": {
-    "mtime": 1796697058.3888602,
-    "seen": 1796697131.7508996,
-    "ast_hash": "a800bbff67a2848345ec9f565e9344d5",
+    "mtime": 1796699677.9273844,
+    "seen": 1796699964.6795905,
+    "ast_hash": "68113075c7e64592325ed84a76c34cca",
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/picker.ts": {
-    "mtime": 1796698992.382071,
-    "seen": 1796699220.233153,
-    "ast_hash": "129846e942195c4aeb3d5bafd00c2940",
+    "mtime": 1796699848.7204752,
+    "seen": 1796699964.6779022,
+    "ast_hash": "90ef1c645e1223bd457c637cfe9373fc",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/patch-range.test.ts": {
@@ -903,6 +903,24 @@
     "mtime": 1796699423.7427423,
     "seen": 1796699618.8799233,
     "ast_hash": "81a44d898a1eea40a97e8e2414954947",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/edit-in-place.test.ts": {
+    "mtime": 1796699810.5316782,
+    "seen": 1796699964.6788108,
+    "ast_hash": "5da80d178ec0bee4c03c8a1aa089b458",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/__tests__/inPlace.test.ts": {
+    "mtime": 1796699677.9533842,
+    "seen": 1796699964.679473,
+    "ast_hash": "b1f05e78a9c39009f61aa859780ef0b5",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/inPlace.ts": {
+    "mtime": 1796699677.8623848,
+    "seen": 1796699964.6795886,
+    "ast_hash": "f6cfc7aeddf17e66510c904100772419",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

@@ -103,13 +103,153 @@ const PICKER_JS = `
   }, true);
 `;
 
-// Canvas HTML nodes and HTML slides get only the picker (no console or page runtime).
+const EDIT_JS = `
+  // Edit in place: retype one stamped element's text, or its colour and size. The host maps the
+  // change onto the element's source lines and saves it as a new version.
+  var editing = false;
+  var current = null;
+  var before = null;
+  var bar = null;
+  var noteEl = null;
+  function note(msg) {
+    if (!noteEl) {
+      noteEl = document.createElement('div');
+      noteEl.setAttribute('data-afa-picker', '1');
+      noteEl.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:360px;padding:8px 10px;border-radius:8px;background:#111;color:#fff;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)';
+      (document.body || document.documentElement).appendChild(noteEl);
+    }
+    noteEl.textContent = msg;
+    noteEl.style.display = 'block';
+    clearTimeout(noteEl._t);
+    noteEl._t = setTimeout(function() { noteEl.style.display = 'none'; }, 5000);
+  }
+  function toHex(c) {
+    var m = String(c).match(/\\d+/g);
+    if (!m || m.length < 3) return '#000000';
+    return '#' + m.slice(0, 3).map(function(n) { return ('0' + Number(n).toString(16)).slice(-2); }).join('');
+  }
+  function closeBar() { if (bar) { bar.remove(); bar = null; } }
+  function finish(save) {
+    if (!current) return;
+    var el = current;
+    current = null;
+    el.removeAttribute('contenteditable');
+    closeBar();
+    if (!save) {
+      el.innerHTML = before.html;
+      el.style.color = before.color;
+      el.style.fontSize = before.fontSize;
+      return;
+    }
+    var style = {};
+    if (el.style.color !== before.color) style.color = toHex(el.style.color);
+    if (el.style.fontSize !== before.fontSize) style['font-size'] = el.style.fontSize;
+    if (el.textContent === before.text && !Object.keys(style).length) return;
+    send({
+      kind: 'edited',
+      loc: el.getAttribute('data-pk-loc'),
+      tag: el.tagName.toLowerCase(),
+      oldHtml: before.html,
+      oldText: before.text,
+      newText: el.textContent,
+      style: style
+    });
+  }
+  function button(label, title, fn) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.title = title;
+    b.style.cssText = 'all:unset;cursor:pointer;padding:2px 7px;border-radius:5px;background:#222;color:#fff';
+    b.addEventListener('mousedown', function(ev) { ev.preventDefault(); });
+    b.addEventListener('click', function(ev) { ev.preventDefault(); ev.stopPropagation(); fn(); });
+    return b;
+  }
+  function openEditor(el) {
+    if (el.children.length) {
+      note('This text spans several elements, so it cannot be retyped here; edit the source or ask the agent.');
+      return;
+    }
+    var cs = getComputedStyle(el);
+    before = { html: el.innerHTML, text: el.textContent, color: el.style.color, fontSize: el.style.fontSize };
+    current = el;
+    try { el.setAttribute('contenteditable', 'plaintext-only'); } catch (e) { el.setAttribute('contenteditable', 'true'); }
+    if (el.contentEditable !== 'plaintext-only') el.setAttribute('contenteditable', 'true');
+    el.focus();
+    if (hoverBox) hoverBox.style.display = 'none';
+    bar = document.createElement('div');
+    bar.setAttribute('data-afa-picker', '1');
+    var r = el.getBoundingClientRect();
+    bar.style.cssText = 'position:fixed;z-index:2147483647;display:flex;gap:4px;align-items:center;padding:4px;border-radius:8px;background:#111;color:#fff;font:12px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)';
+    bar.style.left = Math.max(4, r.left) + 'px';
+    bar.style.top = Math.max(4, r.top - 36) + 'px';
+    var color = document.createElement('input');
+    color.type = 'color';
+    color.title = 'Text colour';
+    color.value = toHex(cs.color);
+    color.style.cssText = 'width:24px;height:20px;border:0;padding:0;background:none;cursor:pointer';
+    color.addEventListener('input', function() { el.style.color = color.value; });
+    var size = function(f) { el.style.fontSize = Math.max(6, Math.round(parseFloat(getComputedStyle(el).fontSize) * f)) + 'px'; };
+    bar.appendChild(color);
+    bar.appendChild(button('A−', 'Smaller', function() { size(1 / 1.1); }));
+    bar.appendChild(button('A+', 'Larger', function() { size(1.1); }));
+    bar.appendChild(button('Save', 'Save (Enter)', function() { finish(true); }));
+    bar.appendChild(button('Cancel', 'Cancel (Esc)', function() { finish(false); }));
+    (document.body || document.documentElement).appendChild(bar);
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev && ev.data;
+    if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
+    if (d.kind === 'set-edit') {
+      editing = Boolean(d.enabled);
+      if (!editing) { finish(false); if (hoverBox) hoverBox.style.display = 'none'; }
+      document.documentElement.style.cursor = editing ? 'text' : '';
+    } else if (d.kind === 'edit-result' && !d.ok) {
+      note(String(d.error || 'Could not save that edit.'));
+    }
+  });
+  document.addEventListener('mousemove', function(ev) {
+    if (!editing || current || picking) return;
+    var t = ev.target && ev.target.closest ? ev.target.closest('[data-pk-loc]') : null;
+    var box = ensureBox();
+    if (!t) { box.style.display = 'none'; return; }
+    var rect = t.getBoundingClientRect();
+    box.style.display = 'block';
+    box.style.left = rect.left + 'px';
+    box.style.top = rect.top + 'px';
+    box.style.width = rect.width + 'px';
+    box.style.height = rect.height + 'px';
+  }, true);
+  document.addEventListener('click', function(ev) {
+    if (!editing || picking) return;
+    if (bar && bar.contains(ev.target)) return;
+    if (current) {
+      if (!current.contains(ev.target)) finish(true);
+      return;
+    }
+    var t = ev.target && ev.target.closest ? ev.target.closest('[data-pk-loc]') : null;
+    if (!t) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    openEditor(t);
+  }, true);
+  document.addEventListener('keydown', function(ev) {
+    if (!current) return;
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); finish(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+  }, true);
+  // A save reloads the frame; the host answers this with the mode it is in.
+  send({ kind: 'ready' });
+`;
+
+// Canvas HTML nodes and HTML slides get only the picker and editing (no console or page runtime).
 const PICKER_BRIDGE = `<script>
 (function() {
   function send(payload) {
     try { window.parent.postMessage(Object.assign({ source: 'afa-app-sandbox' }, payload), '*'); } catch {}
   }
 ${PICKER_JS}
+${EDIT_JS}
 })();
 </script>`;
 
@@ -246,6 +386,7 @@ function buildAppHtml(
   });
 
 ${PICKER_JS}
+${EDIT_JS}
 })();
 </script>`;
 

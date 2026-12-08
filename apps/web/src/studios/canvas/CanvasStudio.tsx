@@ -81,7 +81,7 @@ import { MarkdownNode } from './nodes/MarkdownNode.js';
 import { CodeNode } from './nodes/CodeNode.js';
 import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
 import { DotIcon } from '@/components/brand/dots';
-import { pickedAnchor, type Picked } from '../../lib/picker.js';
+import { editSource, pickedAnchor, type InPlaceMessage, type Picked } from '../../lib/picker.js';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -438,6 +438,18 @@ function CanvasInner({
                 onDeleteNode: handleDeleteNode,
                 onPick: (nodeId: string, p: Picked) =>
                   onSelectionAnchorRef.current?.({ nodeId, ...pickedAnchor(p) }),
+                onEditInPlace: (nodeId: string, m: InPlaceMessage) => {
+                  const cur = dataRef.current;
+                  const node = cur.nodes.find((x) => x.id === nodeId && x.kind === 'html');
+                  if (!node || node.kind !== 'html') return 'That node is gone; reload and try again.';
+                  const res = editSource(node.html, `node-${nodeId}`, m);
+                  if (!res.ok) return res.error;
+                  onChange(
+                    { ...cur, nodes: cur.nodes.map((x) => (x.id === nodeId && x.kind === 'html' ? { ...x, html: res.text } : x)) },
+                    { checkpoint: true, message: `Edited <${m.tag}> in ${node.title || 'HTML node'} in place` },
+                  );
+                  return null;
+                },
               },
             };
           case 'image':

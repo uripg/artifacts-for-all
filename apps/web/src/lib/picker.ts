@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { parseLoc, type CommentAnchor } from '@afa/shared';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { applyInPlaceEdit, parseLoc, type CommentAnchor } from '@afa/shared';
 
 export interface Picked {
   selector: string;
@@ -35,6 +35,69 @@ export function usePicker(iframeRef: RefObject<HTMLIFrameElement | null>, onPick
     [iframeRef],
   );
   return { active, setPicking };
+}
+
+export interface InPlaceMessage {
+  loc: string;
+  tag: string;
+  oldHtml: string;
+  oldText: string;
+  newText: string;
+  style: Record<string, string>;
+}
+
+// Edit-in-place mode for one iframe. onEdited saves the change and returns an error to show on
+// the page, or null; the page shows refusals itself.
+export function useEditInPlace(
+  iframeRef: RefObject<HTMLIFrameElement | null>,
+  onEdited: (m: InPlaceMessage) => string | null,
+) {
+  const [active, setActive] = useState(false);
+  const activeRef = useRef(false);
+  activeRef.current = active;
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== iframeRef.current?.contentWindow) return;
+      const m = ev.data;
+      if (!m || typeof m !== 'object' || m.source !== 'afa-app-sandbox') return;
+      // A reloaded frame (after a save) starts with editing off: turn it back on.
+      if (m.kind === 'ready' && activeRef.current) {
+        iframeRef.current?.contentWindow?.postMessage({ source: 'afa-app-host', kind: 'set-edit', enabled: true }, '*');
+        return;
+      }
+      if (m.kind !== 'edited') return;
+      const error = onEdited({
+        loc: String(m.loc ?? ''),
+        tag: String(m.tag ?? ''),
+        oldHtml: String(m.oldHtml ?? ''),
+        oldText: String(m.oldText ?? ''),
+        newText: String(m.newText ?? ''),
+        style: m.style && typeof m.style === 'object' ? (m.style as Record<string, string>) : {},
+      });
+      iframeRef.current?.contentWindow?.postMessage({ source: 'afa-app-host', kind: 'edit-result', ok: !error, error }, '*');
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [iframeRef, onEdited]);
+  const setEditing = useCallback(
+    (enabled: boolean) => {
+      setActive(enabled);
+      iframeRef.current?.contentWindow?.postMessage({ source: 'afa-app-host', kind: 'set-edit', enabled }, '*');
+    },
+    [iframeRef],
+  );
+  return { active, setEditing };
+}
+
+// Applies an in-place edit to the source it came from; file must match the stamp's file.
+export function editSource(
+  source: string,
+  file: string,
+  m: InPlaceMessage,
+): { ok: true; text: string } | { ok: false; error: string } {
+  const loc = parseLoc(m.loc);
+  if (!loc || loc.filePath !== file) return { ok: false, error: 'That element is not in this source; reload and try again.' };
+  return applyInPlaceEdit(source, { ...m, lineStart: loc.lineStart, lineEnd: loc.lineEnd });
 }
 
 // Anchor fields for a pick: the selector (fallback) plus its source lines when stamped.
