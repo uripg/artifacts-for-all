@@ -1384,6 +1384,7 @@ async function main() {
       );
     }
     if (range && flags.base === undefined) throw new Error('--range needs --base <version>: line numbers belong to one version');
+    if (range && (flags.all || flags.file !== undefined)) throw new Error('--range names its own file and lines: drop --all and --file');
     // Shell pipes end with a newline that is not part of the replacement.
     if (replace === '-') replace = (await readStdin()).replace(/\r?\n$/, '');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/patch`, {

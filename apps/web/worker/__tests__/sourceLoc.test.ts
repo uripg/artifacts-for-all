@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stampSourceLocations } from '../lib/sourceLoc.js';
+import { stampCached, stampSourceLocations } from '../lib/sourceLoc.js';
 
 const strip = (s: string) => s.replace(/ data-pk-loc="[^"]*"/g, '');
 
@@ -38,6 +38,17 @@ describe('stampSourceLocations', () => {
   it('never lands inside an unquoted attribute value', () => {
     expect(stampSourceLocations('<a href=x/>y</a>', 'f')).toBe('<a data-pk-loc="f:L1-L1" href=x/>y</a>');
     expect(stampSourceLocations('<DIV id=a>y</DIV>', 'f')).toBe('<DIV data-pk-loc="f:L1-L1" id=a>y</DIV>');
+  });
+
+  it('stamps only the start tag lines of elements closed implicitly', () => {
+    const out = stampSourceLocations('<ul>\n<li>one\n<li>two\n</ul>', 'f');
+    expect(out).toContain('<li data-pk-loc="f:L2-L2">one');
+    expect(out).toContain('<ul data-pk-loc="f:L1-L4">');
+  });
+
+  it('re-stamps when a live edit bumps the view revision', () => {
+    expect(stampCached('t@v1r1/f', '<p>a</p>', 'f')).toContain('>a<');
+    expect(stampCached('t@v1r2/f', '<p>b</p>', 'f')).toContain('>b<');
   });
 
   it('escapes the file name', () => {

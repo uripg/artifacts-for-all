@@ -8,6 +8,8 @@ describe('range patches', () => {
     expect(parseLoc('index.html:12')).toBeNull();
     expect(replaceLines('a\nb\nc', 2, 2, 'B1\nB2')).toEqual({ ok: true, text: 'a\nB1\nB2\nc' });
     expect(replaceLines('a\nb\nc', 1, 2, '')).toEqual({ ok: true, text: 'c' });
+    expect(replaceLines('a\r\nb\r\nc', 2, 2, 'B1\nB2')).toEqual({ ok: true, text: 'a\r\nB1\r\nB2\r\nc' });
+    expect(replaceLines('a\r\nb', 2, 2, 'B')).toEqual({ ok: true, text: 'a\r\nB' });
     expect(replaceLines('a', 2, 3, 'x').ok).toBe(false);
   });
 

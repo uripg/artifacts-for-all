@@ -8,7 +8,8 @@ interface Loc {
   endLine: number;
   startOffset: number;
   endOffset: number;
-  startTag?: { startOffset: number; endOffset: number };
+  startTag?: { startLine: number; endLine: number; startOffset: number; endOffset: number };
+  endTag?: unknown;
 }
 interface Node {
   nodeName: string;
@@ -33,7 +34,10 @@ export function stampSourceLocations(html: string, file: string): string {
       // Right after "<tagname": never inside an attribute value, whatever the quoting.
       const at = tag.startOffset + 1 + node.tagName.length;
       if (html.slice(tag.startOffset + 1, at).toLowerCase() === node.tagName) {
-        inserts.push({ at, text: ` data-pk-loc="${attr(file)}:L${loc.startLine}-L${loc.endLine}"` });
+        // No end tag (void, or closed implicitly by the next element): only the start tag's lines,
+        // so a range patch from this loc never reaches into the next element.
+        const end = loc.endTag ? loc.endLine : (loc.startTag ?? loc).endLine;
+        inserts.push({ at, text: ` data-pk-loc="${attr(file)}:L${loc.startLine}-L${end}"` });
       }
     }
     for (const c of node.childNodes ?? []) walk(c);
@@ -47,7 +51,7 @@ export function stampSourceLocations(html: string, file: string): string {
   return out;
 }
 
-// Stamped HTML per pokki version (it is immutable for a version); bounded, per isolate.
+// Stamped HTML per pokki version and view revision (live edits bump the revision); bounded, per isolate.
 const cache = new Map<string, string>();
 export function stampCached(key: string, html: string, file: string): string {
   const hit = cache.get(key);

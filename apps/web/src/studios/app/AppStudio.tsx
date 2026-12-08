@@ -150,6 +150,7 @@ export function AppStudio({
 
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== iframeRef.current?.contentWindow) return;
       const msg = ev.data;
       if (!msg || typeof msg !== 'object' || msg.source !== 'afa-app-sandbox') return;
       if (msg.kind === 'console') {

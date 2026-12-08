@@ -65,7 +65,8 @@ export function useEditInPlace(
         iframeRef.current?.contentWindow?.postMessage({ source: 'afa-app-host', kind: 'set-edit', enabled: true }, '*');
         return;
       }
-      if (m.kind !== 'edited') return;
+      // Only while the person has edit mode on: the page itself must not be able to save.
+      if (m.kind !== 'edited' || !activeRef.current) return;
       const error = onEdited({
         loc: String(m.loc ?? ''),
         tag: String(m.tag ?? ''),

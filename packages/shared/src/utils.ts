@@ -131,7 +131,11 @@ export function replaceLines(
   if (start < 1 || end < start || end > lines.length) {
     return { ok: false, error: `range L${start}-L${end} is outside the file (${lines.length} lines)` };
   }
-  lines.splice(start - 1, end - start + 1, ...(replacement === '' ? [] : replacement.split('\n')));
+  // Keep a CRLF file CRLF: split lines still end in \r, so the new ones get it too (but not a last line that had none).
+  const cr = text.includes('\r\n') ? '\r' : '';
+  const rep = replacement === '' ? [] : replacement.split(/\r?\n/).map((l) => l + cr);
+  if (cr && rep.length && end === lines.length && !lines[end - 1]!.endsWith('\r')) rep[rep.length - 1] = rep.at(-1)!.slice(0, -1);
+  lines.splice(start - 1, end - start + 1, ...rep);
   return { ok: true, text: lines.join('\n') };
 }
 

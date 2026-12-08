@@ -343,6 +343,7 @@ function SlideStage({
       >
         <iframe
           ref={htmlFrameRef}
+          key={slide.html} // the frame renders the saved HTML: reload it when that changes
           src={withRenderToken(
             `${sandboxOrigin}/render/${artifactId}/${encodeURIComponent(slide.id)}`,
             artifactId,

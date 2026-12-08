@@ -61,7 +61,7 @@ const PICKER_JS = `
   }
   window.addEventListener('message', function(ev) {
     var d = ev && ev.data;
-    if (!d || d.source !== 'afa-app-host') return;
+    if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
     if (d.kind === 'set-picker') {
       picking = Boolean(d.enabled);
       if (!picking && hoverBox) hoverBox.style.display = 'none';
@@ -202,7 +202,7 @@ const EDIT_JS = `
     if (ev.source !== window.parent || !d || d.source !== 'afa-app-host') return;
     if (d.kind === 'set-edit') {
       editing = Boolean(d.enabled);
-      if (!editing) { finish(false); if (hoverBox) hoverBox.style.display = 'none'; }
+      if (!editing) { finish(true); if (hoverBox) hoverBox.style.display = 'none'; }
       document.documentElement.style.cursor = editing ? 'text' : '';
     } else if (d.kind === 'edit-result' && !d.ok) {
       note(String(d.error || 'Could not save that edit.'));
@@ -448,9 +448,11 @@ sandboxRouter.get('/render/:id/:nodeId', async (c) => {
     type: ArtifactType;
     data: unknown;
     version: number;
+    viewRev?: number;
   };
   // Source lines on every written element (data-pk-loc), so a pick knows where it lives.
-  const stamp = (html: string, file: string) => stampCached(`${id}@v${artifact.version}/${file}`, html, file);
+  const stamp = (html: string, file: string) =>
+    stampCached(`${id}@v${artifact.version}r${artifact.viewRev ?? 0}/${file}`, html, file);
 
   let rawHtml: string | null = null;
   if (artifact.type === 'canvas') {
