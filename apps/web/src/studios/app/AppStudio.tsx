@@ -348,9 +348,11 @@ export function AppStudio({
             </ToggleGroupItem>
           </ToggleGroup>
 
-          <Separator orientation="vertical" className="h-5" />
+          {/* A phone is already a phone-sized preview, so the device switch only shows on wider screens. */}
+          <Separator orientation="vertical" className="h-5 max-sm:hidden" />
 
           <ToggleGroup
+            className="max-sm:hidden"
             value={[viewport]}
             onValueChange={(vals) => {
               const v = vals[vals.length - 1] as 'desktop' | 'tablet' | 'mobile' | undefined;

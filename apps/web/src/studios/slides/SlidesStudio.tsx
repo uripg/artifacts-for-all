@@ -1381,7 +1381,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <Type data-icon="inline-start" className="text-primary" /> Text
+                  <Type data-icon="inline-start" className="text-primary" /> <span className="max-xl:sr-only">Text</span>
                 </Button>
                 <Button
                   type="button"
@@ -1399,7 +1399,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <List data-icon="inline-start" className="text-foreground" /> Bullets
+                  <List data-icon="inline-start" className="text-foreground" /> <span className="max-xl:sr-only">Bullets</span>
                 </Button>
                 <Button
                   type="button"
@@ -1418,7 +1418,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <Code data-icon="inline-start" className="text-foreground" /> Code
+                  <Code data-icon="inline-start" className="text-foreground" /> <span className="max-xl:sr-only">Code</span>
                 </Button>
                 <Button
                   type="button"
@@ -1440,7 +1440,7 @@ export function SlidesStudio({
                     })
                   }
                 >
-                  <TableIcon data-icon="inline-start" className="text-foreground" /> Table
+                  <TableIcon data-icon="inline-start" className="text-foreground" /> <span className="max-xl:sr-only">Table</span>
                 </Button>
                 <Button
                   type="button"
@@ -1450,7 +1450,7 @@ export function SlidesStudio({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <ImagePlus data-icon="inline-start" className="text-foreground" />
-                  {uploading ? 'Uploading...' : 'Media'}
+                  <span className="max-xl:sr-only">{uploading ? 'Uploading...' : 'Media'}</span>
                 </Button>
 
                 <Separator orientation="vertical" className="mx-0.5 h-4" />

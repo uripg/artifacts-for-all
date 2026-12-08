@@ -913,7 +913,8 @@ export function SheetStudio({
               className="pointer-events-none absolute z-20"
               style={{
                 left: `${Math.max(localSelection.rect.clipLeft + 4, localSelection.rect.left)}px`,
-                top: `${Math.max(8, localSelection.rect.top - 40)}px`,
+                // No room above (first rows): sit under the selection instead of over the column headers.
+                top: `${localSelection.rect.top - 40 >= localSelection.rect.clipTop ? localSelection.rect.top - 40 : localSelection.rect.top + localSelection.rect.height + 8}px`,
               }}
             >
               <SelectionActionBar className="afa-sheet-selection-actions">

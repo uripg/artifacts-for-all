@@ -267,7 +267,8 @@ body,
 
 /* Toolbars marked data-chrome step aside while the pointer rests (useIdleChrome); moving it brings them back. */
 /* Phones: a studio toolbar is one row that scrolls sideways instead of wrapping into three or four rows. */
-@media (max-width: 639px) {
+/* Phones, short landscape screens and touch tablets: one row you swipe, so the toolbar never eats the pokki. */
+@media (max-width: 639px), (max-height: 500px), (pointer: coarse) and (max-width: 1279px) {
   .afa-toolbar,
   .afa-toolbar .flex-wrap {
     flex-wrap: nowrap;
