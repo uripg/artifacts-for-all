@@ -16,7 +16,7 @@ import {
   resolveCommentIdentity,
 } from '../lib/commentIdentity.js';
 import {
-  planFor,
+  planFor, teamLimits,
   type AppData,
   type ArtifactComment,
   type ArtifactData,
@@ -769,13 +769,21 @@ export class ArtifactDO extends DurableObject<Env> {
     if (!Number.isFinite(expiresAt) || Date.now() < expiresAt) return;
 
     const id = this.getMeta('id');
-    const ownerId = this.getMeta('owner_id');
-    if (ownerId && this.env.DB) {
-      const user = await this.env.DB.prepare('SELECT plan, plan_product_id FROM user WHERE id = ?')
-        .bind(ownerId)
-        .first<{ plan: string; plan_product_id: string | null }>();
-      // The owner's plan keeps pokkis for good (per the Polar catalog): drop the expiry instead.
-      const plan = user ? planFor(await getCatalog(this.env), { plan: user.plan, productId: user.plan_product_id }) : null;
+    if (id && this.env.DB) {
+      // The current owner (D1 knows moves into workspaces) and the workspace's paid seats, if any.
+      const row = await this.env.DB.prepare(
+        `SELECT u.plan, u.plan_product_id, w.seats FROM pokkis p JOIN user u ON u.id = p.owner_id
+         LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
+      )
+        .bind(id)
+        .first<{ plan: string; plan_product_id: string | null; seats: number | null }>();
+      // A plan that keeps pokkis for good (per the Polar catalog): drop the expiry instead.
+      const catalog = row ? await getCatalog(this.env) : null;
+      const plan = !row || !catalog
+        ? null
+        : Number(row.seats) > 0
+          ? teamLimits(catalog, Number(row.seats))
+          : planFor(catalog, { plan: row.plan, productId: row.plan_product_id });
       if (plan && plan.retentionDays === null) {
         this.sql.exec('DELETE FROM meta WHERE key = ?', 'expires_at');
         return;

@@ -86,7 +86,7 @@ export async function resolveAccess(env: Env, request: Request, id: string): Pro
 // The caller's role in a workspace: 'owner' manages it; members hold a grant role.
 export async function workspaceRole(env: Env, workspaceId: string, userId: string): Promise<AccessRole | null> {
   const row = await env.DB.prepare(
-    `SELECT w.owner_id, (SELECT m.role FROM workspace_members m JOIN user u
+    `SELECT w.owner_id, (SELECT m.role FROM active_workspace_members m JOIN user u
        ON u.id = ?2 AND u.email_verified = 1 AND lower(u.email) = m.email WHERE m.workspace_id = w.id) AS role
      FROM workspaces w WHERE w.id = ?1`,
   )

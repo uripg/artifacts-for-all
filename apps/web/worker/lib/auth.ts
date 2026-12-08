@@ -1,4 +1,5 @@
 import { planFor, teamLimits, type AccountUsage, type PlanLimits, type UserProfile } from '@afa/shared';
+import { ACTIVE_WORKSPACE_SQL } from './teamBilling.js';
 import type { Env } from '../types.js';
 import { createBetterAuth, syncUserPokkiRetention } from './betterAuth.js';
 import { getCatalog } from './catalog.js';
@@ -97,19 +98,19 @@ export async function resolveAuthUser(
   return { user: mapUserRow(row), authMethod: 'session' };
 }
 
-// A pokki inside an older live canvas of the same owner does not count toward the plan cap (D-01);
-// its storage does. "Older" keeps cycles (A in B, B in A) from making every member free.
+// A sub-pokki made inside a live canvas of the same owner and scope does not count toward the plan
+// cap (D-01); its storage does. parent_id is set only at creation, so linking a pokki never frees it.
 export const TOP_LEVEL_SQL = `NOT EXISTS (
-  SELECT 1 FROM pokki_edges e JOIN pokkis par ON par.id = e.parent_id
-  WHERE e.child_id = pokkis.id AND par.owner_id = pokkis.owner_id AND par.deleted_at IS NULL
-    AND (par.created_at < pokkis.created_at OR (par.created_at = pokkis.created_at AND par.id < pokkis.id)))`;
+  SELECT 1 FROM pokkis par
+  WHERE par.id = pokkis.parent_id AND par.owner_id = pokkis.owner_id AND par.deleted_at IS NULL
+    AND par.workspace_id IS pokkis.workspace_id)`;
 
 export async function getUserUsage(env: Env, user: UserProfile): Promise<AccountUsage> {
   const now = Date.now();
   const row = await env.DB.prepare(
     `SELECT COALESCE(SUM(CASE WHEN ${TOP_LEVEL_SQL} THEN 1 ELSE 0 END), 0) AS cnt, COALESCE(SUM(storage_bytes), 0) AS bytes
      FROM pokkis
-     WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+     WHERE owner_id = ? AND NOT ${ACTIVE_WORKSPACE_SQL} AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
   )
     .bind(user.id, now)
     .first<{ cnt: number; bytes: number }>();
@@ -132,18 +133,24 @@ export async function workspaceLimits(env: Env, seats: number): Promise<PlanLimi
 export async function getWorkspaceUsage(
   env: Env,
   workspaceId: string,
-): Promise<{ limits: PlanLimits; activeArtifacts: number; storageBytes: number } | null> {
+): Promise<{ limits: PlanLimits; activeArtifacts: number; storageBytes: number; seats: number; ownerId: string } | null> {
   const row = await env.DB.prepare(
-    `SELECT w.seats,
+    `SELECT w.seats, w.owner_id,
        (SELECT COALESCE(SUM(CASE WHEN ${TOP_LEVEL_SQL} THEN 1 ELSE 0 END), 0) FROM pokkis
         WHERE workspace_id = w.id AND deleted_at IS NULL) AS cnt,
        (SELECT COALESCE(SUM(storage_bytes), 0) FROM pokkis WHERE workspace_id = w.id AND deleted_at IS NULL) AS bytes
      FROM workspaces w WHERE w.id = ?`,
   )
     .bind(workspaceId)
-    .first<{ seats: number; cnt: number; bytes: number }>();
+    .first<{ seats: number; owner_id: string; cnt: number; bytes: number }>();
   if (!row) return null;
-  return { limits: await workspaceLimits(env, Number(row.seats)), activeArtifacts: Number(row.cnt), storageBytes: Number(row.bytes) };
+  return {
+    limits: await workspaceLimits(env, Number(row.seats)),
+    activeArtifacts: Number(row.cnt),
+    storageBytes: Number(row.bytes),
+    seats: Number(row.seats),
+    ownerId: row.owner_id,
+  };
 }
 
 export async function createCliToken(

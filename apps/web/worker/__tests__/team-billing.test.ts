@@ -36,15 +36,46 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Team plan seats (Polar)', () => {
   it('webhooks set the workspace seats; personal subscriptions are left to the plan code', async () => {
     const { env, seats } = setup();
-    expect(await applyTeamSubscription(env as never, { id: 's1', status: 'active', seats: 5, metadata: {} })).toBe(false);
-    expect(await applyTeamSubscription(env as never, { id: 's1', status: 'active', seats: 5, metadata: { workspace_id: W } })).toBe(true);
+    let t = 0;
+    const sub = (s: Record<string, unknown>) =>
+      applyTeamSubscription(env as never, {
+        customer: { external_id: 'u1' },
+        metadata: { workspace_id: W },
+        modified_at: new Date(Date.UTC(2026, 11, 1, 0, ++t)).toISOString(),
+        ...s,
+      } as never);
+    expect(await sub({ id: 's1', status: 'active', seats: 5, metadata: {} })).toBe(false);
+    expect(await sub({ id: 's1', status: 'active', seats: 5 })).toBe(true);
     expect(seats()).toBe(5);
-    await applyTeamSubscription(env as never, { id: 's1', status: 'active', seats: 3, metadata: { workspace_id: W } });
+    await sub({ id: 's1', status: 'active', seats: 3 });
     expect(seats()).toBe(3); // seats changed in Polar
-    await applyTeamSubscription(env as never, { id: 'other', status: 'active', seats: 50, metadata: { workspace_id: W } });
+    await sub({ id: 'other', status: 'active', seats: 50 });
     expect(seats()).toBe(3); // a second subscription cannot overwrite a paying one
-    await applyTeamSubscription(env as never, { id: 's1', status: 'canceled', seats: 3, ended_at: '2026-12-08', metadata: { workspace_id: W } });
+    await sub({ id: 's1', status: 'active', seats: 'many' });
+    expect(seats()).toBe(3); // a malformed seat count is ignored, not stored
+    await sub({ id: 's1', status: 'canceled', seats: 3, ended_at: '2026-12-08' });
     expect(seats()).toBe(0);
+    // A late or replayed older event cannot revive it.
+    await sub({ id: 's1', status: 'active', seats: 3, modified_at: '2026-11-01T00:00:00Z' });
+    expect(seats()).toBe(0);
+    // Only the workspace owner's own subscription can take it over.
+    await sub({ id: 'evil', status: 'active', seats: 9, customer: { external_id: 'u2' } });
+    expect(seats()).toBe(0);
+    await sub({ id: 's2', status: 'active', seats: 2 });
+    expect(seats()).toBe(2);
+  });
+
+  it('only seated members keep access: a shrink drops the newest, a lapse drops all but the owner', async () => {
+    const { d1, env } = setup(3);
+    const { workspaceRole } = await import('../lib/access.js');
+    d1.db.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('u3', 'Late', 'late@x.dev', 1, 1, 1)").run();
+    d1.db.prepare("INSERT INTO workspace_members (workspace_id, email, role, created_at) VALUES (?, 'mem@x.dev', 'editor', 2), (?, 'late@x.dev', 'editor', 3)").run(W, W);
+    const role = (u: string) => workspaceRole(env as never, W, u);
+    expect([await role('u1'), await role('u2'), await role('u3')]).toEqual(['owner', 'editor', 'editor']);
+    d1.db.prepare('UPDATE workspaces SET seats = 2 WHERE id = ?').run(W);
+    expect([await role('u1'), await role('u2'), await role('u3')]).toEqual(['owner', 'editor', null]);
+    d1.db.prepare('UPDATE workspaces SET seats = 0 WHERE id = ?').run(W);
+    expect([await role('u1'), await role('u2'), await role('u3')]).toEqual(['owner', null, null]);
   });
 
   it('seats cap membership; the owner holds one, role changes need none', async () => {

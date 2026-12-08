@@ -336,7 +336,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             </span>
           </Tile>
           <Tile label="PLAN" big={limits.name}>
-            {plans.find((p) => p.tier === usage.plan)?.free !== false ? (
+            {plans.length === 0 ? null : plans.find((p) => p.tier === usage.plan)?.free !== false ? (
               <Button className="self-start" onClick={() => scrollTo('plan')}>Upgrade</Button>
             ) : (
               <Button variant="outline" className="self-start" onClick={() => void portal()}>Manage billing</Button>

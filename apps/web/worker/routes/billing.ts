@@ -21,7 +21,8 @@ billingRouter.post('/checkout', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { productId?: unknown } | null;
   const productId = typeof body?.productId === 'string' ? body.productId : '';
   const plan = planOfProduct((await getCatalog(c.env)).plans, productId);
-  if (!plan || plan.free || plan.team) return c.json({ error: 'That is not a plan on sale' }, 400);
+  const price = plan && [plan.prices.month, plan.prices.year].find((p) => p?.productId === productId);
+  if (!plan || plan.free || plan.team || !price || price.amount <= 0) return c.json({ error: 'That is not a plan on sale' }, 400);
   if (!c.env.POLAR_ACCESS_TOKEN) return c.json({ error: 'Billing is not configured' }, 503);
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
   const url = await createPlanCheckout(c.env, {

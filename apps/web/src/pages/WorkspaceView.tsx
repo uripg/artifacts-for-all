@@ -184,7 +184,7 @@ export function WorkspaceView({
         )}
         <ul className="flex flex-col divide-y divide-border rounded-[20px] border border-border bg-card">
           {(members ?? []).map((m) => {
-            const isOwner = owner && m.email === ownEmail.toLowerCase();
+            const isOwner = m.owner === true;
             const isSelf = m.email === ownEmail.toLowerCase();
             return (
               <li key={m.email} className="flex items-center gap-3 px-[22px] py-3">

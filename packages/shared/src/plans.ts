@@ -79,7 +79,8 @@ function priceOf(p: PolarProductLike): PlanPrice | null {
 }
 
 // Builds plans from Polar products. A product whose metadata is missing or invalid is skipped and
-// reported through warn, never enforced.
+// reported through warn, never enforced. Products of one tier that disagree (limits, free vs paid,
+// per seat vs not) throw: the caller keeps the last good catalog rather than guess which is right.
 export function catalogFromProducts(products: PolarProductLike[], warn: (msg: string) => void = () => {}): CatalogPlan[] {
   const plans = new Map<string, CatalogPlan>();
   for (const p of products) {
@@ -93,7 +94,17 @@ export function catalogFromProducts(products: PolarProductLike[], warn: (msg: st
     const m = meta.data;
     const interval = p.recurring_interval === 'year' ? 'year' : 'month';
     let plan = plans.get(m.tier);
-    if (!plan) {
+    if (plan) {
+      const same =
+        plan.maxArtifacts === m.pokki_max_pokkis &&
+        plan.maxChildrenPerPokki === m.pokki_max_children &&
+        plan.maxStorageBytes === m.pokki_storage_mb * MB &&
+        plan.maxUploadBytes === m.pokki_upload_mb * MB &&
+        plan.retentionDays === (m.pokki_retention_days ?? null) &&
+        plan.free === (price.amount === 0) &&
+        plan.team === price.perSeat;
+      if (!same) throw new Error(`Polar products for plan "${m.tier}" disagree (${p.id}): limits, free vs paid, or per seat must match`);
+    } else {
       plan = {
         tier: m.tier,
         name: m.pokki_name ?? p.name.replace(/\s*\([^)]*\)\s*$/, ''),
@@ -103,17 +114,16 @@ export function catalogFromProducts(products: PolarProductLike[], warn: (msg: st
         maxUploadBytes: m.pokki_upload_mb * MB,
         retentionDays: m.pokki_retention_days ?? null,
         order: m.pokki_order ?? 0,
-        free: true,
-        team: false,
+        free: price.amount === 0,
+        team: price.perSeat,
         highlight: m.pokki_highlight ?? false,
         prices: {},
         benefits: [],
       };
       plans.set(m.tier, plan);
     }
-    plan.prices[interval] ??= price;
-    plan.free &&= price.amount === 0;
-    plan.team ||= price.perSeat;
+    if (plan.prices[interval]) throw new Error(`Polar has two ${interval}ly products for plan "${m.tier}" (${p.id})`);
+    plan.prices[interval] = price;
     for (const b of p.benefits ?? []) if (b.description && !plan.benefits.includes(b.description)) plan.benefits.push(b.description);
   }
   const monthly = (p: CatalogPlan) => p.prices.month?.amount ?? (p.prices.year?.amount ?? 0) / 12;

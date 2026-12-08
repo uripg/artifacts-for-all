@@ -93,4 +93,25 @@ describe('workspaces and membership', () => {
     // Creating in a workspace needs editor access there.
     expect((await call(env, 'u3', 'POST', '/artifacts', { type: 'doc', title: 'x', workspaceId: wid })).status).toBe(403);
   });
+
+  it('workspace pokkis belong to the workspace owner, so a removed member keeps nothing', async () => {
+    const { d1, env } = setup();
+    const wid = (await call(env, 'u1', 'POST', '/workspaces', { name: 'Team' })).json.id as string;
+    d1.db.prepare('UPDATE workspaces SET seats = 2 WHERE id = ?').run(wid);
+    await call(env, 'u1', 'PUT', `/workspaces/${wid}/members`, { email: 'mem@x.dev', role: 'editor' });
+    // The member moves their own pokki in: it becomes the workspace owner's.
+    d1.db.prepare("UPDATE pokkis SET owner_id = 'u2' WHERE id = ?").run(P);
+    expect((await call(env, 'u2', 'PUT', `/artifacts/${P}/workspace`, { workspaceId: wid })).status).toBe(200);
+    expect(d1.db.prepare('SELECT owner_id FROM pokkis WHERE id = ?').get(P)).toEqual({ owner_id: 'u1' });
+    expect(await roleOf(env, 'u1')).toBe('owner');
+    expect(await roleOf(env, 'u2')).toBe('editor');
+    await call(env, 'u1', 'DELETE', `/workspaces/${wid}/members?email=mem@x.dev`);
+    expect(await roleOf(env, 'u2')).toBe(null);
+    expect((await call(env, 'u2', 'PUT', `/artifacts/${P}/workspace`, { workspaceId: null })).status).toBe(401); // the gate stops them
+    // A lapsed workspace's pokkis count on the owner's own plan again.
+    const { getUserUsage } = await import('../lib/auth.js');
+    expect((await getUserUsage(env as never, USERS.u1 as never)).activeArtifacts).toBe(0);
+    d1.db.prepare('UPDATE workspaces SET seats = 0 WHERE id = ?').run(wid);
+    expect((await getUserUsage(env as never, USERS.u1 as never)).activeArtifacts).toBe(1);
+  });
 });

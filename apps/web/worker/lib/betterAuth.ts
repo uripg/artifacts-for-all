@@ -8,36 +8,11 @@ import { authSchema } from '../db/schema.js';
 import type { Env } from '../types.js';
 import { getCatalog, refreshCatalog } from './catalog.js';
 import { resolveAppOrigin } from './origin.js';
-import { applyTeamSubscription } from './teamBilling.js';
+import { applyTeamSubscription, ACTIVE_WORKSPACE_SQL, setPokkiRetention } from './teamBilling.js';
 
 export async function syncUserPokkiRetention(env: Env, userId: string, plan: PlanLimits): Promise<void> {
-  const nextExpiresAt = plan.retentionDays ? Date.now() + plan.retentionDays * 86_400_000 : null;
-
-  // Workspace pokkis follow the workspace's plan, not their creator's.
-  await env.DB.prepare(
-    'UPDATE pokkis SET expires_at = ? WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL',
-  )
-    .bind(nextExpiresAt, userId)
-    .run();
-
-  const rows = await env.DB.prepare(
-    'SELECT id FROM pokkis WHERE owner_id = ? AND workspace_id IS NULL AND deleted_at IS NULL',
-  )
-    .bind(userId)
-    .all<{ id: string }>();
-
-  const list = rows.results || [];
-  await Promise.allSettled(
-    list.map((row) => {
-      const doId = env.ARTIFACT_DO.idFromName(row.id);
-      const stub = env.ARTIFACT_DO.get(doId);
-      return stub.fetch('https://do.internal/retention', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expiresAt: nextExpiresAt }),
-      });
-    }),
-  );
+  // Pokkis in a paid workspace follow the workspace's plan, not their owner's.
+  await setPokkiRetention(env, `owner_id = ? AND NOT ${ACTIVE_WORKSPACE_SQL}`, [userId], plan);
 }
 
 // The catalog plan a Polar product belongs to (by its monthly or yearly price), if any.

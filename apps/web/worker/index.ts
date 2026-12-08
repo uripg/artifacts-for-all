@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { CatalogUnavailableError } from './lib/catalog.js';
 import type { Env } from './types.js';
 import { apiRouter, getArtifactStub, renderAgentView, serveArtifactAsset } from './routes/api.js';
 import { authRouter } from './routes/auth.js';
@@ -15,6 +16,12 @@ import { isValidUuid } from '@afa/shared';
 export { ArtifactDO } from './do/ArtifactDO.js';
 
 const app = new Hono<{ Bindings: Env }>();
+
+app.onError((err, c) => {
+  if (err instanceof CatalogUnavailableError) return c.json({ error: err.message, code: 'PLANS_UNAVAILABLE' }, 503);
+  console.error(err);
+  return c.text('Internal Server Error', 500);
+});
 
 app.use('*', async (c, next) => {
   const url = new URL(c.req.url);

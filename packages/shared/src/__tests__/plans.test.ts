@@ -12,6 +12,17 @@ const products: PolarProductLike[] = [
 ];
 
 describe('plan catalog from Polar products', () => {
+  it('refuses products of one plan that disagree, instead of picking one', () => {
+    const pro = products[0]!;
+    const zeroPro = { ...pro, id: 'zero', recurring_interval: 'year', prices: [{ amount_type: 'fixed', price_amount: 0 }] };
+    expect(() => catalogFromProducts([pro, zeroPro as PolarProductLike])).toThrow(/disagree/);
+    const seatPro = { ...pro, id: 'seat', recurring_interval: 'year', prices: [{ amount_type: 'seat_based', tiers: { tiers: [{ unit_amount: '100' }] } }] };
+    expect(() => catalogFromProducts([pro, seatPro as PolarProductLike])).toThrow(/disagree/);
+    const biggerPro = { ...pro, id: 'big', recurring_interval: 'year', metadata: { ...pro.metadata, pokki_storage_mb: 999999 } };
+    expect(() => catalogFromProducts([pro, biggerPro as PolarProductLike])).toThrow(/disagree/);
+    expect(() => catalogFromProducts([pro, { ...pro, id: 'dup' }])).toThrow(/two monthly/);
+  });
+
   it('groups products by tier into plans with prices, limits and benefits; skips bad metadata', () => {
     const warnings: string[] = [];
     const plans = catalogFromProducts(products, (w) => warnings.push(w));

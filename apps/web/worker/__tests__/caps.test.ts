@@ -18,15 +18,14 @@ function seed(children: number) {
   const pokki = d1.db.prepare(
     `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, storage_bytes) VALUES (?, 'u1', ?, 't', 's', 1, 1, 10)`,
   );
-  const edge = d1.db.prepare('INSERT INTO pokki_edges (parent_id, child_id, created_at) VALUES (?, ?, 1)');
+  const parent = d1.db.prepare('UPDATE pokkis SET parent_id = ? WHERE id = ?');
   pokki.run(ROOT, 'canvas');
   pokki.run(uid(1), 'canvas');
-  edge.run(ROOT, uid(1));
+  parent.run(ROOT, uid(1));
   for (let i = 2; i <= children; i++) {
     pokki.run(uid(i), 'doc');
-    edge.run(i % 2 ? uid(1) : ROOT, uid(i));
+    parent.run(i % 2 ? uid(1) : ROOT, uid(i));
   }
-  edge.run(uid(1), ROOT); // a cycle must not double count
   pokki.run(uid(99999), 'doc'); // a second top-level pokki
   return d1;
 }
@@ -37,11 +36,12 @@ describe('plan caps (D-01)', () => {
     const usage = await getUserUsage({ DB: d1 } as never, { id: 'u1', plan: 'free' } as never);
     expect(usage.activeArtifacts).toBe(2);
     expect(usage.storageBytes).toBe(42 * 10);
-    // Someone else's canvas, or a cycle, does not make a pokki free.
+    // Linking a pokki into a canvas (an edge) never makes it free, nor does someone else's canvas.
+    d1.db.exec(`INSERT INTO pokki_edges (parent_id, child_id, created_at) VALUES ('${ROOT}', '${uid(99999)}', 1)`);
     d1.db.exec("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('u2', 'B', 'b@x.dev', 1, 1, 1)");
     d1.db.exec(`INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at) VALUES ('other', 'u2', 'canvas', 't', 's', 0, 1)`);
-    d1.db.exec(`INSERT INTO pokki_edges (parent_id, child_id, created_at) VALUES ('other', '${uid(99999)}', 1)`);
-    expect((await getUserUsage({ DB: d1 } as never, { id: 'u1', plan: 'free' } as never)).activeArtifacts).toBe(2);
+    d1.db.exec(`INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, parent_id) VALUES ('mine', 'u1', 'doc', 't', 's', 2, 2, 'other')`);
+    expect((await getUserUsage({ DB: d1 } as never, { id: 'u1', plan: 'free' } as never)).activeArtifacts).toBe(3);
   });
 
   it('counts the whole tree from any node in it', async () => {
@@ -77,5 +77,31 @@ describe('plan caps (D-01)', () => {
     expect(full.body).toMatchObject({ code: 'CHILD_LIMIT_EXCEEDED', error: expect.stringContaining('100/100 children') });
     // Under the ceiling it goes on to create the child (the fake DO stops it there).
     expect((await make(seed(99))).status).toBe(418);
+  });
+
+  it('gives a sub-pokki its canvas as parent, scope and sign-in requirement', async () => {
+    const d1 = seed(2);
+    d1.db.exec(`UPDATE pokkis SET require_sign_in = 1, workspace_id = 'w1' WHERE id = '${ROOT}'`);
+    const res = await createCanvasSubArtifact({
+      env: {
+        DB: d1,
+        ARTIFACT_DO: {
+          idFromName: (n: string) => n,
+          get: () => ({
+            fetch: async (url: string) =>
+              new URL(url).pathname === '/get'
+                ? Response.json({ type: 'canvas', canEdit: true, data: { nodes: [], edges: [], pages: [] } })
+                : Response.json({ data: { markdown: '' }, nodes: [] }),
+          }),
+        },
+      } as never,
+      request: new Request('http://localhost/api/v1/x'),
+      parentId: ROOT,
+      headers: new Headers(),
+      input: { type: 'doc', title: 'Child' } as never,
+    });
+    expect(res.status).toBeLessThan(300);
+    const row = d1.db.prepare("SELECT parent_id, workspace_id, require_sign_in FROM pokkis WHERE title = 'Child'").get();
+    expect(row).toEqual({ parent_id: ROOT, workspace_id: 'w1', require_sign_in: 1 });
   });
 });

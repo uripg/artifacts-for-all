@@ -8,6 +8,9 @@ const TTL_MS = 5 * 60_000;
 const MEMO_MS = 30_000;
 const memo = new WeakMap<object, { catalog: PlanCatalog; at: number }>();
 
+// No plans to enforce: requests that need them answer 503 rather than guess limits.
+export class CatalogUnavailableError extends Error {}
+
 export async function refreshCatalog(env: Env): Promise<PlanCatalog | null> {
   if (!env.POLAR_ACCESS_TOKEN) return null;
   const products: PolarProductLike[] = [];
@@ -44,7 +47,13 @@ export async function getCatalog(env: Env): Promise<PlanCatalog> {
       console.warn('Plan catalog refresh failed; serving the last good catalog.', err);
     }
   }
-  if (!catalog) throw new Error('No plan catalog yet: Polar is unreachable and none is cached.');
+  if (!catalog) {
+    throw new CatalogUnavailableError(
+      env.POLAR_ACCESS_TOKEN
+        ? 'Plans are unavailable right now (Polar did not answer and none are cached). Try again shortly.'
+        : 'Plans are not configured: set POLAR_ACCESS_TOKEN so plans can be read from Polar.',
+    );
+  }
   memo.set(env.DB, { catalog, at: Date.now() });
   return catalog;
 }

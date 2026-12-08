@@ -463,6 +463,7 @@ export interface WorkspaceSummary {
   role: WorkspaceRole;
 }
 export interface WorkspaceMember {
+  owner?: boolean;
   email: string;
   role: 'editor' | 'commenter' | 'viewer';
   createdAt: number;
