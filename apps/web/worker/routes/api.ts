@@ -1088,6 +1088,7 @@ apiRouter.delete('/artifacts/:id', async (c) => {
     await c.env.DB.batch([
       c.env.DB.prepare('UPDATE pokkis SET deleted_at = ?, storage_bytes = 0 WHERE id = ?').bind(Date.now(), id),
       c.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
+      c.env.DB.prepare('DELETE FROM search_nodes WHERE pokki_id = ?').bind(id),
     ]);
   }
   return res;

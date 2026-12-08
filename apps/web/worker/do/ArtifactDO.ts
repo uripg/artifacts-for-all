@@ -73,6 +73,8 @@ import {
   cardSummary,
   deriveSummary,
   flatLine,
+  renderAgentBody,
+  searchSections,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -185,6 +187,10 @@ export class ArtifactDO extends DurableObject<Env> {
           value TEXT NOT NULL,
           updated_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS search_hashes (
+          address TEXT PRIMARY KEY,
+          hash TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS asks (
           id TEXT PRIMARY KEY,
           thread_id TEXT NOT NULL,
@@ -211,6 +217,64 @@ export class ArtifactDO extends DurableObject<Env> {
       key,
       value,
     );
+  }
+
+  // Re-indexes only the nodes whose text changed since the last index, after the save returns.
+  // Chained so two quick versions never write out of order.
+  private searchChain: Promise<void> = Promise.resolve();
+  private indexSearch(): Promise<void> | undefined {
+    const id = this.getMeta('id');
+    // Search is per account; pokkis made without one have no D1 row to check access against.
+    if (!this.env.DB || !id || !this.getMeta('owner_id')) return;
+    this.searchChain = this.searchChain.then(async () => {
+      if (this.getMeta('deleted') === '1') return;
+      const type = this.getMeta('type') as ArtifactType;
+      const title = this.getMeta('title') || 'Untitled';
+      const version = Number(this.getMeta('current_version') || '1');
+      let body: string;
+      try {
+        body = renderAgentBody({ type, data: this.getCurrentState().data });
+      } catch {
+        return;
+      }
+      const hash = (s: string) => {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+        return (h >>> 0).toString(36) + s.length.toString(36);
+      };
+      const sections = searchSections(body).map((s) => ({ ...s, hash: hash(`${title}\n${s.text}`) }));
+      const old = new Map(
+        this.sql.exec<{ address: string; hash: string }>('SELECT address, hash FROM search_hashes').toArray().map((r) => [r.address, r.hash]),
+      );
+      const changed = sections.filter((s) => old.get(s.address) !== s.hash);
+      const keep = new Set(sections.map((s) => s.address));
+      const gone = [...old.keys()].filter((a) => !keep.has(a));
+      if (!changed.length && !gone.length) return;
+      const db = this.env.DB;
+      try {
+        await db.batch([
+          ...(gone.length
+            ? [db.prepare('DELETE FROM search_nodes WHERE pokki_id = ? AND address IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(gone))]
+            : []),
+          ...changed.map((s) =>
+            db
+              .prepare(
+                `INSERT INTO search_nodes (pokki_id, address, title, body, version) VALUES (?, ?, ?, ?, ?)
+                 ON CONFLICT (pokki_id, address) DO UPDATE SET title = excluded.title, body = excluded.body, version = excluded.version`,
+              )
+              .bind(id, s.address, title, s.text, version),
+          ),
+        ]);
+        for (const a of gone) this.sql.exec('DELETE FROM search_hashes WHERE address = ?', a);
+        for (const s of changed) this.sql.exec('INSERT OR REPLACE INTO search_hashes (address, hash) VALUES (?, ?)', s.address, s.hash);
+      } catch (err) {
+        // Forget what was indexed so the next save sends every node again.
+        this.sql.exec('DELETE FROM search_hashes');
+        console.error('search index failed', err);
+      }
+    });
+    this.ctx.waitUntil(this.searchChain);
+    return this.searchChain;
   }
 
   // Mirrors this canvas's artifact nodes into D1 pokki_edges, only when the set of children changes.
@@ -532,6 +596,7 @@ export class ArtifactDO extends DurableObject<Env> {
     this.setMeta('current_version', String(nextVersion));
     this.syncEdges(data);
     this.syncCard();
+    this.indexSearch();
     // Live browser edits are refused when based on a version older than the last API write.
     if (!live) this.setMeta('api_version', String(nextVersion));
     return { version: nextVersion, updatedAt: now };
@@ -696,6 +761,7 @@ export class ArtifactDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM form_responses');
     this.sql.exec('DELETE FROM kv');
     this.sql.exec('DELETE FROM asks');
+    this.sql.exec('DELETE FROM search_hashes');
     this.sql.exec('DELETE FROM sub_artifact_secrets');
     this.sql.exec('DELETE FROM meta');
     this.setMeta('deleted', '1');
@@ -704,6 +770,7 @@ export class ArtifactDO extends DurableObject<Env> {
       await this.env.DB.batch([
         this.env.DB.prepare('UPDATE pokkis SET deleted_at = ? WHERE id = ?').bind(Date.now(), id),
         this.env.DB.prepare('DELETE FROM pokki_edges WHERE parent_id = ? OR child_id = ?').bind(id, id),
+        this.env.DB.prepare('DELETE FROM search_nodes WHERE pokki_id = ?').bind(id),
       ]);
     }
   }
@@ -766,6 +833,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM form_responses');
       this.sql.exec('DELETE FROM kv');
     this.sql.exec('DELETE FROM asks');
+    this.sql.exec('DELETE FROM search_hashes');
       this.sql.exec('DELETE FROM sub_artifact_secrets');
 
       this.setMeta('initialized', '1');
@@ -800,6 +868,7 @@ export class ArtifactDO extends DurableObject<Env> {
       );
       this.syncEdges(parsedData);
       this.syncCard();
+      this.indexSearch();
 
       return Response.json(this.buildSummary(true), { status: 201 });
     }
@@ -1099,6 +1168,9 @@ export class ArtifactDO extends DurableObject<Env> {
         this.setMeta('edges_synced', '');
         await this.syncEdges(this.getCurrentState().data);
       }
+      // The same backfill fills the search index (and rebuilds it after an export).
+      this.sql.exec('DELETE FROM search_hashes');
+      await this.indexSearch();
       return Response.json({ ok: true });
     }
 
@@ -1942,6 +2014,7 @@ export class ArtifactDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM form_responses');
       this.sql.exec('DELETE FROM kv');
     this.sql.exec('DELETE FROM asks');
+    this.sql.exec('DELETE FROM search_hashes');
       this.sql.exec('DELETE FROM sub_artifact_secrets');
       this.sql.exec('DELETE FROM meta');
       this.setMeta('deleted', '1');

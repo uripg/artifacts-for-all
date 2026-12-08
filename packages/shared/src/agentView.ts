@@ -458,6 +458,28 @@ export function cardSummary(s: {
   return s.derived ?? '';
 }
 
+// The agent view body split at each {#address}: what search indexes, one row per node.
+// Text before the first address belongs to the pokki itself (address '').
+export function searchSections(body: string): Array<{ address: string; text: string }> {
+  const lines = body.split('\n');
+  const fenceEnd = fenceEnds(lines);
+  const out: Array<{ address: string; text: string[] }> = [{ address: '', text: [] }];
+  for (let i = 0; i < lines.length; i++) {
+    const end = fenceEnd[i];
+    if (end !== undefined) {
+      out.at(-1)!.text.push(...lines.slice(i, end));
+      i = end - 1;
+      continue;
+    }
+    const m = lines[i]!.match(/\{#([a-z]+-[^}\s]+)\}/);
+    if (m) out.push({ address: m[1]!, text: [] });
+    out.at(-1)!.text.push(lines[i]!.replace(/\s*\{#[^}\s]+\}/g, '').replace(/^\s*(#{1,6}|[-*>]|\d+\.)\s+/, ''));
+  }
+  return out
+    .map((s) => ({ address: s.address, text: s.text.join('\n').trim().slice(0, 8000) }))
+    .filter((s) => s.text || s.address === '');
+}
+
 export function agentViewHeader(input: AgentViewInput, extra: string[] = []): string {
   return [
     '---',

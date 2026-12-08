@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796697858.9320328,
-    "seen": 1796697897.6915627,
-    "ast_hash": "6bfeee7f4fc91e9dbcba469ac3b4dba4",
+    "mtime": 1796697961.3555133,
+    "seen": 1796698111.3189936,
+    "ast_hash": "d27b2c75216af4e2453d9fcfed78758e",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/routes/api.ts": {
-    "mtime": 1796697770.1924798,
-    "seen": 1796697897.6917686,
-    "ast_hash": "bc059c069c5f4c658067b89a3641b20a",
+    "mtime": 1796697961.2195141,
+    "seen": 1796698111.3192053,
+    "ast_hash": "8c7b61dd0bc3d01742bdb6705ca3e720",
     "semantic_hash": ""
   },
   "apps/web/worker/routes/sandbox.ts": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/agentView.ts": {
-    "mtime": 1796697719.4637337,
-    "seen": 1796697897.692027,
-    "ast_hash": "3f42586254bb413457c6eee446828283",
+    "mtime": 1796697996.8453326,
+    "seen": 1796698111.3194773,
+    "ast_hash": "5acf5188718ffdf8d60f7f1be4caeef2",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/agent-view.test.ts": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/doHarness.ts": {
-    "mtime": 1796696976.736207,
-    "seen": 1796697008.8471284,
-    "ast_hash": "d139dffa346d52b75f4b945a287f3d7c",
+    "mtime": 1796698042.021102,
+    "seen": 1796698111.3189046,
+    "ast_hash": "5ae5d4b64e83dfd496b515c27da16064",
     "semantic_hash": ""
   },
   "packages/shared/src/diff.ts": {
@@ -816,9 +816,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/edges.test.ts": {
-    "mtime": 1796696880.6070418,
-    "seen": 1796697008.84713,
-    "ast_hash": "823f6128e901e07fca432479db6ec18a",
+    "mtime": 1796698042.1127515,
+    "seen": 1796698111.3189063,
+    "ast_hash": "6b586daa6d2b06b7428a56ddc7ae5ab9",
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/address.test.ts": {
@@ -834,15 +834,21 @@
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/outline.test.ts": {
-    "mtime": 1796697797.600342,
-    "seen": 1796697897.6914814,
-    "ast_hash": "b5412d9a9ec6cd6417d64d3fad9c8b4a",
+    "mtime": 1796698042.216101,
+    "seen": 1796698111.3189077,
+    "ast_hash": "d8cec63522664ae36faef1ffb4ac000e",
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/summary.test.ts": {
     "mtime": 1796697789.7860444,
     "seen": 1796697897.6920059,
     "ast_hash": "536c03a16ffcf58b8349ce1ad5fd76d7",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/search-index.test.ts": {
+    "mtime": 1796698042.3091004,
+    "seen": 1796698111.318932,
+    "ast_hash": "11d163a9a3daa2ddaa47a26093f301ae",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { sha256Hex } from '../lib/crypto.js';
 
@@ -23,6 +23,11 @@ function fakeSql(db: DatabaseSync) {
 }
 
 // D1 over node:sqlite with the real migrations applied (enough of the API for worker code).
+// Every migration in order: a D1 shaped like production.
+export const ALL_MIGRATIONS = readdirSync(new URL('../../migrations/', import.meta.url).pathname)
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+
 export function fakeD1(migrations: string[] = []) {
   const db = new DatabaseSync(':memory:');
   for (const m of migrations) {
@@ -32,7 +37,10 @@ export function fakeD1(migrations: string[] = []) {
     sql,
     args,
     bind: (...a: unknown[]) => stmt(sql, a),
-    run: async () => (db.prepare(sql).run(...(args as never[])), { success: true }),
+    run: async () => {
+      const r = db.prepare(sql).run(...(args as never[]));
+      return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
     all: async <T>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),
     first: async <T>() => (db.prepare(sql).get(...(args as never[])) ?? null) as T | null,
   });
@@ -53,7 +61,13 @@ export function fakeD1(migrations: string[] = []) {
   };
 }
 
-export async function makeDO(type: string, data?: unknown, env: Record<string, unknown> = {}, id = crypto.randomUUID()) {
+export async function makeDO(
+  type: string,
+  data?: unknown,
+  env: Record<string, unknown> = {},
+  id = crypto.randomUUID(),
+  opts: { ownerId?: string } = {},
+) {
   const { ArtifactDO } = await import('../do/ArtifactDO.js');
   const db = new DatabaseSync(':memory:');
   const sockets: unknown[] = [];
@@ -82,6 +96,7 @@ export async function makeDO(type: string, data?: unknown, env: Record<string, u
     data,
     writeTokenHash: await sha256Hex(WRITE_TOKEN),
     editSecretHash: await sha256Hex('edit-secret'),
+    ownerId: opts.ownerId,
   });
   if (!init.ok) throw new Error(`init failed: ${await init.text()}`);
   const get = async () => (await (await call('/get')).json()) as { version: number; viewRev: number; title: string; data: Record<string, unknown> };

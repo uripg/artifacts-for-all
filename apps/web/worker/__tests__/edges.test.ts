@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class { constructor(public ctx: unknown, public env: unknown) {} } }));
 vi.mock('../lib/auth.js', () => ({ resolveAuthUser: async () => null }));
-const { makeDO, fakeD1, WRITE_TOKEN } = await import('./doHarness.js');
+const { makeDO, fakeD1, ALL_MIGRATIONS, WRITE_TOKEN } = await import('./doHarness.js');
 const { apiRouter } = await import('../routes/api.js');
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -48,7 +48,7 @@ describe('pokki_edges', () => {
   });
 
   it('deleting a pokki removes its edges both ways', async () => {
-    const d1 = fakeD1(['0001_init.sql', '0002_better_auth.sql', '0003_access.sql', '0004_types.sql', '0005_edges.sql']);
+    const d1 = fakeD1(ALL_MIGRATIONS);
     d1.db.exec(`INSERT INTO pokki_edges VALUES ('${A}', '${B}', 1), ('${B}', 'c3', 1), ('x', 'y', 1)`);
     const env = {
       DB: d1,

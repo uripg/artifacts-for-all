@@ -8,9 +8,9 @@ vi.mock('../lib/auth.js', () => ({
       : null,
 }));
 const { apiRouter } = await import('../routes/api.js');
-const { fakeD1, makeDO, WRITE_TOKEN } = await import('./doHarness.js');
+const { fakeD1, ALL_MIGRATIONS, makeDO, WRITE_TOKEN } = await import('./doHarness.js');
 
-const MIGRATIONS = ['0001_init.sql', '0002_better_auth.sql', '0003_access.sql', '0004_types.sql', '0005_edges.sql', '0006_card_stats.sql', '0007_summaries.sql'];
+const MIGRATIONS = ALL_MIGRATIONS;
 const seedOwner = (d1: ReturnType<typeof fakeD1>) =>
   d1.db.exec("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('u1', 'Uri', 'u1@x.dev', 1, 1, 1)");
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
