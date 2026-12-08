@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/CommentsDrawer.tsx": {
-    "mtime": 1796691912.3957202,
-    "seen": 1796692510.3507001,
-    "ast_hash": "58b3e05b6fc5020babbf1eb9d050d26e",
+    "mtime": 1796695319.3388636,
+    "seen": 1796695450.0604012,
+    "ast_hash": "b1f2a159e635a15032bb60562fa87415",
     "semantic_hash": ""
   },
   "apps/web/src/components/ContextMenu.tsx": {
@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/TopBar.tsx": {
-    "mtime": 1796691912.3960857,
-    "seen": 1796692510.3507705,
-    "ast_hash": "46953c5448b5a4e08973acb23f299822",
+    "mtime": 1796695319.594414,
+    "seen": 1796695450.0604463,
+    "ast_hash": "6433915cc5f9b3d290305ff140e8eafa",
     "semantic_hash": ""
   },
   "apps/web/src/components/VersionDrawer.tsx": {
@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/api.ts": {
-    "mtime": 1796689797.0274525,
-    "seen": 1796690577.8711715,
-    "ast_hash": "ac2bc30b60abecd9a654599d3e83c0fe",
+    "mtime": 1796695319.2984154,
+    "seen": 1796695450.0610569,
+    "ast_hash": "af7cb193eb198b74b6349e96cca5da17",
     "semantic_hash": ""
   },
   "apps/web/src/lib/storage.ts": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
-    "mtime": 1796694672.9302764,
-    "seen": 1796694758.0954385,
-    "ast_hash": "2612b951708c36785fb13a14c1aa337e",
+    "mtime": 1796695326.9277937,
+    "seen": 1796695450.0612018,
+    "ast_hash": "0d98796e68519f0ed26e206c76d307d1",
     "semantic_hash": ""
   },
   "apps/web/src/pages/HomePage.tsx": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796695074.4795964,
-    "seen": 1796695237.0017495,
-    "ast_hash": "7bf2a98d9c58fc3303f7bef0d4f31810",
+    "mtime": 1796695319.1472807,
+    "seen": 1796695450.0622208,
+    "ast_hash": "fe314acc4be405909495c7f4e8424599",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -807,6 +807,12 @@
     "mtime": 1796694993.2109675,
     "seen": 1796695039.1448128,
     "ast_hash": "81970c75cbfce4161484531fb58d7928",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/AskPanel.tsx": {
+    "mtime": 1796695319.3814151,
+    "seen": 1796695450.0603929,
+    "ast_hash": "f51c690d9b2a8d8b49c1185c80259ca8",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

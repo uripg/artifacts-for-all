@@ -4,6 +4,7 @@ import type {
   ArtifactComment,
   ArtifactType,
   ArtifactView,
+  AskMessage,
   AssetMeta,
   CanvasCreateSubArtifactRequest,
   CliTokenSummary,
@@ -252,6 +253,24 @@ export async function listComments(id: string): Promise<ArtifactComment[]> {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to load comments');
   return data.comments || [];
+}
+
+export async function listAsks(id: string): Promise<AskMessage[]> {
+  const res = await fetch(`/api/v1/artifacts/${id}/asks`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load asks');
+  return data.messages || [];
+}
+
+export async function postAsk(id: string, payload: { body: string; context?: string }): Promise<AskMessage> {
+  const res = await fetch(`/api/v1/artifacts/${id}/asks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to send ask');
+  return data.message;
 }
 
 export async function postComment(

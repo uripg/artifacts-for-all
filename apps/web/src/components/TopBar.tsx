@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ArtifactType, PeerPresence } from '@afa/shared';
 import {
+  BotIcon,
   CheckIcon,
   DownloadIcon,
   EyeIcon,
@@ -48,6 +49,9 @@ interface TopBarProps {
   onRenameTitle: (nextTitle: string) => void;
   onToggleHistory: () => void;
   onToggleComments: () => void;
+  // Name of the listening agent when the viewer may ask it; the button is hidden otherwise.
+  askAgent?: string | null;
+  onToggleAsk?: () => void;
   onOpenShare: () => void;
   exportOptions: ExportOption[];
 }
@@ -67,6 +71,8 @@ export function TopBar({
   onRenameTitle,
   onToggleHistory,
   onToggleComments,
+  askAgent,
+  onToggleAsk,
   onOpenShare,
   exportOptions,
 }: TopBarProps) {
@@ -216,6 +222,13 @@ export function TopBar({
           <HistoryIcon data-icon="inline-start" />
           <span className="hidden sm:inline">History</span>
         </Button>
+
+        {askAgent && (
+          <Button variant="cta" size="sm" onClick={onToggleAsk} title={`Ask ${askAgent}`}>
+            <BotIcon data-icon="inline-start" />
+            <span className="max-w-40 truncate">Ask {askAgent}</span>
+          </Button>
+        )}
 
         <Button
           variant="outline"

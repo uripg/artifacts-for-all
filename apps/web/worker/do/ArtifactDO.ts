@@ -1887,6 +1887,8 @@ export class ArtifactDO extends DurableObject<Env> {
       comments: this.getAllComments(),
       assets: this.getAllAssets(),
       role: attachment.role,
+      // Shows the "Ask <agent>" button to the owner (and allowed editors) only.
+      mayAsk: this.mayAsk(attachment.askRole),
       peers: this.getPeers(server),
       formResponses:
         this.getMeta('type') === 'form' ? this.getAllFormResponses() : undefined,

@@ -4,6 +4,7 @@ import {
   type ArtifactComment,
   type ArtifactData,
   type ArtifactView,
+  type AskMessage,
   type BoardData,
   type CanvasData,
   type CommentAnchor,
@@ -26,7 +27,8 @@ import { DotIcon, PokkiLogo } from '@/components/brand/dots';
 import { ProviderButtons } from '@/components/brand/providers';
 import { type ExportOption, TopBar } from '../components/TopBar.js';
 import { ShareModal } from '../components/ShareModal.js';
-import { CommentsDrawer } from '../components/CommentsDrawer.js';
+import { CommentsDrawer, formatAnchorLabel } from '../components/CommentsDrawer.js';
+import { AskPanel } from '../components/AskPanel.js';
 import { VersionDrawer } from '../components/VersionDrawer.js';
 import { getArtifact, listFormResponses, signInWith, updateArtifact } from '../lib/api.js';
 import { setRenderToken, withRenderToken } from '../lib/renderToken.js';
@@ -170,7 +172,10 @@ export function ArtifactPage({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
-  const [drawer, setDrawer] = useState<'none' | 'comments' | 'history'>('none');
+  const [drawer, setDrawer] = useState<'none' | 'comments' | 'history' | 'ask'>('none');
+  const [mayAsk, setMayAsk] = useState(false);
+  const [asks, setAsks] = useState<AskMessage[]>([]);
+  const [lastAgentName, setLastAgentName] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [selectedAnchor, setSelectedAnchor] = useState<CommentAnchor | null>(null);
   const [jumpTarget, setJumpTarget] = useState<{ anchor: CommentAnchor; seq: number } | null>(null);
@@ -244,6 +249,7 @@ export function ArtifactPage({
         if (typeof event.data !== 'string') return;
         const msg = JSON.parse(event.data) as Record<string, unknown>;
         if (msg.type === 'init') {
+          setMayAsk(msg.mayAsk === true);
           setComments((msg.comments as ArtifactComment[]) || []);
           setPeers((msg.peers as PeerPresence[]) || []);
           if (Array.isArray(msg.formResponses)) {
@@ -260,6 +266,9 @@ export function ArtifactPage({
                 }
               : prev,
           );
+        } else if (msg.type === 'ask') {
+          const message = msg.message as AskMessage;
+          setAsks((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
         } else if (msg.type === 'version') {
           setArtifact((prev) =>
             prev ? { ...prev, version: Number(msg.version), updatedAt: Number(msg.updatedAt || Date.now()) } : prev,
@@ -326,6 +335,11 @@ export function ArtifactPage({
       wsRef.current?.close();
     };
   }, [artifactId, editSecret]);
+
+  const listenerName = peers.find((p) => p.listener)?.listener ?? null;
+  useEffect(() => {
+    if (listenerName) setLastAgentName(listenerName);
+  }, [listenerName]);
 
   // The version a live edit was based on: the server refuses it if an agent wrote after that.
   const versionRef = useRef(0);
@@ -684,6 +698,8 @@ export function ArtifactPage({
           onRenameTitle={handleRenameTitle}
           onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
           onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
+          askAgent={mayAsk ? listenerName : null}
+          onToggleAsk={() => setDrawer((d) => (d === 'ask' ? 'none' : 'ask'))}
           onOpenShare={() => setShareOpen(true)}
           exportOptions={exportOptions}
         />
@@ -859,6 +875,18 @@ export function ArtifactPage({
             onCommentsUpdated={setComments}
             editSecret={editSecret}
             canResolve={artifact.canEdit}
+          />
+        )}
+
+        {drawer === 'ask' && mayAsk && (
+          <AskPanel
+            artifactId={artifact.id}
+            agentName={listenerName}
+            lastAgentName={lastAgentName}
+            messages={asks}
+            onMessages={setAsks}
+            contextLabel={selectedAnchor ? formatAnchorLabel(selectedAnchor) : null}
+            onClose={() => setDrawer('none')}
           />
         )}
 

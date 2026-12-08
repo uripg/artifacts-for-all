@@ -66,7 +66,7 @@ function formatTimecodeShort(sec: number): string {
   return `${m}:${s}`;
 }
 
-function formatAnchorLabel(anchor?: CommentAnchor | null): string {
+export function formatAnchorLabel(anchor?: CommentAnchor | null): string {
   if (!anchor) return 'General';
   if (anchor.label) return anchor.label;
   if (anchor.sheetName && anchor.cell) return `${anchor.sheetName} · ${anchor.cell}`;
