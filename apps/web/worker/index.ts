@@ -5,6 +5,7 @@ import type { Env } from './types.js';
 import { apiRouter, getArtifactStub, renderAgentView, serveArtifactAsset } from './routes/api.js';
 import { authRouter } from './routes/auth.js';
 import { billingRouter } from './routes/billing.js';
+import { mcpRouter } from './routes/mcp.js';
 import { sandboxRouter } from './routes/sandbox.js';
 import { createBetterAuth } from './lib/betterAuth.js';
 import { isLocalHost, resolveAppOrigin } from './lib/origin.js';
@@ -81,6 +82,7 @@ app.on(['POST', 'GET'], '/api/auth/*', (c) => {
   return auth.handler(c.req.raw);
 });
 
+app.route('/', mcpRouter);
 app.route('/', sandboxRouter);
 app.route('/api/v1/auth', authRouter);
 app.route('/api/v1/billing', billingRouter);

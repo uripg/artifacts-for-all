@@ -1,7 +1,9 @@
 import { freePlan, type CatalogPlan, type PlanLimits } from '@afa/shared';
 import { polar, portal, webhooks } from '@polar-sh/better-auth';
 import { createPolarCore } from '@polar-sh/sdk/2026-10';
-import { betterAuth } from 'better-auth';
+import { mcp } from '@better-auth/mcp';
+import { betterAuth, type BetterAuthPlugin } from 'better-auth';
+import { jwt } from 'better-auth/plugins';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/d1';
 import { authSchema } from '../db/schema.js';
@@ -83,6 +85,9 @@ export async function applyPolarPlanUpdate(
 
   await syncUserPokkiRetention(env, userRow.id, plan);
 }
+
+export const MCP_SCOPES = ['pokki:read', 'pokki:write'] as const;
+export const mcpResource = (origin: string) => `${origin.replace(/\/$/, '')}/mcp`;
 
 export function createBetterAuth(env: Env, request?: Request) {
   const db = drizzle(env.DB, { schema: authSchema });
@@ -200,7 +205,25 @@ export function createBetterAuth(env: Env, request?: Request) {
     }
   }
 
+  // MCP connector (T-056): pokki.me is the OAuth 2.1 server for its own /mcp endpoint.
+  // Dynamic client registration is open so Claude and other MCP clients can register themselves.
+  // Typed as a plain plugin: its endpoint types reach into nested packages a composite build cannot name.
+  const mcpPlugin: BetterAuthPlugin = mcp({
+      loginPage: '/sign-in',
+      consentPage: '/oauth/consent',
+      resource: mcpResource(baseURL),
+      scopes: ['openid', 'profile', 'email', 'offline_access', ...MCP_SCOPES],
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      // Desktop and CLI clients (Claude Code, MCP Inspector) register http loopback redirects without
+      // saying they are native apps (RFC 8252); allow exactly those, keep every other redirect https.
+      allowInsecureRedirectUri: (url: URL) => url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname),
+  });
+  const jwtPlugin: BetterAuthPlugin = jwt({ disableSettingJwtHeader: true });
+  plugins.push(jwtPlugin, mcpPlugin);
+
   return betterAuth({
+    disabledPaths: ['/token'],
     database: drizzleAdapter(db, {
       provider: 'sqlite',
       schema: authSchema,
