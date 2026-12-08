@@ -152,9 +152,25 @@ async function apiJson(
     data = { raw: text };
   }
   if (!res.ok) {
+    if (data.code === 'VERSION_CONFLICT') {
+      // A few lines: what changed since the caller's base, so it can re-apply without a full re-read.
+      const diff = typeof data.changedSince === 'string' ? data.changedSince.split('\n') : [];
+      const shown = diff.slice(0, 12);
+      if (diff.length > shown.length) shown.push(`… ${diff.length - shown.length} more lines`);
+      throw Object.assign(new Error([`conflict: ${data.error}`, ...shown].join('\n')), { keepLines: true });
+    }
     throw new Error(String(data.error || `HTTP ${res.status}: ${text}`));
   }
   return { status: res.status, data };
+}
+
+// --base <v>: refuse the write if the pokki moved past version v.
+function baseVersion(flags: Record<string, string | boolean>): number | undefined {
+  const v = strFlag(flags, 'base');
+  if (v === undefined) return undefined;
+  const n = Number(v.replace(/^v/, ''));
+  if (!Number.isInteger(n) || n < 1) throw new Error('--base must be a version number, e.g. --base 7');
+  return n;
 }
 
 async function apiText(url: string, init: RequestInit): Promise<string> {
@@ -241,8 +257,8 @@ Usage:
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   (every command answers in one line; --json prints compact JSON, --json --pretty indents it)
   pokki get <id> [--json] [--files <a.html,b.css>]   (agent view: Markdown with {#addresses} and open comments; --json for raw data)
-  pokki push <id> --file <path> [--title <title>] [--message <msg>]
-  pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
+  pokki push <id> --file <path> [--title <title>] [--message <msg>] [--base <version>]
+  pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
   pokki comments --all [--unresolved]   (comments across all your pokkis)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
@@ -256,7 +272,7 @@ Usage:
   pokki canvas add-artifact <id> --type <type> --title <title> [--file <jsonOrMdPath>] [--link <existingId>] [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--json]
   pokki canvas remove-node <id> <nodeId>
   pokki canvas connect <id> --from <nodeId> --to <nodeId> [--label <text>] [--animated]
-  pokki doc push <id> --file <mdPath> [--append]
+  pokki doc push <id> --file <mdPath> [--append] [--base <version>]
   pokki sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
   pokki slides add <id> --file <slideJsonPath> [--index N]
   pokki slides remove <id> <slideId>
@@ -555,6 +571,7 @@ async function main() {
         data,
         message: strFlag(flags, 'message') || 'CLI push',
         author: 'pokki-cli',
+        baseVersion: baseVersion(flags),
       }),
     });
     emit(flags, res.data, okLine(id, res.data));
@@ -763,6 +780,7 @@ async function main() {
         markdown,
         mode: flags.append ? 'append' : 'replace',
         author: 'pokki-cli',
+        baseVersion: baseVersion(flags),
       }),
     });
     emit(flags, res.data, okLine(id, res.data));
@@ -1145,6 +1163,7 @@ async function main() {
         file: strFlag(flags, 'file'),
         author: cfg.user?.name || 'pokki-cli',
         message: strFlag(flags, 'message'),
+        baseVersion: baseVersion(flags),
       }),
     });
     emit(flags, res.data, okLine(id, res.data, `${res.data.replacements} replaced`));
@@ -1370,6 +1389,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`Error: ${(err instanceof Error ? err.message : String(err)).replace(/\s*\n\s*/g, ' ')}`);
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error((err as { keepLines?: boolean }).keepLines ? msg : `Error: ${msg.replace(/\s*\n\s*/g, ' ')}`);
   process.exit(1);
 });

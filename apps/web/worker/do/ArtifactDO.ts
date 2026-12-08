@@ -61,6 +61,7 @@ import {
   parseArtifactData,
   PatchRequestSchema,
   applyTextPatch,
+  describeChanges,
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
@@ -179,6 +180,36 @@ export class ArtifactDO extends DurableObject<Env> {
       'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       key,
       value,
+    );
+  }
+
+  // Optimistic concurrency for writes that name the version they were based on. Live browser
+  // edits not yet in a version count as newer: they are saved as a version first, so a stale write
+  // can never overwrite them and the caller can re-read and retry.
+  private staleBase(baseVersion: number | undefined): Response | null {
+    if (baseVersion === undefined) return null;
+    let current = Number(this.getMeta('current_version') || '1');
+    const stateOf = (v: number) =>
+      this.sql.exec<{ state_json: string }>('SELECT state_json FROM versions WHERE version = ?', v).toArray()[0]
+        ?.state_json;
+    const liveRaw = this.sql.exec<{ data: string }>('SELECT data FROM state_json WHERE id = 1').toArray()[0]?.data;
+    if (liveRaw !== undefined && liveRaw !== stateOf(current)) {
+      current = this.persistNextVersion(JSON.parse(liveRaw) as ArtifactData, 'live edits', 'Saved live edits').version;
+    }
+    if (baseVersion === current) return null;
+    const before = stateOf(baseVersion);
+    const changedSince =
+      before && liveRaw !== undefined
+        ? describeChanges(this.getMeta('type') as ArtifactType, JSON.parse(before), JSON.parse(liveRaw))
+        : null;
+    return Response.json(
+      {
+        error: `Pokki changed since v${baseVersion} (now v${current}); re-read it and retry with --base ${current}`,
+        code: 'VERSION_CONFLICT',
+        version: current,
+        changedSince,
+      },
+      { status: 409 },
     );
   }
 
@@ -596,7 +627,10 @@ export class ArtifactDO extends DurableObject<Env> {
         data?: unknown;
         author?: string;
         message?: string;
+        baseVersion?: number;
       };
+      const stale = this.staleBase(typeof body.baseVersion === 'number' ? body.baseVersion : undefined);
+      if (stale) return stale;
       const type = this.getMeta('type') as ArtifactType;
       const current = this.getCurrentState();
       const nextTitle = body.title?.trim() || this.getMeta('title') || 'Untitled';
@@ -819,6 +853,8 @@ export class ArtifactDO extends DurableObject<Env> {
         return Response.json({ error: 'Not a doc artifact' }, { status: 400 });
       }
       const parsed = DocUpdateMarkdownRequestSchema.parse(await request.json());
+      const stale = this.staleBase(parsed.baseVersion);
+      if (stale) return stale;
       const doc = DocDataSchema.parse(this.getCurrentState().data);
       const nextMarkdown =
         parsed.mode === 'append' && doc.markdown
@@ -845,6 +881,8 @@ export class ArtifactDO extends DurableObject<Env> {
         return Response.json({ error: 'Unauthorized' }, { status: 403 });
       }
       const parsed = PatchRequestSchema.parse(await request.json());
+      const stale = this.staleBase(parsed.baseVersion);
+      if (stale) return stale;
       const type = this.getMeta('type');
       let next: ArtifactData;
       let count: number;

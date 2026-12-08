@@ -1208,6 +1208,8 @@ export const UpdateArtifactRequestSchema = z.object({
   data: z.unknown().optional(),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
+  // Optimistic concurrency: refuse the write (409) unless the pokki is still at this version.
+  baseVersion: z.number().int().positive().optional(),
 });
 export type UpdateArtifactRequest = z.infer<typeof UpdateArtifactRequestSchema>;
 
@@ -1265,6 +1267,8 @@ export const DocUpdateMarkdownRequestSchema = z.object({
   mode: z.enum(['replace', 'append']).default('replace'),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
+  // Optimistic concurrency: refuse the write (409) unless the pokki is still at this version.
+  baseVersion: z.number().int().positive().optional(),
 });
 
 export const SheetUpdateCellsRequestSchema = z.object({
@@ -1293,6 +1297,8 @@ export const PatchRequestSchema = z.object({
   file: z.string().min(1).optional(),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
+  // Optimistic concurrency: refuse the write (409) unless the pokki is still at this version.
+  baseVersion: z.number().int().positive().optional(),
 });
 export type PatchRequest = z.infer<typeof PatchRequestSchema>;
 
