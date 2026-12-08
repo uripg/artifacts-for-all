@@ -33,7 +33,7 @@ const STEPS = [
     n: '02',
     title: 'Your agent makes a Pokki',
     code: 'pokki create doc --title "Q3 Launch PRD" --file ./prd.md',
-    text: 'Its output becomes a live doc, sheet, canvas or any of the 11 kinds.',
+    text: `Its output becomes a live doc, sheet, canvas or any of the ${KINDS.length} kinds.`,
   },
   {
     n: '03',
@@ -126,7 +126,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
         <section className="-mt-16 flex flex-col gap-7 rounded-[32px] bg-dots-signal p-7 sm:p-14 dark:border dark:border-border">
           <div className="flex flex-wrap gap-2">
             <HeroBadge dot>FOR CODING AGENTS &amp; PEOPLE</HeroBadge>
-            <HeroBadge>11 KINDS OF LIVE PAGE</HeroBadge>
+            <HeroBadge>{KINDS.length} KINDS OF LIVE PAGE</HeroBadge>
           </div>
           <h1 className="font-display text-[52px] leading-[0.98] font-black tracking-[-0.01em] text-signal-foreground sm:text-[92px]">
             Turn your agent's work into a live page.
@@ -165,7 +165,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
         </section>
 
         <section id="kinds" className="flex scroll-mt-8 flex-col gap-7">
-          <SectionHead label="KINDS" title="11 kinds of Pokki">
+          <SectionHead label="KINDS" title={`${KINDS.length} kinds of Pokki`}>
             Each kind is a live page with its own editor, and any of them can sit inside a canvas.
           </SectionHead>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
