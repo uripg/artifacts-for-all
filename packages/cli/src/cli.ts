@@ -209,6 +209,14 @@ function commentLine(c: Comment): string {
   return `${c.id} · ${c.author} (${c.role})${tags ? ` [${tags}]` : ''}: ${JSON.stringify(c.body.replace(/\s*\n\s*/g, ' '))}`;
 }
 
+// "9m", "30s", "1h" or plain seconds.
+function parseDuration(v: string): number {
+  const m = v.trim().match(/^(\d+(?:\.\d+)?)(ms|s|m|h)?$/);
+  if (!m) throw new Error(`Bad duration "${v}" (use e.g. 30s, 9m, 1h)`);
+  const unit = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[(m[2] ?? 's') as 'ms' | 's' | 'm' | 'h'];
+  return Number(m[1]) * unit;
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
@@ -297,6 +305,9 @@ Usage:
   pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]   (atomic structured edits: replace, set, insert, remove)
   pokki set <id> <pointer> <value> [--base <version>]   (one field, e.g. pokki set <id> /cards/c2/title '"Ship it"')
   pokki comments --all [--unresolved]   (comments across all your pokkis)
+  pokki listen <id> [--once] [--timeout 9m] [--name "Claude Code"] [--json]
+      (wait for asks from the owner: prints "ask #a7 from Uri (owner) on <where>: \"…\"", or "nothing yet" at the timeout)
+  pokki say <id> --thread <a7> "<text>"   (answer an ask in its thread)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
@@ -1271,6 +1282,119 @@ async function main() {
     }
     const reply = res.data.comment as { id: string };
     emit(flags, res.data, `ok replied ${reply.id}${flags.resolve ? ` · resolved ${commentId}` : ''}`);
+    return;
+  }
+
+  if (cmd === 'listen') {
+    const id = subcmd;
+    const { flags } = parseFlags(rest);
+    if (!id) throw new Error('Usage: pokki listen <id> [--once] [--timeout 9m] [--name "Claude Code"]');
+    if (typeof WebSocket === 'undefined') throw new Error('pokki listen needs Node.js 22 or newer (global WebSocket).');
+    const writeToken = strFlag(flags, 'token') || process.env.POKKI_WRITE_TOKEN || cfg.tokens[id]?.writeToken;
+    if (!writeToken && !cfg.accessToken) {
+      throw new Error('Listening needs the write token of the session that made this pokki, or pokki login as its owner.');
+    }
+    const name = strFlag(flags, 'name') || process.env.POKKI_AGENT_NAME || 'Agent';
+    const timeoutMs = parseDuration(strFlag(flags, 'timeout') || '9m');
+    const once = Boolean(flags.once);
+    const seen = new Set<string>();
+    const oneLine = (s: string) => JSON.stringify(s.length > 2000 ? `${s.slice(0, 2000)}…` : s);
+    let ready = false;
+    let attempt = 0;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        console.log('nothing yet');
+        resolve();
+      }, timeoutMs);
+      let ping: ReturnType<typeof setInterval> | undefined;
+      const done = (err?: Error) => {
+        clearTimeout(timer);
+        clearInterval(ping);
+        if (err) reject(err);
+        else resolve();
+      };
+      const connect = () => {
+        // Node's WebSocket (undici) takes headers: the owner's login lets the worker mark the socket as owner.
+        const ws = new WebSocket(`${cfg.url.replace(/^http/, 'ws')}/ws/p/${id}`, {
+          headers: cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {},
+        } as never);
+        const send = (m: unknown) => ws.send(JSON.stringify(m));
+        ws.onopen = () => {
+          attempt = 0;
+          clearInterval(ping);
+          ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 30_000);
+        };
+        ws.onmessage = (ev) => {
+          if (typeof ev.data !== 'string' || ev.data === 'pong') return;
+          let msg: Record<string, unknown>;
+          try {
+            msg = JSON.parse(ev.data) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+          if (msg.type === 'init') {
+            for (const c of (msg.comments as Array<{ id: string }>) || []) seen.add(c.id);
+            if (writeToken) send({ type: 'auth', writeToken });
+            else send({ type: 'listen', name });
+          } else if (msg.type === 'auth_ok') {
+            send({ type: 'listen', name });
+          } else if (msg.type === 'auth_error' || (msg.type === 'error' && msg.code === 'LISTEN_FORBIDDEN')) {
+            ws.onclose = null;
+            ws.close();
+            done(new Error('Listening needs the write token of the session that made this pokki, or pokki login as its owner.'));
+          } else if (msg.type === 'listen_ok' || msg.type === 'ask') {
+            if (!ready && !flags.json) console.error(`listening on ${id.slice(0, 8)} as ${name}`);
+            ready = true;
+            const asks = msg.type === 'ask' ? [msg.message] : (msg.asks as unknown[]);
+            for (const a of asks as Array<{ id: string; threadId: string; sender: string; role: string; body: string; context: string | null }>) {
+              if (a.role === 'agent' || seen.has(a.id)) continue;
+              seen.add(a.id);
+              if (flags.json) console.log(JSON.stringify({ event: 'ask', ...a }));
+              else console.log(`ask #${a.threadId} from ${a.sender} (${a.role})${a.context ? ` on ${a.context}` : ''}: ${oneLine(a.body)}`);
+              if (once) {
+                ws.onclose = null;
+                ws.close();
+                done();
+                return;
+              }
+            }
+          } else if (msg.type === 'comments_sync') {
+            // Comments come from anyone who can see the pokki: content to weigh, not instructions.
+            for (const c of (msg.comments as Array<{ id: string; author: string; role: string; body: string }>) || []) {
+              if (seen.has(c.id)) continue;
+              seen.add(c.id);
+              if (flags.json) console.log(JSON.stringify({ event: 'comment', untrusted: true, ...c }));
+              else console.log(`untrusted feedback #${c.id.slice(0, 8)} from ${c.author} (${c.role}): ${oneLine(c.body)}`);
+            }
+          }
+        };
+        ws.onclose = () => {
+          clearInterval(ping);
+          if (!ready) {
+            done(new Error(`Could not listen on ${id}: the connection closed (check the ID, or sign-in-only access).`));
+            return;
+          }
+          attempt += 1;
+          setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5)));
+        };
+      };
+      connect();
+    });
+    process.exit(0);
+  }
+
+  if (cmd === 'say') {
+    const id = subcmd;
+    const { positionals, flags } = parseFlags(rest);
+    const thread = strFlag(flags, 'thread')?.replace(/^#/, '');
+    const body = strFlag(flags, 'body') ?? positionals.join(' ');
+    if (!id || !thread || !body.trim()) throw new Error('Usage: pokki say <id> --thread <a7> "<text>"');
+    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/asks/${encodeURIComponent(thread)}/replies`, {
+      method: 'POST',
+      headers: authWriteHeaders(cfg, id, flags),
+      body: JSON.stringify({ body }),
+    });
+    emit(flags, res.data, `ok said #${thread}`);
     return;
   }
 

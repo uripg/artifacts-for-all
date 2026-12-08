@@ -118,6 +118,10 @@ export class ArtifactDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // Keep-alive pings from listeners are answered without waking the object from hibernation.
+    if (typeof WebSocketRequestResponsePair !== 'undefined') {
+      ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    }
 
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`

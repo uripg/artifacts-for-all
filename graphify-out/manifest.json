@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796694838.363636,
-    "seen": 1796694958.9247928,
-    "ast_hash": "1932885b9ebfcd13abbff20e92e0e5ba",
+    "mtime": 1796695074.4795964,
+    "seen": 1796695237.0017495,
+    "ast_hash": "7bf2a98d9c58fc3303f7bef0d4f31810",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796694673.1112757,
-    "seen": 1796694758.097229,
-    "ast_hash": "a9900570bfcc4d4b664150b72b762095",
+    "mtime": 1796695074.6545956,
+    "seen": 1796695237.0022712,
+    "ast_hash": "8243ae26584360a5b8e6ee596348788f",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
