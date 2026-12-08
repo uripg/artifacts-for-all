@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/api.ts": {
-    "mtime": 1796695319.2984154,
-    "seen": 1796695450.0610569,
-    "ast_hash": "af7cb193eb198b74b6349e96cca5da17",
+    "mtime": 1796700772.1967022,
+    "seen": 1796700947.3512738,
+    "ast_hash": "7a65daeea15506cec556843d95f80fee",
     "semantic_hash": ""
   },
   "apps/web/src/lib/storage.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796700433.133375,
-    "seen": 1796700489.8055804,
-    "ast_hash": "2ea1b4c82f2cc5fea05433ba4b971931",
+    "mtime": 1796700785.5736535,
+    "seen": 1796700947.352964,
+    "ast_hash": "06c083b0b78be8d3bc6f8fc29c72cab7",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -702,9 +702,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/DashboardPage.tsx": {
-    "mtime": 1796691912.3993542,
-    "seen": 1796692510.3519967,
-    "ast_hash": "04d2f81cc9377721c80ca1c34da2aa4f",
+    "mtime": 1796700799.1716034,
+    "seen": 1796700947.3514893,
+    "ast_hash": "1bcfaa4cdb7765ce73aec591761c4d7a",
     "semantic_hash": ""
   },
   "apps/web/src/pages/SignInPage.tsx": {
@@ -945,6 +945,12 @@
     "mtime": 1796700612.9693055,
     "seen": 1796700732.6615107,
     "ast_hash": "a1b09c72853cf143cbfd64374dc342c0",
+    "semantic_hash": ""
+  },
+  "apps/web/src/pages/WorkspaceView.tsx": {
+    "mtime": 1796700807.652572,
+    "seen": 1796700947.35153,
+    "ast_hash": "9a2a7fc2e9f74ebef5dca7406bd2711c",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

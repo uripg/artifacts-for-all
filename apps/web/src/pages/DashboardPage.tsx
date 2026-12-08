@@ -40,12 +40,16 @@ import {
   deletePokki,
   getMe,
   listCliTokens,
+  createWorkspace,
   listMyPokkis,
+  listWorkspaces,
   logout,
+  type WorkspaceSummary,
   revokeCliToken,
 } from '../lib/api.js';
 import { setEditSecretForArtifact, upsertRecentArtifact } from '../lib/storage.js';
 import { PlanCard } from './HomePage.js';
+import { WorkspaceView } from './WorkspaceView.js';
 
 interface DashboardPageProps {
   theme: 'dark' | 'light';
@@ -69,7 +73,16 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
   const [toDelete, setToDelete] = useState<OwnedPokkiSummary | null>(null);
   const [busyTier, setBusyTier] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [wsId, setWsId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('workspace'));
+  const [newWsOpen, setNewWsOpen] = useState(false);
+  const [newWsName, setNewWsName] = useState('');
   const { copied, copy } = useCopy();
+  const workspace = workspaces.find((w) => w.id === wsId) ?? null;
+  const switchTo = (id: string | null) => {
+    setWsId(id);
+    window.history.replaceState(null, '', id ? `/dashboard?workspace=${id}` : '/dashboard');
+  };
 
   const load = async () => {
     const me = await getMe();
@@ -79,7 +92,12 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
     }
     setUser(me.user);
     setUsage(me.usage);
-    const [list, toks] = await Promise.all([listMyPokkis().catch(() => null), listCliTokens().catch(() => [])]);
+    const [list, toks, wss] = await Promise.all([
+      listMyPokkis().catch(() => null),
+      listCliTokens().catch(() => []),
+      listWorkspaces().catch(() => []),
+    ]);
+    setWorkspaces(wss);
     if (list) {
       setPokkis(list.pokkis);
       setUsage(list.usage);
@@ -94,7 +112,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
     const params = new URLSearchParams(window.location.search);
     if (params.get('new') === '1') {
       setNewOpen(true);
-      window.history.replaceState(null, '', '/dashboard');
+      window.history.replaceState(null, '', window.location.pathname + (wsId ? `?workspace=${wsId}` : ''));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -176,6 +194,34 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             >
               <PokkiWordmark />
             </a>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Switch workspace"
+                    className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[14px] font-semibold"
+                  />
+                }
+              >
+                {workspace?.name ?? 'Personal'}
+                <span aria-hidden className="text-muted-foreground">▾</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-60">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => switchTo(null)}>Personal</DropdownMenuItem>
+                  {workspaces.map((w) => (
+                    <DropdownMenuItem key={w.id} onClick={() => switchTo(w.id)}>
+                      <span className="mr-auto truncate">{w.name}</span>
+                      <span className="text-[12px] text-muted-foreground">{w.role}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setNewWsOpen(true)}>New workspace…</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <div className="flex flex-wrap gap-1.5 text-[14px]">
               {[
                 ['pokkis', 'Pokkis'],
@@ -237,6 +283,19 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             </DropdownMenu>
           </div>
         </nav>
+
+        {workspace ? (
+          <WorkspaceView
+            workspace={workspace}
+            ownEmail={user.email}
+            onNavigate={onNavigate}
+            onLeft={() => {
+              switchTo(null);
+              void load();
+            }}
+          />
+        ) : (
+        <>
 
         {pokkis.length > 0 && (<>
         <header className="flex flex-wrap items-end justify-between gap-5">
@@ -494,7 +553,48 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             ))}
           </div>
         </section>
+        </>
+        )}
       </div>
+
+      <Dialog open={newWsOpen} onOpenChange={setNewWsOpen}>
+        <DialogContent className="max-w-md sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>New workspace</DialogTitle>
+            <DialogDescription>A shared space for your team's Pokkis. Members join with seats on the Team plan.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const ws = await createWorkspace(newWsName.trim());
+                setNewWsOpen(false);
+                setNewWsName('');
+                setWorkspaces((prev) => [...prev, ws]);
+                switchTo(ws.id);
+              } catch (err) {
+                setMsg(err instanceof Error ? err.message : 'Could not create the workspace');
+                setNewWsOpen(false);
+              }
+            }}
+          >
+            <Input
+              autoFocus
+              required
+              maxLength={80}
+              placeholder="Acme design"
+              value={newWsName}
+              onChange={(e) => setNewWsName(e.target.value)}
+              aria-label="Workspace name"
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setNewWsOpen(false)}>Cancel</Button>
+              <Button type="submit">Create</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <NewPokkiDialog
         open={newOpen}

@@ -345,7 +345,7 @@ Usage:
   pokki list [--json]
   pokki upgrade [maker|pro] [--yearly]
   pokki skill
-  pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--json]
+  pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id>] [--json]
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
@@ -641,7 +641,14 @@ async function main() {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ type, title, data, summary: strFlag(flags, 'summary'), author: cfg.user?.name || 'pokki-cli' }),
+      body: JSON.stringify({
+        type,
+        title,
+        data,
+        summary: strFlag(flags, 'summary'),
+        workspaceId: strFlag(flags, 'workspace'),
+        author: cfg.user?.name || 'pokki-cli',
+      }),
     });
 
     const id = String(res.data.id);

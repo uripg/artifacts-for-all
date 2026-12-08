@@ -441,3 +441,50 @@ export async function getCanvasSubSecrets(
     return {};
   }
 }
+
+// Workspaces (Team plan)
+export type WorkspaceRole = 'owner' | 'editor' | 'commenter' | 'viewer';
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  seats: number;
+  role: WorkspaceRole;
+}
+export interface WorkspaceMember {
+  email: string;
+  role: 'editor' | 'commenter' | 'viewer';
+  createdAt: number;
+}
+export interface WorkspacePokki {
+  id: string;
+  type: ArtifactType;
+  title: string;
+  updatedAt: number;
+  ownerName: string | null;
+  url: string;
+}
+
+async function wsFetch<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, {
+    method: init?.method ?? 'GET',
+    credentials: 'same-origin',
+    headers: init?.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+  return data as T;
+}
+
+export const listWorkspaces = () => wsFetch<{ workspaces: WorkspaceSummary[] }>('/workspaces').then((d) => d.workspaces);
+export const createWorkspace = (name: string) => wsFetch<WorkspaceSummary>('/workspaces', { method: 'POST', body: { name } });
+export const listWorkspaceMembers = (id: string) =>
+  wsFetch<{ members: WorkspaceMember[] }>(`/workspaces/${id}/members`).then((d) => d.members);
+export const setWorkspaceMember = (id: string, email: string, role: string) =>
+  wsFetch(`/workspaces/${id}/members`, { method: 'PUT', body: { email, role } });
+export const removeWorkspaceMember = (id: string, email: string) =>
+  wsFetch(`/workspaces/${id}/members?email=${encodeURIComponent(email)}`, { method: 'DELETE' });
+export const listWorkspacePokkis = (id: string) =>
+  wsFetch<{ pokkis: WorkspacePokki[] }>(`/workspaces/${id}/pokkis`).then((d) => d.pokkis);
+export const startTeamCheckout = (workspaceId: string, seats: number, interval: 'month' | 'year') =>
+  wsFetch<{ url: string }>('/billing/team-checkout', { method: 'POST', body: { workspaceId, seats, interval } }).then((d) => d.url);
