@@ -1,17 +1,17 @@
 # Graph Report - artifacts-for-all  (2026-12-08)
 
 ## Corpus Check
-- 200 files · ~151,980 words
+- 200 files · ~152,338 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 4 file(s) not represented in the graph (top: (none) 2, .css 1, .jsonc 1)
 
 ## Summary
-- 1679 nodes · 4506 edges · 88 communities (65 shown, 23 thin omitted)
+- 1679 nodes · 4505 edges · 88 communities (64 shown, 24 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 26 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `36660245`
+- Built from commit: `1cc66ca1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,9 +27,9 @@
 - Pokki
 - bench-tokens.mjs
 - devDependencies
-- lib/auth.ts
+- access.ts
 - components.json
-- address.ts
+- src/index.ts
 - shared/package.json
 - cli/package.json
 - lib/api.ts
@@ -51,7 +51,7 @@
 - routes/api.ts
 - CanvasStudio.tsx
 - pokki
-- lib/keyBridge.ts
+- App.tsx
 - react
 - src/index.ts
 - history.ts
@@ -59,30 +59,29 @@
 - caps.test.ts
 - dots.tsx
 - search-api.test.ts
-- App.tsx
-- do-asks.test.ts
+- worker/index.ts
+- field.tsx
 - routes/api.ts
-- exportDocx.ts
+- sandbox.ts
 - schema.ts
 - outline.test.ts
-- CommentsDrawer.tsx
+- Badge
 - web/package.json
 - sourceLoc.ts
-- renderAgentBody
-- selectionKeys.ts
-- team-billing.test.ts
+- CommentAnchor
+- agent-view-cache.test.ts
+- forwardableKey
 - authClient.ts
 - applyInPlaceEdit
 - changes.test.ts
 - do-ops.test.ts
 - doHarness.ts
-- worker/index.ts
+- routes/auth.ts
 - BoardStudio.tsx
 - ArtifactNode.tsx
 - DocStudio.tsx
 - asks-api.test.ts
 - HomePage.tsx
-- remark-gfm
 - lib/auth.ts
 - context-menu.tsx
 - AskMessage
@@ -92,14 +91,14 @@
 - agentView.test.ts
 - channel.ts
 - pptxgenjs
-- react-markdown
+- exceljs
 - @afa/shared@workspace:*
-- docx
-- @fontsource/space-mono@^5.3.1
-- @tiptap/extension-image
-- @tiptap/extension-placeholder
-- @ui-sdk/core@0.1.0-beta.24
-- @univerjs/preset-sheets-core
+- parse5
+- shadcn@^4.24.1
+- @tiptap/markdown
+- @tiptap/pm
+- @tiptap/starter-kit
+- @univerjs/presets
 - DiagramNode
 - yjs@^13.6.24
 
@@ -118,35 +117,35 @@
 ## Surprising Connections (you probably didn't know these)
 - `Architecture` --references--> `ArtifactDO`  [INFERRED]
   README.md → apps/web/worker/do/ArtifactDO.ts
-- `RecentArtifactItem` --references--> `ArtifactType`  [EXTRACTED]
-  apps/web/src/lib/storage.ts → packages/shared/src/types.ts
 - `KindInfo` --references--> `ArtifactType`  [EXTRACTED]
   apps/web/src/lib/kinds.ts → packages/shared/src/types.ts
-- `SheetStudioProps` --references--> `CommentAnchor`  [EXTRACTED]
-  apps/web/src/studios/sheet/SheetStudio.tsx → packages/shared/src/types.ts
-- `SheetStudioProps` --references--> `PeerPresence`  [EXTRACTED]
-  apps/web/src/studios/sheet/SheetStudio.tsx → packages/shared/src/types.ts
+- `RecentArtifactItem` --references--> `ArtifactType`  [EXTRACTED]
+  apps/web/src/lib/storage.ts → packages/shared/src/types.ts
+- `ArtifactNodeData` --references--> `ArtifactType`  [EXTRACTED]
+  apps/web/src/studios/canvas/nodes/ArtifactNode.tsx → packages/shared/src/types.ts
+- `ArtifactTypeMeta` --references--> `ArtifactType`  [EXTRACTED]
+  apps/web/src/studios/canvas/nodes/ArtifactNode.tsx → packages/shared/src/types.ts
 
 ## Import Cycles
 - 2-file cycle: `apps/web/worker/lib/catalog.ts -> apps/web/worker/lib/teamBilling.ts -> apps/web/worker/lib/catalog.ts`
 
-## Communities (88 total, 23 thin omitted)
+## Communities (88 total, 24 thin omitted)
 
 ### Community 0 - "CanvasStudio.tsx"
-Cohesion: 0.13
-Nodes (19): authHeaders(), createCanvasSubArtifact(), getArtifact(), getCanvasSubSecrets(), uploadAsset(), ClipKind, freshCopies(), Item (+11 more)
+Cohesion: 0.14
+Nodes (18): authHeaders(), createCanvasSubArtifact(), getArtifact(), getCanvasSubSecrets(), ClipKind, freshCopies(), Item, POKKI_CLIP_TYPE (+10 more)
 
 ### Community 1 - "src/types.ts"
 Cohesion: 0.02
-Nodes (109): RFC-6901, AppDataSchema, AppFile, AppFileSchema, AppPreset, AppPresetSchema, AppUpsertFileRequestSchema, ArtifactCanvasNode (+101 more)
+Nodes (111): RFC-6901, AppDataSchema, AppFile, AppFileSchema, AppPreset, AppPresetSchema, AppUpsertFileRequestSchema, ArtifactCanvasNode (+103 more)
 
 ### Community 2 - "dependencies"
 Cohesion: 0.08
-Nodes (25): dependencies, cn@^0.5.2, hono@^4.7.4, lucide-react@^0.487.0, parse5@^8.1.1, @polar-sh/sdk@^1.5.0, react@^19.1.0, shadcn@^4.24.1 (+17 more)
+Nodes (26): dependencies, class-variance-authority@^0.7.1, cn@^0.5.2, @fontsource-variable/doto@^5.3.1, @fontsource-variable/space-grotesk@^5.3.1, hono@^4.7.4, lucide-react@^0.487.0, @polar-sh/sdk@^1.5.0 (+18 more)
 
 ### Community 3 - "DiagramStudio.tsx"
-Cohesion: 0.18
-Nodes (40): AccessSection(), ContextMenu(), ContextMenuEntry, SelectionActionBar(), SelectionActionButton(), Dialog(), DialogContent(), DialogFooter() (+32 more)
+Cohesion: 0.16
+Nodes (33): AccessSection(), ContextMenuEntry, ShareModal(), ShareModalProps, AlertTitle(), Dialog(), DialogContent(), DialogDescription() (+25 more)
 
 ### Community 4 - "compilerOptions"
 Cohesion: 0.04
@@ -161,8 +160,8 @@ Cohesion: 0.10
 Nodes (32): apiJson(), apiText(), authWriteHeaders(), baseVersion(), Comment, commentLine(), emit(), formatBytes() (+24 more)
 
 ### Community 7 - "agentView.ts"
-Cohesion: 0.09
-Nodes (35): agentViewHeader(), agentViewSection(), anchorAddress(), anchorLabel(), blockEnd(), cardSummary(), commentLines(), csv() (+27 more)
+Cohesion: 0.08
+Nodes (38): agentViewHeader(), agentViewSection(), anchorAddress(), anchorLabel(), blockEnd(), cardSummary(), commentLines(), csv() (+30 more)
 
 ### Community 8 - "Pokki"
 Cohesion: 0.13
@@ -176,17 +175,17 @@ Nodes (15): cli, create(), editRoundTrip, markdown, mdPath, median(), pokki(), r
 Cohesion: 0.08
 Nodes (25): devDependencies, @cloudflare/vite-plugin@^1.0.5, @cloudflare/workers-types@^4.20250410.0, happy-dom@^21.0.4, tailwindcss@^4.1.3, @tailwindcss/vite@^4.1.3, @types/react@^19.1.0, @types/react-dom@^19.1.0 (+17 more)
 
-### Community 11 - "lib/auth.ts"
-Cohesion: 0.13
-Nodes (17): AuthContext, createCliToken(), getWorkspaceUsage(), mapUserRow(), resolveAuthUser(), TOP_LEVEL_SQL, UserRow, workspaceLimits() (+9 more)
+### Community 11 - "access.ts"
+Cohesion: 0.09
+Nodes (13): AccessRole, authCache, GrantRole, isGrantRole(), NO_UPGRADE_HEADER, normalizeEmail(), PokkiAccess, RANK (+5 more)
 
 ### Community 12 - "components.json"
 Cohesion: 0.09
 Nodes (21): aliases, components, hooks, lib, ui, utils, iconLibrary, menuAccent (+13 more)
 
-### Community 13 - "address.ts"
-Cohesion: 0.47
-Nodes (4): formatAddress(), parseAddress(), PokkiAddress, resolvePrefix()
+### Community 13 - "src/index.ts"
+Cohesion: 0.24
+Nodes (8): formatAddress(), parseAddress(), PokkiAddress, resolvePrefix(), renderAgentBody(), describeChanges(), lineDiff(), parseArtifactData()
 
 ### Community 14 - "shared/package.json"
 Cohesion: 0.11
@@ -197,12 +196,12 @@ Cohesion: 0.09
 Nodes (24): bin, pokki, description, devDependencies, @afa/shared@workspace:*, esbuild@0.25.12, @types/node@^22.13.10, typescript@^5.8.2 (+16 more)
 
 ### Community 16 - "lib/api.ts"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (21): DotIcon(), timeAgo(), accessFetch(), addGrant(), createArtifact(), getAccess(), listWorkspaceMembers(), listWorkspacePokkis() (+13 more)
 
 ### Community 17 - "SlidesStudio.tsx"
-Cohesion: 0.15
-Nodes (20): Toggle(), editSource(), InPlaceMessage, Picked, pickedAnchor(), useEditInPlace(), usePicker(), tokens (+12 more)
+Cohesion: 0.14
+Nodes (24): SelectionActionBar(), SelectionActionButton(), ToggleGroup(), askAi(), kvRequest(), editSource(), InPlaceMessage, Picked (+16 more)
 
 ### Community 18 - "bench-scale.mjs"
 Cohesion: 0.07
@@ -217,20 +216,20 @@ Cohesion: 0.14
 Nodes (21): EditOp, PatchRequestSchema, applyBudget(), applyEditOps(), applyOne(), applyTextPatch(), arrayIndex(), canonical() (+13 more)
 
 ### Community 21 - "ArtifactPage.tsx"
-Cohesion: 0.14
-Nodes (23): applyArtifactOps(), listFormResponses(), updateArtifact(), useUndoHistory(), setRenderToken(), setEditSecretForArtifact(), AppStudio, ArtifactPage() (+15 more)
+Cohesion: 0.13
+Nodes (24): applyArtifactOps(), listFormResponses(), updateArtifact(), useUndoHistory(), setRenderToken(), setEditSecretForArtifact(), upsertRecentArtifact(), AppStudio (+16 more)
 
 ### Community 22 - "shared.test.ts"
-Cohesion: 0.11
-Nodes (18): TopBarProps, ArtifactNodeData, ArtifactTypeMeta, BUILTIN_TEMPLATES, PokkiTemplate, TEMPLATE_MAX_BYTES, TEMPLATE_NAME_RE, ArtifactType (+10 more)
+Cohesion: 0.12
+Nodes (17): ArtifactNodeData, ArtifactTypeMeta, BUILTIN_TEMPLATES, PokkiTemplate, TEMPLATE_MAX_BYTES, TEMPLATE_NAME_RE, ArtifactType, ArtifactTypeSchema (+9 more)
 
 ### Community 23 - "DashboardPage.tsx"
-Cohesion: 0.13
-Nodes (25): DotMeter(), PokkiLogo(), daysLeft(), initials(), DropdownMenuLabel(), createWorkspace(), deletePokki(), listCliTokens() (+17 more)
+Cohesion: 0.15
+Nodes (23): DotMeter(), PokkiLogo(), daysLeft(), initials(), DropdownMenuLabel(), createWorkspace(), deletePokki(), listCliTokens() (+15 more)
 
 ### Community 24 - "FormStudio.tsx"
-Cohesion: 0.17
-Nodes (25): ShareModal(), ShareModalProps, AlertTitle(), Card(), CardContent(), CardDescription(), CardHeader(), CardTitle() (+17 more)
+Cohesion: 0.21
+Nodes (21): ContextMenu(), Card(), CardContent(), CardDescription(), CardHeader(), CardTitle(), Checkbox(), FieldLabel() (+13 more)
 
 ### Community 25 - "allowBuilds"
 Cohesion: 0.25
@@ -252,37 +251,33 @@ Nodes (8): Design System (built-in type), Page Runtime for `app` Pokkis (`pokki.
 Cohesion: 0.33
 Nodes (5): compilerOptions, baseUrl, paths, files, references
 
-### Community 31 - "ref_vitest"
-Cohesion: 0.10
-Nodes (4): render, store, Conflict, app
-
 ### Community 32 - "routes/api.ts"
-Cohesion: 0.05
-Nodes (38): handleWs(), isGrantRole(), requiredLevel(), resolveAccess(), resolveAuthUserCached(), roleAllows(), workspaceRole(), AI_DEFAULT_MODEL (+30 more)
+Cohesion: 0.06
+Nodes (34): handleWs(), requiredLevel(), resolveAccess(), resolveAuthUserCached(), roleAllows(), AI_DEFAULT_MODEL, AI_MAX_INPUT_CHARS, AI_MAX_OUTPUT_TOKENS (+26 more)
 
 ### Community 33 - "CanvasStudio.tsx"
-Cohesion: 0.13
-Nodes (26): AskPanel(), Badge(), badgeVariants, Button(), buttonVariants, ScrollArea(), ScrollBar(), Textarea() (+18 more)
+Cohesion: 0.15
+Nodes (20): ContextMenuProps, MenuKeys(), SelectionActionBarProps, SelectionActionButtonProps, Button(), buttonVariants, Textarea(), CodeNode() (+12 more)
 
-### Community 35 - "lib/keyBridge.ts"
-Cohesion: 0.23
-Nodes (5): KeyMessage, sandboxKey(), useSandboxKeyBridge(), resolveClientSandboxOrigin(), forwardableKey()
+### Community 35 - "App.tsx"
+Cohesion: 0.18
+Nodes (8): App(), KeyMessage, sandboxKey(), useSandboxKeyBridge(), resolveClientSandboxOrigin(), getStoredTheme(), RecentArtifactItem, setStoredTheme()
 
 ### Community 36 - "react"
-Cohesion: 0.09
-Nodes (18): class-variance-authority@^0.7.1, ContextMenuProps, MenuKeys(), SelectionActionBarProps, SelectionActionButtonProps, FieldSeparator(), fieldVariants, Label() (+10 more)
+Cohesion: 0.20
+Nodes (9): Progress(), ProgressIndicator(), ProgressTrack(), ToggleGroupContext, ToggleGroupItem(), toggleVariants, class-variance-authority, react (+1 more)
 
 ### Community 37 - "src/index.ts"
 Cohesion: 0.10
-Nodes (35): escapeCsvField(), exportSheetToCsvString(), exportSheetToXlsxBlob(), importSpreadsheetFile(), normalizeHexArgb(), parseCsvRows(), applyWorkbookMode(), computeRangeViewportRect() (+27 more)
+Nodes (36): escapeCsvField(), exportSheetToCsvString(), exportSheetToXlsxBlob(), importSpreadsheetFile(), normalizeHexArgb(), parseCsvRows(), applyWorkbookMode(), computeRangeViewportRect() (+28 more)
 
 ### Community 38 - "history.ts"
 Cohesion: 0.18
 Nodes (10): Change, Collections, diffStep(), Entity, esc(), mergeSteps(), sameJson(), Step (+2 more)
 
 ### Community 39 - "worker.test.ts"
-Cohesion: 0.12
-Nodes (22): AccessRole, authCache, GrantRole, NO_UPGRADE_HEADER, normalizeEmail(), PokkiAccess, RANK, renderSig() (+14 more)
+Cohesion: 0.18
+Nodes (15): renderSig(), signRenderToken(), verifyRenderToken(), decodeVerifiedUser(), encodeVerifiedUser(), isPokkiOwner(), resolveCommentIdentity(), VERIFIED_USER_HEADER (+7 more)
 
 ### Community 40 - "caps.test.ts"
 Cohesion: 0.50
@@ -296,17 +291,21 @@ Nodes (3): DotIconKind, P, PATTERNS
 Cohesion: 0.12
 Nodes (11): BEHIND, DELETED, EXPIRED, FOREIGN, GATED, GATED_CANVAS, GRANDCHILD, GRANTED (+3 more)
 
-### Community 43 - "App.tsx"
-Cohesion: 0.27
-Nodes (6): App(), getRecentArtifacts(), getStoredTheme(), RecentArtifactItem, setStoredTheme(), upsertRecentArtifact()
+### Community 43 - "worker/index.ts"
+Cohesion: 0.18
+Nodes (10): app, ASKER_ROLE_HEADER, agentViewLinks(), buildOgTags(), escapeAttr(), OgMeta, pokkiOgMeta(), TYPE_LABELS (+2 more)
+
+### Community 44 - "field.tsx"
+Cohesion: 0.18
+Nodes (4): Field(), FieldSeparator(), fieldVariants, Label()
 
 ### Community 45 - "routes/api.ts"
-Cohesion: 0.03
-Nodes (15): PEER_COLORS, pickColor(), WsAttachment, ASKER_ROLE_HEADER, decodeVerifiedUser(), encodeVerifiedUser(), resolveCommentIdentity(), VERIFIED_USER_HEADER (+7 more)
+Cohesion: 0.04
+Nodes (9): PEER_COLORS, pickColor(), WsAttachment, KV_MAX_KEY_LENGTH, KV_MAX_KEYS, KV_MAX_VALUE_BYTES, ROOM_MAX_PAYLOAD_BYTES, serializeKvValue() (+1 more)
 
-### Community 46 - "exportDocx.ts"
-Cohesion: 0.70
-Nodes (4): convertBlocks(), exportDocToDocxBlob(), headingLevelFor(), inlineRuns()
+### Community 46 - "sandbox.ts"
+Cohesion: 0.28
+Nodes (4): buildAppHtml(), safeInlineScript(), safeInlineStyle(), sandboxRouter
 
 ### Community 47 - "schema.ts"
 Cohesion: 0.25
@@ -316,25 +315,21 @@ Nodes (7): drizzle-orm@^0.45.4, account, authSchema, session, user, verification
 Cohesion: 0.38
 Nodes (4): ROOT, seedOwner(), tree(), uid()
 
-### Community 49 - "CommentsDrawer.tsx"
-Cohesion: 0.16
-Nodes (21): CommentsDrawer(), CommentsDrawerProps, formatAnchorLabel(), formatTimecodeShort(), hasAnchor(), Tabs(), TabsList(), tabsListVariants (+13 more)
+### Community 49 - "Badge"
+Cohesion: 0.14
+Nodes (23): AskPanel(), CommentsDrawer(), CommentsDrawerProps, formatAnchorLabel(), formatTimecodeShort(), hasAnchor(), Badge(), badgeVariants (+15 more)
 
 ### Community 50 - "web/package.json"
-Cohesion: 0.11
-Nodes (17): exceljs@^4.4.0, @fontsource-variable/doto@^5.3.1, @fontsource-variable/space-grotesk@^5.3.1, @tiptap/markdown@^3.35.2, @tiptap/starter-kit@^3.35.2, zod@^3.25.0, zod, license (+9 more)
+Cohesion: 0.10
+Nodes (19): docx@^9.16.2, @fontsource/space-mono@^5.3.1, react-markdown@^10.1.0, @tiptap/extension-task-list@^3.35.2, tw-animate-css@^1.4.0, @ui-sdk/core@0.1.0-beta.24, @univerjs/preset-sheets-core@^1.6.3, license (+11 more)
 
 ### Community 51 - "sourceLoc.ts"
 Cohesion: 0.29
 Nodes (7): attr(), cache, Loc, Node, SKIP, stampCached(), stampSourceLocations()
 
-### Community 52 - "renderAgentBody"
-Cohesion: 0.53
-Nodes (4): renderAgentBody(), describeChanges(), lineDiff(), parseArtifactData()
-
-### Community 53 - "selectionKeys.ts"
-Cohesion: 0.60
-Nodes (4): editable(), SelectionCommands, textSelected(), useSelectionCommands()
+### Community 52 - "CommentAnchor"
+Cohesion: 0.43
+Nodes (8): AppStudioProps, DashboardStudioProps, DiagramStudioProps, DocStudioProps, FormStudioProps, ReviewStudioProps, CommentAnchor, PeerPresence
 
 ### Community 55 - "authClient.ts"
 Cohesion: 0.33
@@ -350,31 +345,31 @@ Nodes (5): board(), CHILD, GATED, ROOT, tree()
 
 ### Community 59 - "doHarness.ts"
 Cohesion: 0.12
-Nodes (5): ALL_MIGRATIONS, fakeSql(), makeDO(), TEST_PRODUCTS, WRITE_TOKEN
+Nodes (6): Conflict, ALL_MIGRATIONS, fakeSql(), makeDO(), TEST_PRODUCTS, WRITE_TOKEN
 
-### Community 60 - "worker/index.ts"
+### Community 60 - "routes/auth.ts"
 Cohesion: 0.12
-Nodes (16): randomHumanCode(), isLocalHost(), resolveAppOrigin(), resolveSandboxOrigin(), Ctx, RATE_LIMIT_PERIOD_SEC, rateLimit(), tooManyRequests() (+8 more)
+Nodes (16): createCliToken(), mapUserRow(), resolveAuthUser(), randomHumanCode(), randomToken(), sha256Hex(), Ctx, RATE_LIMIT_PERIOD_SEC (+8 more)
 
 ### Community 61 - "BoardStudio.tsx"
 Cohesion: 0.12
-Nodes (16): AssigneeAvatar(), AVATAR_TONES, BoardStudioProps, COLUMN_THEMES, ColumnKind, ColumnStatusGlyph(), ColumnTheme, DOT_PALETTE (+8 more)
+Nodes (21): editable(), SelectionCommands, textSelected(), useSelectionCommands(), AssigneeAvatar(), AVATAR_TONES, BoardStudio(), BoardStudioProps (+13 more)
 
 ### Community 62 - "ArtifactNode.tsx"
-Cohesion: 0.11
-Nodes (26): VersionDrawerProps, ARTIFACT_TYPE_CATALOG, ARTIFACT_TYPE_MAP, ArtifactNode(), COLS, renderAppPreview(), renderBoardPreview(), renderCanvasPortalPreview() (+18 more)
+Cohesion: 0.14
+Nodes (21): VersionDrawerProps, ARTIFACT_TYPE_CATALOG, ARTIFACT_TYPE_MAP, ArtifactNode(), COLS, renderAppPreview(), renderBoardPreview(), renderCanvasPortalPreview() (+13 more)
 
 ### Community 63 - "DocStudio.tsx"
-Cohesion: 0.12
-Nodes (19): @tiptap/react@^3.35.2, ExportOption, TopBar(), Avatar(), AvatarFallback(), AvatarGroup(), DropdownMenu(), DropdownMenuContent() (+11 more)
+Cohesion: 0.08
+Nodes (29): @tiptap/react@^3.35.2, ExportOption, TopBar(), TopBarProps, Avatar(), AvatarFallback(), AvatarGroup(), DropdownMenu() (+21 more)
 
 ### Community 65 - "HomePage.tsx"
 Cohesion: 0.19
-Nodes (18): formatBytesShort(), INK_CARD, INK_CHIP, INK_MUTED, SectionHead(), useCopy(), createBillingCheckout(), createBillingPortal() (+10 more)
+Nodes (19): formatBytesShort(), INK_CARD, INK_CHIP, INK_MUTED, SectionHead(), useCopy(), createBillingCheckout(), createBillingPortal() (+11 more)
 
 ### Community 68 - "lib/auth.ts"
 Cohesion: 0.09
-Nodes (37): app, getUserUsage(), applyPolarPlanUpdate(), BetterAuthInstance, createBetterAuth(), planOfProduct(), syncUserPokkiRetention(), CatalogUnavailableError (+29 more)
+Nodes (45): getUserUsage(), getWorkspaceUsage(), TOP_LEVEL_SQL, UserRow, workspaceLimits(), applyPolarPlanUpdate(), BetterAuthInstance, createBetterAuth() (+37 more)
 
 ### Community 69 - "context-menu.tsx"
 Cohesion: 0.05
@@ -389,28 +384,28 @@ Cohesion: 0.60
 Nodes (4): exportSlidesToPptxBlob(), fetchAssetAsDataUri(), themeColors(), SlidesData
 
 ### Community 74 - "agentView.test.ts"
-Cohesion: 0.40
-Nodes (4): AgentViewInput, fixtures, tiptap, FormResponse
+Cohesion: 0.25
+Nodes (7): MediaStudioProps, AgentViewInput, fixtures, tiptap, ArtifactComment, FormResponse, MediaData
 
 ## Knowledge Gaps
 - **1 isolated node(s):** `RFC-6901`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 626 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **23 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 625 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ArtifactDO` connect `ArtifactDO` to `Pokki`, `lib/auth.ts`, `routes/api.ts`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+- **Why does `ArtifactDO` connect `ArtifactDO` to `Pokki`, `worker/index.ts`, `routes/api.ts`?**
+  _High betweenness centrality (0.055) - this node is a cross-community bridge._
 - **What connects `RFC-6901` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `CanvasStudio.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.1349206349206349 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `CanvasStudio.tsx`, `dependencies`, `DiagramStudio.tsx`, `lib/api.ts`, `SlidesStudio.tsx`, `ArtifactPage.tsx`, `DashboardPage.tsx`, `FormStudio.tsx`, `CliAuthPage.tsx`, `CanvasStudio.tsx`, `lib/keyBridge.ts`, `src/index.ts`, `history.ts`, `App.tsx`, `CommentsDrawer.tsx`, `web/package.json`, `selectionKeys.ts`, `BoardStudio.tsx`, `ArtifactNode.tsx`, `DocStudio.tsx`, `HomePage.tsx`, `context-menu.tsx`?**
-  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+  _Cohesion score 0.14461538461538462 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `react` to `CanvasStudio.tsx`, `dependencies`, `DiagramStudio.tsx`, `lib/api.ts`, `SlidesStudio.tsx`, `ArtifactPage.tsx`, `DashboardPage.tsx`, `FormStudio.tsx`, `CliAuthPage.tsx`, `CanvasStudio.tsx`, `App.tsx`, `src/index.ts`, `history.ts`, `field.tsx`, `Badge`, `web/package.json`, `BoardStudio.tsx`, `ArtifactNode.tsx`, `DocStudio.tsx`, `HomePage.tsx`, `context-menu.tsx`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
 - **Should `src/types.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.01818181818181818 - nodes in this community are weakly interconnected._
-- **Why does `hono` connect `worker/index.ts` to `routes/api.ts`, `web/package.json`, `dependencies`, `lib/auth.ts`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+  _Cohesion score 0.017857142857142856 - nodes in this community are weakly interconnected._
+- **Why does `cn` connect `CanvasStudio.tsx` to `CanvasStudio.tsx`, `HomePage.tsx`, `dependencies`, `DiagramStudio.tsx`, `react`, `context-menu.tsx`, `dots.tsx`, `field.tsx`, `Badge`, `web/package.json`, `SlidesStudio.tsx`, `DashboardPage.tsx`, `FormStudio.tsx`, `CliAuthPage.tsx`, `BoardStudio.tsx`, `ArtifactNode.tsx`, `DocStudio.tsx`?**
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **Should `dependencies` be split into smaller, more focused modules?**
-  _Cohesion score 0.08 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07692307692307693 - nodes in this community are weakly interconnected._

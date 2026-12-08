@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { ArtifactType, PeerPresence } from '@afa/shared';
 import {
   BotIcon,
@@ -79,6 +80,9 @@ export function TopBar({
   onOpenShare,
   exportOptions,
 }: TopBarProps) {
+  // Mod+Shift+E opens this menu (T-052).
+  const [exportOpen, setExportOpen] = useState(false);
+  useHotkey(useAppHotkeys()['pokki.export'], () => setExportOpen(true), { enabled: exportOptions.length > 0 });
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
 
@@ -254,7 +258,7 @@ export function TopBar({
           )}
         </Button>
 
-        <DropdownMenu>
+        <DropdownMenu open={exportOpen} onOpenChange={setExportOpen}>
           <DropdownMenuTrigger
             render={<Button variant="outline" size="sm" />}
           >

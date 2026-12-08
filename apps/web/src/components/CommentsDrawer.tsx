@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { ArtifactComment, CommentAnchor } from '@afa/shared';
 import {
   BotIcon,
@@ -118,6 +119,14 @@ export function CommentsDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [filter, setFilter] = useState<'all' | 'selection' | 'general'>('all');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Mod+Enter posts, from inside the comment box only (T-052).
+  useHotkey(
+    useAppHotkeys()['comments.submit'],
+    () => {
+      if (document.activeElement === textareaRef.current) textareaRef.current?.form?.requestSubmit();
+    },
+    { ignoreInputs: false },
+  );
   const anchorKey = hasAnchor(selectedAnchor) ? JSON.stringify(selectedAnchor) : '';
   const [linkToSelection, setLinkToSelection] = useState(Boolean(anchorKey));
 

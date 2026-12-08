@@ -401,6 +401,26 @@ export function ArtifactPage({
   useHotkey(hk['edit.redo'], () => void history.redo(), undoOpts);
   useHotkey(hk['edit.redoAlt'], () => void history.redo(), undoOpts);
 
+  // App commands (T-052); each also has its button in the top bar. Handlers defined further down.
+  const handleDataChangeRef = useRef<((d: ArtifactData, o?: { checkpoint?: boolean; message?: string }) => void) | null>(null);
+  const handleOpenCommentsRef = useRef<(() => void) | null>(null);
+  const canEditNow = Boolean(artifact?.canEdit);
+  useHotkey(
+    hk['pokki.save'],
+    () => {
+      if (!dataRef.current) return;
+      handleDataChangeRef.current?.(dataRef.current, { checkpoint: true, message: 'Saved version' });
+      setNote('Version saved');
+    },
+    { enabled: canEditNow },
+  );
+  useHotkey(hk['pokki.share'], () => setShareOpen(true), { enabled: Boolean(artifact) });
+  useHotkey(hk['pokki.history'], () => setDrawer((d) => (d === 'history' ? 'none' : 'history')), { enabled: Boolean(artifact) });
+  useHotkey(hk['comments.toggle'], () => setDrawer((d) => (d === 'comments' ? 'none' : 'comments')), { enabled: Boolean(artifact) });
+  useHotkey(hk['comments.new'], () => handleOpenCommentsRef.current?.(), { enabled: Boolean(artifact) });
+  const askAgentName = mayAsk ? (listenerName ?? lastAgentName) : null;
+  useHotkey(hk['agent.ask'], () => setDrawer((d) => (d === 'ask' ? 'none' : 'ask')), { enabled: Boolean(askAgentName) });
+
   const handleDataChange = useCallback(
     (nextData: ArtifactData, opts?: { checkpoint?: boolean; message?: string }) => {
       if (undoEnabled) history.record(dataRef.current, nextData);
@@ -497,6 +517,8 @@ export function ArtifactPage({
     setDrawer('comments');
     setFocusComposerSeq((n) => n + 1);
   }, []);
+  handleOpenCommentsRef.current = handleOpenComments;
+  handleDataChangeRef.current = handleDataChange;
 
   if (error) {
     return (
@@ -754,7 +776,7 @@ export function ArtifactPage({
           onRenameTitle={handleRenameTitle}
           onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
           onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
-          askAgent={mayAsk ? (listenerName ?? lastAgentName) : null}
+          askAgent={askAgentName}
           askAgentOnline={Boolean(listenerName)}
           onToggleAsk={() => setDrawer((d) => (d === 'ask' ? 'none' : 'ask'))}
           onOpenShare={() => setShareOpen(true)}

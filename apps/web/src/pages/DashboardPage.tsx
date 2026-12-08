@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { AccountUsage, ArtifactType, CatalogPlan, CliTokenSummary, OwnedPokkiSummary, UserProfile } from '@afa/shared';
 import { AlertCircleIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
@@ -69,6 +70,8 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
   const [tokens, setTokens] = useState<CliTokenSummary[] | null>(null);
   const [kind, setKind] = useState<ArtifactType | 'all'>('all');
   const [query, setQuery] = useState('');
+  // "/" jumps to search (T-052); typing "/" in a field still types it.
+  useHotkey(useAppHotkeys()['nav.search'], () => document.getElementById('pokki-search')?.focus());
   const [sort, setSort] = useState<SortKey>('updated');
   const [newOpen, setNewOpen] = useState(false);
   const [toDelete, setToDelete] = useState<OwnedPokkiSummary | null>(null);

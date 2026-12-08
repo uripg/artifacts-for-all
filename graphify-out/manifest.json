@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/CommentsDrawer.tsx": {
-    "mtime": 1796695319.3388636,
-    "seen": 1796695450.0604012,
-    "ast_hash": "b1f2a159e635a15032bb60562fa87415",
+    "mtime": 1796704707.2378507,
+    "seen": 1796704815.3278208,
+    "ast_hash": "2a6afeceac5d9560ba149db2d5803df3",
     "semantic_hash": ""
   },
   "apps/web/src/components/ContextMenu.tsx": {
@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/TopBar.tsx": {
-    "mtime": 1796696760.7930496,
-    "seen": 1796696799.3585348,
-    "ast_hash": "47b4a03d626690bc73b1ea76a41c5394",
+    "mtime": 1796704707.0438516,
+    "seen": 1796704815.3278599,
+    "ast_hash": "ac1b77d2cdf74bd549cd4454dfb7ce15",
     "semantic_hash": ""
   },
   "apps/web/src/components/VersionDrawer.tsx": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
-    "mtime": 1796703597.925658,
-    "seen": 1796703893.737211,
-    "ast_hash": "3fa6f47630a4e482b520d34541e25fad",
+    "mtime": 1796704702.6348746,
+    "seen": 1796704815.328818,
+    "ast_hash": "fff61f245cc443e435ecf09cb4e60c7b",
     "semantic_hash": ""
   },
   "apps/web/src/pages/HomePage.tsx": {
@@ -702,9 +702,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/DashboardPage.tsx": {
-    "mtime": 1796701868.5508451,
-    "seen": 1796702033.2040732,
-    "ast_hash": "f82238669b883b5b041a1e95f3dfc6ef",
+    "mtime": 1796704710.4138343,
+    "seen": 1796704815.3288412,
+    "ast_hash": "dc044c51e41d056d4b018b769f2468fd",
     "semantic_hash": ""
   },
   "apps/web/src/pages/SignInPage.tsx": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/hotkeys.ts": {
-    "mtime": 1796704488.630982,
-    "seen": 1796704655.6465979,
-    "ast_hash": "665c8a6041d27a83dd5802072336e230",
+    "mtime": 1796704693.1329236,
+    "seen": 1796704815.3286335,
+    "ast_hash": "44e59730c212da7bb2c0a41ae6aa4f5b",
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/keyBridge.test.ts": {
