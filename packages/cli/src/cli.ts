@@ -7,6 +7,7 @@ import {
   ArtifactTypeSchema,
   type ArtifactType,
   type HtmlViewport,
+  applyBudget,
   flatLine,
   parseAddress,
   resolvePrefix,
@@ -259,7 +260,15 @@ async function searchCommand(cfg: PokkiConfig, first: string | undefined, rest: 
   const limit = strFlag(flags, 'limit');
   if (limit) params.set('limit', limit);
   const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
-  process.stdout.write(await apiText(`${cfg.url}/api/v1/search?${params}`, { headers }));
+  readOut(await apiText(`${cfg.url}/api/v1/search?${params}`, { headers }), flags, 'Use fewer, more specific words, or pass a root.');
+}
+
+// Every text read is capped at --budget tokens (default 4,000) and says what it left out.
+function readOut(text: string, flags: Record<string, string | boolean>, hint: string) {
+  const raw = strFlag(flags, 'budget');
+  const budget = raw === undefined ? 4000 : Number(raw);
+  if (!Number.isInteger(budget) || budget < 100) throw new Error('--budget takes a whole number of tokens, 100 or more');
+  process.stdout.write(applyBudget(text, budget, `${hint} Or raise --budget.`));
 }
 
 async function readStdin(): Promise<string> {
@@ -349,6 +358,7 @@ Usage:
       without a root: your own and shared-with-you pokkis)
   pokki changes <root> [--since <cursor>]   (saves and comments anywhere under a canvas; prints the next command)
   pokki watch <root> --tree [--since <cursor>] [--json]   (live tail of that feed, every 5s)
+  Every text read (get, search, changes) takes --budget <tokens> (default 4000) and says what it cut.
   pokki get <id> --card     (one line: id, type, title, version, children, open comments)
   pokki get <id> --outline [--depth 1-5] [--page N] [--filter "type=doc,sheet status=open"]
       (the pokkis under a canvas, 100 per page)
@@ -662,7 +672,7 @@ async function main() {
         const v = strFlag(flags, k);
         if (v !== undefined) params.set(k, v);
       }
-      process.stdout.write(await apiText(`${cfg.url}/api/v1/artifacts/${id}?${params}`, { headers }));
+      readOut(await apiText(`${cfg.url}/api/v1/artifacts/${id}?${params}`, { headers }), flags, `Narrow it: --filter "type=doc", --depth 1, or --page N.`);
       return;
     }
     const q = ['files', 'path', 'since']
@@ -670,7 +680,11 @@ async function main() {
       .filter(([, v]) => v !== undefined)
       .map(([k, v]) => `&${k}=${encodeURIComponent(String(v).replace(/^v(?=\d)/, ''))}`)
       .join('');
-    process.stdout.write(await apiText(`${cfg.url}/api/v1/artifacts/${id}?format=md${q}`, { method: 'GET', headers }));
+    readOut(
+      await apiText(`${cfg.url}/api/v1/artifacts/${id}?format=md${q}`, { method: 'GET', headers }),
+      flags,
+      `Read one part with pokki get ${id} --path <address> (the {#…} after each heading), or pokki get ${id} --outline.`,
+    );
     return;
   }
 
@@ -685,7 +699,7 @@ async function main() {
       if (v !== undefined) params.set(k, v);
     }
     const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
-    process.stdout.write(await apiText(`${cfg.url}/api/v1/changes?${params}`, { headers }));
+    readOut(await apiText(`${cfg.url}/api/v1/changes?${params}`, { headers }), flags, 'Page with --since <cursor> and a smaller --limit.');
     return;
   }
 

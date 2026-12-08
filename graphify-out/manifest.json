@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796698289.2428312,
-    "seen": 1796698407.3001513,
-    "ast_hash": "0d5adcf402b92e425b5ab526ea8ad004",
+    "mtime": 1796698431.4660954,
+    "seen": 1796698503.578003,
+    "ast_hash": "7a8e0a9eeda499a970af006aceb6f002",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/utils.ts": {
-    "mtime": 1796696290.8582857,
-    "seen": 1796696344.880046,
-    "ast_hash": "24f06605da743bcd646803f5afc5e6a5",
+    "mtime": 1796698419.193159,
+    "seen": 1796698503.578352,
+    "ast_hash": "4786ee3d462d840922d03546066dbed9",
     "semantic_hash": ""
   },
   "packages/shared/tsconfig.json": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "skills/artifacts-for-all/SKILL.md": {
-    "mtime": 1796697789.7632546,
-    "seen": 1796697897.6922739,
-    "ast_hash": "5bbf3895d32cfa68e6f70d1be10141e0",
+    "mtime": 1796698437.0920663,
+    "seen": 1796698503.5785828,
+    "ast_hash": "36298ecd4d9604d4b1ee6515dc836756",
     "semantic_hash": ""
   },
   "apps/web/src/lib/authClient.ts": {
@@ -861,6 +861,12 @@
     "mtime": 1796698322.6290493,
     "seen": 1796698407.299346,
     "ast_hash": "4f704d9db9c3130f079bcf2af683bd11",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/__tests__/budget.test.ts": {
+    "mtime": 1796698419.2561586,
+    "seen": 1796698503.5781145,
+    "ast_hash": "4926026e9048fa923acb255e2d12b459",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

@@ -100,6 +100,22 @@ export function rowColToA1(row: number, col: number): string {
 
 // One terminal line from untrusted text: line breaks and control characters (incl. ANSI/C1
 // escapes and Unicode line separators) become spaces, so a field can never start a forged line.
+// Cuts a read to about `budget` tokens (4 characters each) at a line end, and says what was
+// left out and how to get it instead of cutting silently.
+export function applyBudget(text: string, budget: number, hint: string): string {
+  const max = Math.max(1, budget) * 4;
+  if (text.length <= max) return text;
+  const lines = text.split('\n');
+  let used = 0;
+  let kept = 0;
+  while (kept < lines.length && used + lines[kept]!.length + 1 <= max) used += lines[++kept - 1]!.length + 1;
+  // Keep whole lines; a single line longer than the budget is cut mid-line.
+  const head = kept ? lines.slice(0, kept).join('\n') : text.slice(0, max);
+  const left = Math.ceil((text.length - head.length) / 4);
+  const open = (head.match(/^`{3,}/gm) ?? []).length % 2 === 1 ? '\n```' : '';
+  return `${head}${open}\n… cut at --budget ${budget}: about ${left} more tokens (${lines.length - kept} lines) left out. ${hint}\n`;
+}
+
 export function flatLine(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');

@@ -25,6 +25,18 @@ pokki login            # opens a browser; the user signs in
 5. **Act on feedback**: `pokki set <id> /cards/c2/title "Ship it" --base <version>` or `pokki edit <id> --ops ops.json --base <version>` for structured edits (all or nothing; a conflict means a person changed it: re-read and retry), `pokki patch <id> --find "<exact text>" --replace "<text>"` for small edits (use `--find=…` when the text starts with `--`), and the type's push commands for larger rewrites. Pass `--base <version>` (the `version:` in `pokki get`) on every write, push included, so a newer human edit is never overwritten. After a meaningful change, keep the card current: `pokki push <id> --summary "one line on what is inside"` (also `--summary` on create). Cards show it, marked `summary from vN` once it is more than 3 versions old.
 6. **Close the thread**: `pokki reply <id> <commentId> --body "…" --resolve`.
 
+## Reading big trees (the ladder)
+
+Climb only as far as the question needs; each step costs more tokens than the one before.
+
+1. `pokki get <id> --card`: one line (type, title, version, children, open comments, summary).
+2. `pokki get <id> --outline [--depth 2] [--filter "type=doc status=open"]`: the pokkis under a canvas, 100 per page.
+3. `pokki search [root] "<words>"`: ranked addresses with snippets, 10 by default.
+4. `pokki get <id> --path <address>` (or `pokki get <id>#<address>`): one part.
+5. `pokki get <id>`: the whole pokki.
+
+On a return visit, read only what moved: `pokki changes <root> --since <cursor>` for a whole tree, `pokki get <id> --since <version>` for one pokki. Ids can be shortened to their first 4+ characters. Every text read stops at `--budget` tokens (default 4,000) and ends with a line saying what was cut and how to read it; raise `--budget` only when the cheaper step will not do.
+
 ## Listening for asks
 
 When the user says to keep listening on a pokki (or to wait for feedback there), run this loop:
