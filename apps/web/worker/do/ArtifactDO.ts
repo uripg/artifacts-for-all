@@ -1060,6 +1060,16 @@ export class ArtifactDO extends DurableObject<Env> {
       const parsed = AskSettingsRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return Response.json({ error: 'Invalid settings' }, { status: 400 });
       this.setMeta('ask_editors', parsed.data.editorsMayAsk ? '1' : '0');
+      // Connected pages show or hide the Ask button without a reload.
+      for (const ws of this.ctx.getWebSockets()) {
+        const att = ws.deserializeAttachment() as WsAttachment | null;
+        if (att?.askRole !== 'editor') continue;
+        try {
+          ws.send(JSON.stringify({ type: 'may_ask', mayAsk: parsed.data.editorsMayAsk }));
+        } catch {
+          // closing socket
+        }
+      }
       return Response.json({ editorsMayAsk: parsed.data.editorsMayAsk });
     }
 

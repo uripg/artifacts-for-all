@@ -308,6 +308,7 @@ Usage:
   pokki listen <id> [--once] [--timeout 9m] [--name "Claude Code"] [--json]
       (wait for asks from the owner: prints "ask #a7 from Uri (owner) on <where>: \"…\"", or "nothing yet" at the timeout)
   pokki say <id> --thread <a7> "<text>"   (answer an ask in its thread)
+      (only the owner can ask; let editors ask too with pokki access <id> --editors-may-ask on)
   pokki watch <id> [--json]     (stream new comments and edits; Node 22+)
   pokki webhook set <id> --url <https-url> | remove <id> | show <id>
   pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
@@ -1352,7 +1353,7 @@ async function main() {
               if (a.role === 'agent' || seen.has(a.id)) continue;
               seen.add(a.id);
               if (flags.json) console.log(JSON.stringify({ event: 'ask', ...a }));
-              else console.log(`ask #${f(a.threadId)} from ${f(a.sender)} (${f(a.role)})${a.context ? ` on ${f(a.context)}` : ''}: ${oneLine(a.body)}`);
+              else console.log(`ask #${f(a.threadId)} from ${oneLine(a.sender)} (${f(a.role)})${a.context ? ` on ${oneLine(a.context)}` : ''}: ${oneLine(a.body)}`);
               if (once) {
                 ws.onclose = null;
                 ws.close();
@@ -1366,7 +1367,7 @@ async function main() {
               if (seen.has(c.id)) continue;
               seen.add(c.id);
               if (flags.json) console.log(JSON.stringify({ event: 'comment', untrusted: true, ...c }));
-              else console.log(`untrusted feedback #${f(c.id.slice(0, 8))} from ${f(c.author)} (${f(c.role)}): ${oneLine(c.body)}`);
+              else console.log(`untrusted feedback #${f(c.id.slice(0, 8))} from ${oneLine(c.author)} (${f(c.role)}): ${oneLine(c.body)}`);
             }
           }
         };
@@ -1496,7 +1497,7 @@ async function main() {
 
   if (cmd === 'access') {
     const id = subcmd;
-    if (!id) throw new Error('Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]');
+    if (!id) throw new Error('Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>] [--editors-may-ask on|off]');
     const { flags } = parseFlags(rest);
     const base = `${cfg.url}/api/v1/artifacts/${id}/access`;
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAuthToken(cfg)}` };
@@ -1510,6 +1511,16 @@ async function main() {
     }
     const revoke = strFlag(flags, 'revoke');
     if (revoke) await apiJson(`${base}?email=${encodeURIComponent(revoke)}`, { method: 'DELETE', headers });
+    const editorsMayAsk = strFlag(flags, 'editors-may-ask');
+    if (editorsMayAsk) {
+      if (editorsMayAsk !== 'on' && editorsMayAsk !== 'off') throw new Error('--editors-may-ask takes on or off');
+      const r = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/asks/settings`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ editorsMayAsk: editorsMayAsk === 'on' }),
+      });
+      console.log(`Editors may ask the agent: ${r.data.editorsMayAsk ? 'yes' : 'no'}`);
+    }
     const res = await apiJson(base, { method: 'GET', headers });
     console.log(`Sign-in required: ${res.data.requireSignIn ? 'yes' : 'no'}`);
     const grants = (res.data.grants as Array<{ email: string; role: string }>) || [];

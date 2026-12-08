@@ -1,7 +1,7 @@
 # Graph Report - artifacts-for-all  (2026-12-08)
 
 ## Corpus Check
-- 138 files · ~112,602 words
+- 138 files · ~112,779 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 4 file(s) not represented in the graph (top: (none) 2, .css 1, .jsonc 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e4d5f6cf`
+- Built from commit: `27163f0e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -87,8 +87,8 @@
   apps/web/src/lib/storage.ts → packages/shared/src/types.ts
 - `DiagramStudioProps` --references--> `PeerPresence`  [EXTRACTED]
   apps/web/src/studios/diagram/DiagramStudio.tsx → packages/shared/src/types.ts
-- `exportSheetToCsvString()` --calls--> `a1ToRowCol()`  [EXTRACTED]
-  apps/web/src/studios/sheet/exportExcel.ts → packages/shared/src/utils.ts
+- `AuthContext` --references--> `UserProfile`  [EXTRACTED]
+  apps/web/worker/lib/auth.ts → packages/shared/src/types.ts
 
 ## Import Cycles
 - None detected.
@@ -280,16 +280,16 @@ Nodes (5): better-auth@^1.7.29, @polar-sh/better-auth@^3.0.0, authClient, better
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `ArtifactDO` connect `ArtifactDO` to `ArtifactDO.ts`, `routes/api.ts`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+  _High betweenness centrality (0.053) - this node is a cross-community bridge._
 - **What connects `RFC-6901` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `worker/index.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.10299003322259136 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `react` to `web/package.json`, `src/index.ts`, `AppStudio.tsx`, `SlidesStudio.tsx`, `Input`, `Badge`, `popover.tsx`, `Button`, `FormStudio.tsx`, `sheet.tsx`, `App.tsx`, `BoardStudio.tsx`, `context-menu.tsx`, `ArtifactPage.tsx`, `ArtifactNode.tsx`, `DashboardPage.tsx`, `CliAuthPage.tsx`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **Should `src/types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.017094017094017096 - nodes in this community are weakly interconnected._
 - **Why does `cn` connect `react` to `web/package.json`, `AppStudio.tsx`, `SlidesStudio.tsx`, `Badge`, `popover.tsx`, `dots.tsx`, `Button`, `FormStudio.tsx`, `sheet.tsx`, `BoardStudio.tsx`, `context-menu.tsx`, `ArtifactNode.tsx`, `DashboardPage.tsx`, `CliAuthPage.tsx`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
 - **Should `web/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.04576271186440678 - nodes in this community are weakly interconnected._

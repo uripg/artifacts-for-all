@@ -266,6 +266,8 @@ export function ArtifactPage({
                 }
               : prev,
           );
+        } else if (msg.type === 'may_ask') {
+          setMayAsk(msg.mayAsk === true);
         } else if (msg.type === 'ask') {
           const message = msg.message as AskMessage;
           setAsks((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
@@ -698,7 +700,8 @@ export function ArtifactPage({
           onRenameTitle={handleRenameTitle}
           onToggleHistory={() => setDrawer((d) => (d === 'history' ? 'none' : 'history'))}
           onToggleComments={() => setDrawer((d) => (d === 'comments' ? 'none' : 'comments'))}
-          askAgent={mayAsk ? listenerName : null}
+          askAgent={mayAsk ? (listenerName ?? lastAgentName) : null}
+          askAgentOnline={Boolean(listenerName)}
           onToggleAsk={() => setDrawer((d) => (d === 'ask' ? 'none' : 'ask'))}
           onOpenShare={() => setShareOpen(true)}
           exportOptions={exportOptions}

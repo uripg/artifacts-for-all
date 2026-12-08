@@ -51,6 +51,8 @@ interface TopBarProps {
   onToggleComments: () => void;
   // Name of the listening agent when the viewer may ask it; the button is hidden otherwise.
   askAgent?: string | null;
+  // While the agent is busy or between listens the button stays, marked offline.
+  askAgentOnline?: boolean;
   onToggleAsk?: () => void;
   onOpenShare: () => void;
   exportOptions: ExportOption[];
@@ -72,6 +74,7 @@ export function TopBar({
   onToggleHistory,
   onToggleComments,
   askAgent,
+  askAgentOnline,
   onToggleAsk,
   onOpenShare,
   exportOptions,
@@ -224,9 +227,15 @@ export function TopBar({
         </Button>
 
         {askAgent && (
-          <Button variant="cta" size="sm" onClick={onToggleAsk} title={`Ask ${askAgent}`}>
+          <Button
+            variant={askAgentOnline ? 'cta' : 'outline'}
+            size="sm"
+            onClick={onToggleAsk}
+            title={askAgentOnline ? `Ask ${askAgent}` : `Ask ${askAgent} (offline: your ask waits until it listens)`}
+          >
             <BotIcon data-icon="inline-start" />
             <span className="max-w-40 truncate">Ask {askAgent}</span>
+            {!askAgentOnline && <span className="text-[10px] text-muted-foreground">offline</span>}
           </Button>
         )}
 

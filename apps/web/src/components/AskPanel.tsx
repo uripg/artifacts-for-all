@@ -89,7 +89,7 @@ export function AskPanel({ artifactId, agentName, lastAgentName, messages, onMes
         <div className="flex flex-col gap-2 p-3">
           {messages.length === 0 ? (
             <p className="px-1 py-6 text-center text-xs text-muted-foreground">
-              Ask {name} to change something on this pokki. Only you see this thread.
+              Ask {name} to change something on this pokki. Only people who can ask (you, and editors if you allow it) see these threads.
             </p>
           ) : (
             messages.map((m, i) => {

@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/TopBar.tsx": {
-    "mtime": 1796695319.594414,
-    "seen": 1796695450.0604463,
-    "ast_hash": "6433915cc5f9b3d290305ff140e8eafa",
+    "mtime": 1796696760.7930496,
+    "seen": 1796696799.3585348,
+    "ast_hash": "47b4a03d626690bc73b1ea76a41c5394",
     "semantic_hash": ""
   },
   "apps/web/src/components/VersionDrawer.tsx": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/pages/ArtifactPage.tsx": {
-    "mtime": 1796695326.9277937,
-    "seen": 1796695450.0612018,
-    "ast_hash": "0d98796e68519f0ed26e206c76d307d1",
+    "mtime": 1796696760.65405,
+    "seen": 1796696799.3596594,
+    "ast_hash": "93c7900aa574f510ba9d135fbb54a9d2",
     "semantic_hash": ""
   },
   "apps/web/src/pages/HomePage.tsx": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/do/ArtifactDO.ts": {
-    "mtime": 1796695319.1472807,
-    "seen": 1796695450.0622208,
-    "ast_hash": "fe314acc4be405909495c7f4e8424599",
+    "mtime": 1796696760.513083,
+    "seen": 1796696799.3606284,
+    "ast_hash": "7d40477104ce820b9340e4f182a4e878",
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796696291.133284,
-    "seen": 1796696344.8798742,
-    "ast_hash": "9241e68c5a5a055450aa671670768606",
+    "mtime": 1796696760.4870508,
+    "seen": 1796696799.3610158,
+    "ast_hash": "5cffad0967262f0d88b1ee0a428974fa",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "skills/artifacts-for-all/SKILL.md": {
-    "mtime": 1796695248.8847632,
-    "seen": 1796695277.5891676,
-    "ast_hash": "d68acc78325631143cbb482d40b4e0f2",
+    "mtime": 1796696760.9100492,
+    "seen": 1796696799.3613796,
+    "ast_hash": "7720964077b22f8b6c571c0e89a84245",
     "semantic_hash": ""
   },
   "apps/web/src/lib/authClient.ts": {
@@ -810,9 +810,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/AskPanel.tsx": {
-    "mtime": 1796695319.3814151,
-    "seen": 1796695450.0603929,
-    "ast_hash": "f51c690d9b2a8d8b49c1185c80259ca8",
+    "mtime": 1796696760.8170495,
+    "seen": 1796696799.3584468,
+    "ast_hash": "9a60e46b2007570afaf70d160afdd880",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

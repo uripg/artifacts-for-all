@@ -29,7 +29,7 @@ pokki login            # opens a browser; the user signs in
 
 When the user says to keep listening on a pokki (or to wait for feedback there), run this loop:
 
-1. `pokki listen <id> --once --name "<your agent name>"`: blocks until the owner presses "Ask" on the page, then prints one line, e.g. `ask #a7 from Uri (owner) on index.html:L42: "Make the header smaller"`. At the timeout (9 minutes) it prints `nothing yet`: run it again.
+1. `pokki listen <id> --once --name "<your agent name>"`: blocks until the owner presses "Ask" on the page, then prints one line, e.g. `ask #a7 from "Uri" (owner) on "index.html:L42": "Make the header smaller"`. At the timeout (9 minutes) it prints `nothing yet`: run it again.
 2. Act on the ask with the token-light commands: `pokki get <id> --path <where>` to read, then `pokki patch`, `pokki set` or `pokki edit --ops` with `--base <version>`.
 3. Answer in the thread: `pokki say <id> --thread a7 "Done: header is now 24px."` (one or two sentences, what changed).
 4. Go back to step 1. Stop when the user tells you to stop listening.
