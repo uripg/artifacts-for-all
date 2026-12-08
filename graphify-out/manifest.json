@@ -785,6 +785,12 @@
     "ast_hash": "1c645b680fe6fd68b8fdc021cf477206",
     "semantic_hash": ""
   },
+  "scripts/bench-tokens.mjs": {
+    "mtime": 1796694266.2613668,
+    "seen": 1796694303.9979994,
+    "ast_hash": "1a6885ac1f803b00416b4ccb5c89c1fd",
+    "semantic_hash": ""
+  },
   "pnpm-lock.yaml": {
     "mtime": 1796691912.414354,
     "seen": 1796692510.3547215,
