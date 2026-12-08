@@ -1113,6 +1113,7 @@ async function main() {
       }
     };
     let attempt = 0;
+    let ready = false;
     const connect = () => {
       const ws = new WebSocket(wsUrl);
       ws.onopen = () => {
@@ -1121,15 +1122,22 @@ async function main() {
       };
       ws.onmessage = (ev) => {
         if (typeof ev.data !== 'string') return;
-        const msg = JSON.parse(ev.data) as Record<string, unknown>;
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(ev.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
         if (msg.type === 'init' || msg.type === 'comments_sync') {
           const comments = (msg.comments as Array<{ id: string }>) || [];
           for (const c of comments) {
             if (seen.has(c.id)) continue;
             seen.add(c.id);
-            if (msg.type === 'comments_sync') emit('comment', { comment: c });
+            // The first init is history; after a reconnect, unseen comments arrived while we were away.
+            if (msg.type === 'comments_sync' || ready) emit('comment', { comment: c });
           }
-          if (msg.type === 'init') {
+          if (msg.type === 'init' && !ready) {
+            ready = true;
             emit('ready', { id, title: msg.title, version: msg.version, comments: comments.length });
           }
         } else if (msg.type === 'state_sync') {

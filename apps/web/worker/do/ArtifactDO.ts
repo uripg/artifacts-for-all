@@ -354,8 +354,19 @@ export class ArtifactDO extends DurableObject<Env> {
   private broadcastJson(payload: unknown, excludeWs?: WebSocket): void {
     const msg = JSON.stringify(payload);
     const p = payload as { type?: string; version?: number; updatedAt?: number } | null;
-    if (p?.type === 'state_sync') {
-      this.fireWebhook('pokki.updated', { version: p.version, updatedAt: p.updatedAt });
+    if (p?.type === 'state_sync' && this.getMeta('webhook_url')) {
+      // Author and message let receivers skip their own agent's edits.
+      const last = this.sql
+        .exec<{ author: string; message: string }>(
+          'SELECT author, message FROM versions ORDER BY version DESC LIMIT 1',
+        )
+        .toArray()[0];
+      this.fireWebhook('pokki.updated', {
+        version: p.version,
+        updatedAt: p.updatedAt,
+        author: last?.author ?? null,
+        message: last?.message ?? null,
+      });
     }
     for (const ws of this.ctx.getWebSockets()) {
       if (excludeWs && ws === excludeWs) continue;
