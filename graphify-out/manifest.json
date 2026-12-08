@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "skills/artifacts-for-all/SKILL.md": {
-    "mtime": 1796694687.8482223,
-    "seen": 1796694758.0976617,
-    "ast_hash": "e14c0bf3190efa9d02a4ad458e23e156",
+    "mtime": 1796695248.8847632,
+    "seen": 1796695277.5891676,
+    "ast_hash": "d68acc78325631143cbb482d40b4e0f2",
     "semantic_hash": ""
   },
   "apps/web/src/lib/authClient.ts": {
