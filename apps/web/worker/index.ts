@@ -225,6 +225,10 @@ app.all('*', async (c) => {
       headers: new Headers(assetRes.headers),
     });
     if (!res.headers.get('Content-Type')?.includes('text/html')) return res;
+    // A build file that is gone (a page from the previous deploy asking for it) must fail as a 404, not load the SPA as JS.
+    if (reqUrl.pathname.startsWith('/assets/')) {
+      return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
 
     // Link previews: title and type of the pokki for /p/:id and /a/:id, a generic card elsewhere.
     const match = reqUrl.pathname.match(/^\/(?:p|a)\/([^/]+)\/?$/);
