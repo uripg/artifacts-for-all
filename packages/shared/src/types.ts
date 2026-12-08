@@ -294,6 +294,9 @@ export const DashboardDatasetSchema = z.object({
 });
 export type DashboardDataset = z.infer<typeof DashboardDatasetSchema>;
 
+// Where a widget's numbers come from (query, system, as-of date); shown on hover.
+const WidgetSourceSchema = z.string().max(500).optional();
+
 export const DashboardWidgetSchema = z.discriminatedUnion('kind', [
   z.object({
     id: z.string().min(1),
@@ -304,6 +307,7 @@ export const DashboardWidgetSchema = z.discriminatedUnion('kind', [
     trend: z.enum(['up', 'down', 'flat']).optional(),
     subtitle: z.string().optional(),
     span: z.number().int().min(1).max(4).optional(),
+    source: WidgetSourceSchema,
   }),
   z.object({
     id: z.string().min(1),
@@ -316,6 +320,7 @@ export const DashboardWidgetSchema = z.discriminatedUnion('kind', [
     colors: z.array(z.string()).optional(),
     subtitle: z.string().optional(),
     span: z.number().int().min(1).max(4).optional(),
+    source: WidgetSourceSchema,
   }),
   z.object({
     id: z.string().min(1),
@@ -325,6 +330,7 @@ export const DashboardWidgetSchema = z.discriminatedUnion('kind', [
     columns: z.array(z.string()).optional(),
     subtitle: z.string().optional(),
     span: z.number().int().min(1).max(4).optional(),
+    source: WidgetSourceSchema,
   }),
   z.object({
     id: z.string().min(1),
@@ -332,6 +338,7 @@ export const DashboardWidgetSchema = z.discriminatedUnion('kind', [
     title: z.string().optional(),
     content: z.string(),
     span: z.number().int().min(1).max(4).optional(),
+    source: WidgetSourceSchema,
   }),
 ]);
 export type DashboardWidget = z.infer<typeof DashboardWidgetSchema>;

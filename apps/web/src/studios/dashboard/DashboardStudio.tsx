@@ -15,6 +15,7 @@ import {
   BarChart3Icon,
   CopyIcon,
   DatabaseIcon,
+  InfoIcon,
   MessageSquareIcon,
   MinusIcon,
   PlusIcon,
@@ -62,6 +63,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -660,11 +662,31 @@ export function DashboardStudio({
                     setContextMenu({ x: e.clientX, y: e.clientY, widgetId: widget.id });
                   }}
                   className={cn(
-                    'cursor-pointer transition',
+                    'relative cursor-pointer transition',
                     spanClass(widget.span),
                     selected && 'ring-2 ring-primary',
                   )}
                 >
+                  {widget.source && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Data source: ${widget.source}`}
+                            className="absolute right-1.5 bottom-1.5 text-muted-foreground"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <InfoIcon />
+                          </Button>
+                        }
+                      />
+                      <TooltipContent className="max-w-xs whitespace-pre-wrap">
+                        Source: {widget.source}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                   {widget.kind === 'kpi' && (
                     <>
                       <CardHeader className="pb-1">

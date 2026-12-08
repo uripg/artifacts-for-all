@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_TEMPLATES, TEMPLATE_NAME_RE, applyTextPatch, parseArtifactData } from '../index.js';
+import {
+  BUILTIN_TEMPLATES,
+  DashboardWidgetSchema,
+  TEMPLATE_NAME_RE,
+  applyTextPatch,
+  parseArtifactData,
+} from '../index.js';
+
+describe('dashboard widget source', () => {
+  it('keeps an optional source on every widget kind and caps its length', () => {
+    const kpi = { id: 'k', kind: 'kpi', title: 'MRR', value: 10, source: 'Stripe, as of 2026-12-01' };
+    expect(DashboardWidgetSchema.parse(kpi)).toMatchObject({ source: 'Stripe, as of 2026-12-01' });
+    expect(DashboardWidgetSchema.parse({ id: 'm', kind: 'markdown', content: 'x' }).source).toBeUndefined();
+    expect(() => DashboardWidgetSchema.parse({ ...kpi, source: 'x'.repeat(501) })).toThrow();
+  });
+});
 
 describe('applyTextPatch', () => {
   it('replaces exactly one match', () => {

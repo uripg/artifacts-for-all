@@ -41,7 +41,7 @@ All commands accept `--json` for structured JSON output.
   `pokki slides add <id> --file <slideJsonPath> [--index N]`
   `pokki slides remove <id> <slideId>`
   `pokki app push-file <id> --file <localPath> [--remote-path index.html] [--lang html|css|js|json|md]`
-  `pokki dashboard upsert-widget <id> --file <widgetJsonPath>`
+  `pokki dashboard upsert-widget <id> --file <widgetJsonPath>` (give every widget a `"source"`: where its numbers come from, e.g. `"Stripe MRR via SQL on billing.invoices, as of 2026-12-01"`; viewers see it on hover)
   `pokki review upsert-file <id> --file <reviewFileJsonPath>`
   `pokki diagram push <id> --file <diagramJsonPath>`
   `pokki media add-item <id> --title "<title>" --url <url> [--kind image|video|audio] [--compare-url <url>]`
