@@ -1,17 +1,17 @@
 # Graph Report - artifacts-for-all  (2026-12-08)
 
 ## Corpus Check
-- 198 files · ~150,150 words
+- 198 files · ~150,825 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 4 file(s) not represented in the graph (top: (none) 2, .css 1, .jsonc 1)
 
 ## Summary
-- 1663 nodes · 4439 edges · 80 communities (62 shown, 18 thin omitted)
+- 1663 nodes · 4441 edges · 80 communities (62 shown, 18 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 26 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `41370c9f`
+- Built from commit: `f596d590`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -113,12 +113,12 @@
   README.md → apps/web/worker/do/ArtifactDO.ts
 - `RecentArtifactItem` --references--> `ArtifactType`  [EXTRACTED]
   apps/web/src/lib/storage.ts → packages/shared/src/types.ts
-- `KindInfo` --references--> `ArtifactType`  [EXTRACTED]
-  apps/web/src/lib/kinds.ts → packages/shared/src/types.ts
-- `AppStudioProps` --references--> `AppData`  [EXTRACTED]
-  apps/web/src/studios/app/AppStudio.tsx → packages/shared/src/types.ts
-- `ArtifactNodeData` --references--> `ArtifactType`  [EXTRACTED]
-  apps/web/src/studios/canvas/nodes/ArtifactNode.tsx → packages/shared/src/types.ts
+- `SheetStudioProps` --references--> `CommentAnchor`  [EXTRACTED]
+  apps/web/src/studios/sheet/SheetStudio.tsx → packages/shared/src/types.ts
+- `SheetStudioProps` --references--> `PeerPresence`  [EXTRACTED]
+  apps/web/src/studios/sheet/SheetStudio.tsx → packages/shared/src/types.ts
+- `TopBarProps` --references--> `ArtifactType`  [EXTRACTED]
+  apps/web/src/components/TopBar.tsx → packages/shared/src/types.ts
 
 ## Import Cycles
 - 2-file cycle: `apps/web/worker/lib/catalog.ts -> apps/web/worker/lib/teamBilling.ts -> apps/web/worker/lib/catalog.ts`
@@ -382,16 +382,16 @@ Nodes (4): exportSlidesToPptxBlob(), fetchAssetAsDataUri(), themeColors(), Slide
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `ArtifactDO` connect `ArtifactDO` to `Pokki`, `worker/index.ts`, `routes/api.ts`?**
-  _High betweenness centrality (0.054) - this node is a cross-community bridge._
+  _High betweenness centrality (0.062) - this node is a cross-community bridge._
 - **What connects `RFC-6901` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `src/types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.017857142857142856 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `CanvasStudio.tsx` to `Badge`, `dependencies`, `DiagramStudio.tsx`, `lib/api.ts`, `CanvasStudio.tsx`, `ArtifactPage.tsx`, `DashboardPage.tsx`, `FormStudio.tsx`, `CliAuthPage.tsx`, `lib/keyBridge.ts`, `field.tsx`, `src/index.ts`, `history.ts`, `App.tsx`, `web/package.json`, `BoardStudio.tsx`, `ArtifactNode.tsx`, `DocStudio.tsx`, `HomePage.tsx`, `context-menu.tsx`?**
-  _High betweenness centrality (0.050) - this node is a cross-community bridge._
+  _High betweenness centrality (0.058) - this node is a cross-community bridge._
 - **Should `dependencies` be split into smaller, more focused modules?**
   _Cohesion score 0.06666666666666667 - nodes in this community are weakly interconnected._
 - **Why does `cn` connect `CanvasStudio.tsx` to `Badge`, `HomePage.tsx`, `dependencies`, `DiagramStudio.tsx`, `field.tsx`, `context-menu.tsx`, `dots.tsx`, `CanvasStudio.tsx`, `web/package.json`, `DashboardPage.tsx`, `FormStudio.tsx`, `CliAuthPage.tsx`, `BoardStudio.tsx`, `ArtifactNode.tsx`, `DocStudio.tsx`?**
-  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `DiagramStudio.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.13031914893617022 - nodes in this community are weakly interconnected._

@@ -966,6 +966,23 @@ export function SlidesStudio({
     },
   });
 
+  // Slide navigation (T-050); arrows move between slides only when no element is selected (else they nudge).
+  const navKeys = useAppHotkeys();
+  const goSlide = (i: number) => {
+    setActiveIdx(Math.max(0, Math.min(slides.length - 1, i)));
+    handleSelectElement(null);
+  };
+  const navOn = { enabled: !presenterOpen, ignoreInputs: true } as const;
+  const arrowsOn = { enabled: !presenterOpen && !selEl, ignoreInputs: true } as const;
+  useHotkey(navKeys['slides.next'], () => goSlide(safeIdx + 1), arrowsOn);
+  useHotkey(navKeys['slides.prev'], () => goSlide(safeIdx - 1), arrowsOn);
+  useHotkey(navKeys['slides.pageDown'], () => goSlide(safeIdx + 1), navOn);
+  useHotkey(navKeys['slides.pageUp'], () => goSlide(safeIdx - 1), navOn);
+  useHotkey(navKeys['slides.first'], () => goSlide(0), navOn);
+  useHotkey(navKeys['slides.last'], () => goSlide(slides.length - 1), navOn);
+  useHotkey(navKeys['slides.present'], () => setPresenterOpen(true), navOn);
+  useHotkey(navKeys['slides.presentAlt'], () => setPresenterOpen(true), navOn);
+
   const buildSlidesMenuItems = (): ContextMenuEntry[] => {
     if (!contextMenu) return [];
     if (contextMenu.target === 'element' && contextMenu.elementId) {

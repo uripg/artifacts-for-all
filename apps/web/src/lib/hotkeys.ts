@@ -31,6 +31,26 @@ const definitions = {
   'sel.prev': { hotkey: 'Shift+Tab', meta: { name: 'Select the previous item', group: 'Selection' } },
   'sel.forward': { hotkey: 'Mod+[BracketRight]', meta: { name: 'Bring forward', group: 'Selection' } },
   'sel.backward': { hotkey: 'Mod+[BracketLeft]', meta: { name: 'Send backward', group: 'Selection' } },
+  // Physical keys for zoom, so they match on every layout and never reach the browser's zoom.
+  'view.zoomIn': { hotkey: 'Mod+[Equal]', meta: { name: 'Zoom in', group: 'View' } },
+  'view.zoomOut': { hotkey: 'Mod+[Minus]', meta: { name: 'Zoom out', group: 'View' } },
+  'view.zoomReset': { hotkey: 'Mod+[Digit0]', meta: { name: 'Zoom to 100%', group: 'View' } },
+  'view.fitAll': { hotkey: 'Shift+[Digit1]', meta: { name: 'Fit everything', group: 'View' } },
+  'view.fitSelection': { hotkey: 'Shift+[Digit2]', meta: { name: 'Zoom to the selection', group: 'View' } },
+  'view.hand': { hotkey: 'H', meta: { name: 'Hand tool (drag to pan)', group: 'View' } },
+  'view.select': { hotkey: 'V', meta: { name: 'Select tool', group: 'View' } },
+  'view.nextPage': { hotkey: 'Mod+Alt+ArrowDown', meta: { name: 'Next canvas page', group: 'View' } },
+  'view.prevPage': { hotkey: 'Mod+Alt+ArrowUp', meta: { name: 'Previous canvas page', group: 'View' } },
+  'slides.next': { hotkey: 'ArrowRight', meta: { name: 'Next slide', group: 'Slides' } },
+  'slides.prev': { hotkey: 'ArrowLeft', meta: { name: 'Previous slide', group: 'Slides' } },
+  'slides.pageDown': { hotkey: 'PageDown', meta: { name: 'Next slide', group: 'Slides' } },
+  'slides.pageUp': { hotkey: 'PageUp', meta: { name: 'Previous slide', group: 'Slides' } },
+  'slides.first': { hotkey: 'Home', meta: { name: 'First slide', group: 'Slides' } },
+  'slides.last': { hotkey: 'End', meta: { name: 'Last slide', group: 'Slides' } },
+  'slides.present': { hotkey: 'F', meta: { name: 'Present', group: 'Slides' } },
+  'slides.presentAlt': { hotkey: 'Mod+Enter', meta: { name: 'Present (alternative)', group: 'Slides' } },
+  'go.home': { hotkey: ['G', 'H'], meta: { name: 'Go home', group: 'Navigation' } },
+  'go.dashboard': { hotkey: ['G', 'D'], meta: { name: 'Go to your pokkis', group: 'Navigation' } },
 } as const;
 // shortcut: defineAppHotkeys validates its input only on TypeScript 6+; this repo is on TS 5, so the
 // check is skipped with a cast (keys and bindings stay typed). Drop the cast after upgrading TypeScript.

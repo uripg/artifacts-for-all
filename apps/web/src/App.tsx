@@ -6,6 +6,7 @@ import { CliAuthPage } from './pages/CliAuthPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { SignInPage } from './pages/SignInPage.js';
 import { useSandboxKeyBridge } from './lib/keyBridge.js';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 
 export function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
@@ -37,6 +38,10 @@ export function App() {
     setPathname(new URL(to, window.location.origin).pathname);
     window.scrollTo(0, 0);
   }, []);
+  // G then H goes home, G then D to your pokkis (T-050); plain letters, so never while typing.
+  const appKeys = useAppHotkeys();
+  useHotkey(appKeys['go.home'], () => navigate('/'));
+  useHotkey(appKeys['go.dashboard'], () => navigate('/dashboard'));
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 

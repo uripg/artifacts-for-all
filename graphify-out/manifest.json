@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/App.tsx": {
-    "mtime": 1796703008.8699389,
-    "seen": 1796703137.903303,
-    "ast_hash": "74084f991e92bbaeb791fa4ee15e25f4",
+    "mtime": 1796704329.2178092,
+    "seen": 1796704428.5559835,
+    "ast_hash": "b14ec57917a5258b077e668a33b7426f",
     "semantic_hash": ""
   },
   "apps/web/src/components/CommentsDrawer.tsx": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/CanvasStudio.tsx": {
-    "mtime": 1796704126.7908635,
-    "seen": 1796704258.8534403,
-    "ast_hash": "1cfca0b7614208b453faf59f59be86d0",
+    "mtime": 1796704329.0750878,
+    "seen": 1796704428.557151,
+    "ast_hash": "a0cac682185631f9368c9ae8c3a0454b",
     "semantic_hash": ""
   },
   "apps/web/src/studios/canvas/nodes/CodeNode.tsx": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/SlidesStudio.tsx": {
-    "mtime": 1796704026.542388,
-    "seen": 1796704258.853823,
-    "ast_hash": "164b29c2578e24f1465475a79e3b81dd",
+    "mtime": 1796704329.1048098,
+    "seen": 1796704428.5575333,
+    "ast_hash": "d33c246aa03c925bcb99b7c21b896f9f",
     "semantic_hash": ""
   },
   "apps/web/src/studios/slides/exportPptx.ts": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/lib/hotkeys.ts": {
-    "mtime": 1796703977.2146468,
-    "seen": 1796704258.8531606,
-    "ast_hash": "17c2478ec275461809122dfced21555a",
+    "mtime": 1796704328.829811,
+    "seen": 1796704428.5568397,
+    "ast_hash": "fcbcc63dcf6bb35fada8c941563923d3",
     "semantic_hash": ""
   },
   "apps/web/src/lib/__tests__/keyBridge.test.ts": {

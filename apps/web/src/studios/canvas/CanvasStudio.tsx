@@ -85,6 +85,7 @@ import { DotIcon } from '@/components/brand/dots';
 import { editSource, pickedAnchor, type InPlaceMessage, type Picked } from '../../lib/picker.js';
 import { freshCopies, readClip, shiftOrder, writeClip } from '../../lib/clipboard.js';
 import { useSelectionCommands } from '../../lib/selectionKeys.js';
+import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 
 export interface JumpAnchorTarget {
   anchor: CommentAnchor;
@@ -182,6 +183,8 @@ function CanvasInner({
   const [fullscreenNodeId, setFullscreenNodeId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ url: string; title: string } | null>(null);
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
+  // Hand tool (H): dragging pans everywhere and nodes stay put; V returns to select.
+  const [tool, setTool] = useState<'select' | 'hand'>('select');
   const [subSecrets, setSubSecrets] = useState<Record<string, string>>({});
   const [subRefreshTick, setSubRefreshTick] = useState(0);
   const [addArtifactOpen, setAddArtifactOpen] = useState(false);
@@ -391,7 +394,7 @@ function CanvasInner({
           initialHeight: p.height,
           style: { width: p.width, height: p.height },
           zIndex: -1,
-          draggable: canEdit,
+          draggable: canEdit && tool === 'select',
           selectable: true,
           selected: prev?.selected,
           measured: prev?.measured,
@@ -417,7 +420,7 @@ function CanvasInner({
           initialHeight: n.height,
           style: { width: n.width, height: n.height },
           zIndex: 1,
-          draggable: canEdit,
+          draggable: canEdit && tool === 'select',
           selectable: true,
           // Nodes just pasted or duplicated arrive selected.
           selected: pending ? pending.has(n.id) : prev?.selected,
@@ -543,6 +546,7 @@ function CanvasInner({
     [
       artifactId,
       canEdit,
+      tool,
       data.nodes,
       data.pages,
       handleChangeViewport,
@@ -1127,6 +1131,32 @@ function CanvasInner({
     },
   });
 
+  // View keys (T-050).
+  const viewKeys = useAppHotkeys();
+  const goPage = (dir: 1 | -1) => {
+    const pages = dataRef.current.pages;
+    if (!pages.length) return;
+    const at = pages.findIndex((p) => selectedFlowIds.includes(`page:${p.id}`));
+    const page = pages[at < 0 ? (dir === 1 ? 0 : pages.length - 1) : (at + dir + pages.length) % pages.length]!;
+    selectFlow(new Set([`page:${page.id}`]));
+    setSelectedFlowId(`page:${page.id}`);
+    rf.fitBounds({ x: page.x, y: page.y, width: page.width, height: page.height }, { padding: 0.12, duration: 400 });
+  };
+  const anyInput = { ignoreInputs: false } as const; // the canvas owns zoom, even from a field
+  useHotkey(viewKeys['view.zoomIn'], () => void rf.zoomIn({ duration: 150 }), anyInput);
+  useHotkey(viewKeys['view.zoomOut'], () => void rf.zoomOut({ duration: 150 }), anyInput);
+  useHotkey(viewKeys['view.zoomReset'], () => void rf.zoomTo(1, { duration: 150 }), anyInput);
+  useHotkey(viewKeys['view.fitAll'], () => void rf.fitView({ padding: 0.12, duration: 300 }));
+  useHotkey(
+    viewKeys['view.fitSelection'],
+    () => void rf.fitView({ nodes: selectedFlowIds.map((id) => ({ id })), padding: 0.2, duration: 300 }),
+    { enabled: selectedFlowIds.length > 0 },
+  );
+  useHotkey(viewKeys['view.hand'], () => setTool('hand'));
+  useHotkey(viewKeys['view.select'], () => setTool('select'));
+  useHotkey(viewKeys['view.nextPage'], () => goPage(1), { enabled: data.pages.length > 0, ignoreInputs: true });
+  useHotkey(viewKeys['view.prevPage'], () => goPage(-1), { enabled: data.pages.length > 0, ignoreInputs: true });
+
   const selectedPage =
     selectedFlowId?.startsWith('page:')
       ? data.pages.find((p) => p.id === selectedFlowId.slice(5)) ?? null
@@ -1482,6 +1512,13 @@ function CanvasInner({
           <Controls />
           <MiniMap pannable zoomable />
           <RemoteCursors peers={peers} />
+          {tool === 'hand' && (
+            <Panel position="bottom-center">
+              <div role="status" className="rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm">
+                Hand tool: drag to pan. Press V to select.
+              </div>
+            </Panel>
+          )}
 
           {!sidebarOpen && (
             <Panel position="top-left">
