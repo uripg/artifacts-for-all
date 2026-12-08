@@ -45,7 +45,12 @@ import {
 } from '@afa/shared';
 import type { Env } from '../types.js';
 import { getUserUsage, normalizePlanTier, resolveAuthUser } from '../lib/auth.js';
-import { VERIFIED_USER_HEADER, encodeVerifiedUser, isPokkiOwner } from '../lib/commentIdentity.js';
+import {
+  ASKER_ROLE_HEADER,
+  VERIFIED_USER_HEADER,
+  encodeVerifiedUser,
+  isPokkiOwner,
+} from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
 import {
   isGrantRole,
@@ -96,6 +101,8 @@ function forwardAuthHeaders(headers: Headers): Headers {
   if (baseVersion) out.set('X-Base-Version', baseVersion);
   const verified = trustedHeaders.has(headers) ? headers.get(VERIFIED_USER_HEADER) : null;
   if (verified) out.set(VERIFIED_USER_HEADER, verified);
+  const askerRole = trustedHeaders.has(headers) ? headers.get(ASKER_ROLE_HEADER) : null;
+  if (askerRole) out.set(ASKER_ROLE_HEADER, askerRole);
   return out;
 }
 
@@ -132,6 +139,7 @@ async function withOwnerHeaders(env: Env, request: Request, id: string): Promise
   const out = new Headers(request.headers);
   // Only the worker may assert who the caller is; never trust a client-sent copy.
   out.delete(VERIFIED_USER_HEADER);
+  out.delete(ASKER_ROLE_HEADER);
   trustedHeaders.add(out);
   const auth = await resolveAuthUserCached(request, env);
   if (auth) {
@@ -1024,6 +1032,50 @@ apiRouter.post('/artifacts/:id/patch', async (c) => {
   }
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/patch', 'POST', headers, parsed.data);
+});
+
+// Listener mode: the owner (or editors, if allowed) asks the agent session listening on a pokki.
+// The DO decides who may ask from the role the worker resolves here; the client's claims are ignored.
+async function askHeaders(env: Env, request: Request, id: string): Promise<Headers> {
+  const headers = await withOwnerHeaders(env, request, id);
+  const access = await resolveAccess(env, request, id);
+  if (access.role === 'owner' || access.role === 'editor') headers.set(ASKER_ROLE_HEADER, access.role);
+  return headers;
+}
+
+apiRouter.get('/artifacts/:id/asks', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const thread = c.req.query('thread');
+  const path = thread ? `/asks?thread=${encodeURIComponent(thread)}` : '/asks';
+  return forwardToDo(stub, path, 'GET', await askHeaders(c.env, c.req.raw, id));
+});
+
+apiRouter.post('/artifacts/:id/asks', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const body = await c.req.json().catch(() => null);
+  return forwardToDo(stub, '/asks', 'POST', await askHeaders(c.env, c.req.raw, id), body);
+});
+
+apiRouter.post('/artifacts/:id/asks/settings', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  const body = await c.req.json().catch(() => null);
+  return forwardToDo(stub, '/asks/settings', 'POST', await askHeaders(c.env, c.req.raw, id), body);
+});
+
+apiRouter.post('/artifacts/:id/asks/:thread/replies', async (c) => {
+  const id = c.req.param('id');
+  const thread = c.req.param('thread');
+  const stub = getArtifactStub(c.env, id);
+  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
+  if (!/^[a-z0-9]{1,20}$/.test(thread)) return c.json({ error: 'Invalid thread' }, 400);
+  const body = await c.req.json().catch(() => null);
+  return forwardToDo(stub, `/asks/${thread}/replies`, 'POST', await askHeaders(c.env, c.req.raw, id), body);
 });
 
 // Structured edits applied atomically in one version; answers { version } only.
