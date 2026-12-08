@@ -46,7 +46,7 @@ async function loadConfig(): Promise<PokkiConfig> {
 async function saveConfig(cfg: PokkiConfig): Promise<void> {
   const cfgPath = getConfigPath();
   await fs.mkdir(path.dirname(cfgPath), { recursive: true });
-  await fs.writeFile(cfgPath, JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
+  await fs.writeFile(cfgPath, JSON.stringify(cfg, undefined, 2) + '\n', { mode: 0o600 });
 }
 
 function tryOpenBrowser(url: string): void {
@@ -164,6 +164,35 @@ async function apiText(url: string, init: RequestInit): Promise<string> {
   return text;
 }
 
+// Every command answers in one line; --json prints compact JSON (--json --pretty to indent).
+function emit(flags: Record<string, string | boolean>, data: unknown, line: string): void {
+  console.log(flags.json ? JSON.stringify(data, undefined, flags.pretty ? 2 : undefined) : line);
+}
+
+function versionOf(data: Record<string, unknown>): string {
+  const v = data.version ?? (data.artifact as { version?: unknown } | undefined)?.version;
+  return v === undefined ? '' : ` v${v}`;
+}
+
+// "ok 3f2b8a52 v8 card c1"
+function okLine(id: string, data: Record<string, unknown>, extra = ''): string {
+  return `ok ${id.slice(0, 8)}${versionOf(data)}${extra ? ` ${extra}` : ''}`;
+}
+
+interface Comment {
+  id: string;
+  author: string;
+  role: string;
+  body: string;
+  resolved: boolean;
+  parentId?: string;
+}
+
+function commentLine(c: Comment): string {
+  const tags = [c.resolved ? 'resolved' : '', c.parentId ? `reply to ${c.parentId}` : ''].filter(Boolean).join(', ');
+  return `${c.id} · ${c.author} (${c.role})${tags ? ` [${tags}]` : ''}: ${JSON.stringify(c.body.replace(/\s*\n\s*/g, ' '))}`;
+}
+
 function positionalId(args: string[]): string {
   const id = args[0];
   if (!id || id.startsWith('--')) throw new Error('Missing Pokki ID');
@@ -210,6 +239,7 @@ Usage:
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
+  (every command answers in one line; --json prints compact JSON, --json --pretty indents it)
   pokki get <id> [--json] [--files <a.html,b.css>]   (agent view: Markdown with {#addresses} and open comments; --json for raw data)
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
@@ -378,10 +408,6 @@ async function main() {
     if (!res.data.user) {
       throw new Error('Session token is invalid or revoked. Run `pokki login` again.');
     }
-    if (flags.json) {
-      console.log(JSON.stringify(res.data, null, 2));
-      return;
-    }
     const u = res.data.user as PokkiUserConfig;
     const usage = res.data.usage as {
       activeArtifacts: number;
@@ -394,15 +420,10 @@ async function main() {
         retentionDays: number | null;
       };
     };
-    console.log(`${u.name} <${u.email}>`);
-    console.log(`Plan:       ${usage.limits.name}`);
-    console.log(`Pokkis:     ${usage.activeArtifacts} / ${usage.limits.maxArtifacts}`);
-    console.log(
-      `Storage:    ${formatBytes(usage.storageBytes)} / ${formatBytes(usage.limits.maxStorageBytes)}`,
-    );
-    console.log(`Max Upload: ${formatBytes(usage.limits.maxUploadBytes)}`);
-    console.log(
-      `Retention:  ${usage.limits.retentionDays ? `${usage.limits.retentionDays} days (Free tier)` : 'Permanent'}`,
+    emit(
+      flags,
+      res.data,
+      `${u.name} <${u.email}> · ${usage.limits.name} · ${usage.activeArtifacts}/${usage.limits.maxArtifacts} pokkis · ${formatBytes(usage.storageBytes)}/${formatBytes(usage.limits.maxStorageBytes)} · max upload ${formatBytes(usage.limits.maxUploadBytes)} · ${usage.limits.retentionDays ? `${usage.limits.retentionDays}-day retention` : 'permanent'}`,
     );
     return;
   }
@@ -414,7 +435,7 @@ async function main() {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (flags.json) {
-      console.log(JSON.stringify(res.data, null, 2));
+      emit(flags, res.data, '');
       return;
     }
     const items = (res.data.pokkis as Array<{
@@ -433,8 +454,7 @@ async function main() {
       const ttl = item.expiresAt
         ? ` · expires in ${Math.max(0, Math.ceil((item.expiresAt - Date.now()) / 86_400_000))}d`
         : '';
-      console.log(`[${item.type}] ${item.title} (${item.id}${ttl})`);
-      console.log(`  ${item.url}`);
+      console.log(`${item.id} [${item.type}] ${item.title}${ttl}`);
     }
     return;
   }
@@ -489,16 +509,9 @@ async function main() {
     };
     await saveConfig(cfg);
 
-    if (flags.json) {
-      console.log(JSON.stringify(res.data, null, 2));
-    } else {
-      console.log(`Created ${type} Pokki: ${id}`);
-      console.log(`View URL: ${res.data.url}`);
-      console.log(`Edit URL: ${res.data.editUrl}`);
-      if (res.data.expiresAt) {
-        console.log(`Expires:  ${new Date(Number(res.data.expiresAt)).toISOString().slice(0, 10)} (Free 14-day TTL)`);
-      }
-    }
+    // The view URL holds the id; the edit link is the same URL plus #edit=<secret>.
+    const expires = res.data.expiresAt ? ` · expires ${new Date(Number(res.data.expiresAt)).toISOString().slice(0, 10)}` : '';
+    emit(flags, res.data, `created ${type} ${res.data.url} #edit=${res.data.editSecret}${expires}`);
     return;
   }
 
@@ -544,7 +557,7 @@ async function main() {
         author: 'pokki-cli',
       }),
     });
-    console.log(`Updated ${id} -> v${res.data.version}`);
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -570,7 +583,7 @@ async function main() {
         headers,
         body: JSON.stringify({ page, author: 'pokki-cli' }),
       });
-      console.log(JSON.stringify(res.data.page, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `page ${page.id}`));
       return;
     }
 
@@ -603,7 +616,7 @@ async function main() {
         headers,
         body: JSON.stringify({ node, author: 'pokki-cli' }),
       });
-      console.log(JSON.stringify(res.data.node, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `node ${node.id}`));
       return;
     }
 
@@ -627,7 +640,7 @@ async function main() {
         headers,
         body: JSON.stringify({ node, author: 'pokki-cli' }),
       });
-      console.log(JSON.stringify(res.data.node, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `node ${node.id}`));
       return;
     }
 
@@ -657,7 +670,7 @@ async function main() {
           headers,
           body: JSON.stringify({ node, author: 'pokki-cli' }),
         });
-        console.log(JSON.stringify(res.data.node, null, 2));
+        emit(flags, res.data, okLine(id, res.data, `node ${node.id}`));
         return;
       }
 
@@ -694,13 +707,8 @@ async function main() {
         editSecret: child.editSecret,
       };
       await saveConfig(cfg);
-      if (flags.json) {
-        console.log(JSON.stringify(res.data, null, 2));
-      } else {
-        console.log(`Added ${subType} sub-Pokki ${child.id} to canvas ${id}`);
-        console.log(`View URL: ${child.url}`);
-        console.log(`Edit URL: ${child.editUrl}`);
-      }
+      const nodeId = (res.data.node as { id?: string } | undefined)?.id ?? '';
+      emit(flags, res.data, `created ${subType} ${child.url} #edit=${child.editSecret} node ${nodeId}`);
       return;
     }
 
@@ -711,7 +719,7 @@ async function main() {
         `${cfg.url}/api/v1/artifacts/${id}/canvas/nodes/${encodeURIComponent(nodeId)}`,
         { method: 'DELETE', headers },
       );
-      console.log(JSON.stringify(res.data, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `removed ${nodeId}`));
       return;
     }
 
@@ -733,7 +741,7 @@ async function main() {
         headers,
         body: JSON.stringify({ edge, author: 'pokki-cli' }),
       });
-      console.log(JSON.stringify(res.data.edge, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `edge ${edge.id}`));
       return;
     }
 
@@ -757,7 +765,7 @@ async function main() {
         author: 'pokki-cli',
       }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -799,7 +807,7 @@ async function main() {
       headers,
       body: JSON.stringify({ sheetName, cells, author: 'pokki-cli' }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -823,7 +831,7 @@ async function main() {
           author: 'pokki-cli',
         }),
       });
-      console.log(JSON.stringify(res.data, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `slide ${slide.id}`));
       return;
     }
 
@@ -834,7 +842,7 @@ async function main() {
         `${cfg.url}/api/v1/artifacts/${id}/slides/${encodeURIComponent(slideId)}`,
         { method: 'DELETE', headers },
       );
-      console.log(JSON.stringify(res.data, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `removed ${slideId}`));
       return;
     }
 
@@ -872,7 +880,7 @@ async function main() {
         author: 'pokki-cli',
       }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -891,7 +899,7 @@ async function main() {
       headers,
       body: JSON.stringify({ widget, author: 'pokki-cli' }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -910,7 +918,7 @@ async function main() {
       headers,
       body: JSON.stringify({ file, author: 'pokki-cli' }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -929,7 +937,7 @@ async function main() {
       headers,
       body: JSON.stringify({ ...patch, author: 'pokki-cli' }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -957,7 +965,7 @@ async function main() {
       headers,
       body: JSON.stringify({ item, setActive: true, author: 'pokki-cli' }),
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, okLine(id, res.data));
     return;
   }
 
@@ -985,7 +993,7 @@ async function main() {
         headers,
         body: JSON.stringify({ card, author: 'pokki-cli' }),
       });
-      console.log(JSON.stringify(res.data, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `card ${card.id}`));
       return;
     }
     if (subcmd === 'move') {
@@ -997,7 +1005,7 @@ async function main() {
         headers,
         body: JSON.stringify({ cardId, columnId, author: 'pokki-cli' }),
       });
-      console.log(JSON.stringify(res.data, null, 2));
+      emit(flags, res.data, okLine(id, res.data, `moved ${cardId} → ${columnId}`));
       return;
     }
     throw new Error(`Unknown board subcommand: ${subcmd}`);
@@ -1005,13 +1013,16 @@ async function main() {
 
   if (cmd === 'form') {
     if (subcmd !== 'responses') throw new Error(`Unknown form subcommand: ${subcmd}`);
-    const { positionals } = parseFlags(rest);
+    const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
     if (!id) throw new Error('Usage: pokki form responses <id>');
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/form/responses`, {
       method: 'GET',
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    const responses = (res.data.responses as Array<{ respondent: string; answers: unknown }>) || [];
+    if (flags.json) return emit(flags, res.data, '');
+    console.log(`${responses.length} responses`);
+    for (const r of responses) console.log(`${r.respondent}: ${JSON.stringify(r.answers)}`);
     return;
   }
 
@@ -1077,7 +1088,8 @@ async function main() {
       });
     }
 
-    console.log(JSON.stringify(res.data, null, 2));
+    const up = res.data.asset as { id: string; sizeBytes: number };
+    emit(flags, res.data, `uploaded ${res.data.assetUri} ${formatBytes(up.sizeBytes)}`);
     return;
   }
 
@@ -1096,7 +1108,11 @@ async function main() {
         const comments = (res.data.comments as unknown[]) || [];
         if (comments.length) out.push({ id: p.id, title: p.title, type: p.type, url: p.url, comments });
       }
-      console.log(JSON.stringify({ pokkis: out }, null, 2));
+      if (flags.json) return emit(flags, { pokkis: out }, '');
+      for (const p of out) {
+        for (const c of p.comments as Comment[]) console.log(`${p.id.slice(0, 8)} ${commentLine(c)}`);
+      }
+      if (!out.length) console.log('no comments');
       return;
     }
     const id = subcmd;
@@ -1104,7 +1120,10 @@ async function main() {
     const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/comments${q}`, {
       method: 'GET',
     });
-    console.log(JSON.stringify(res.data, null, 2));
+    if (flags.json) return emit(flags, res.data, '');
+    const comments = (res.data.comments as Comment[]) || [];
+    for (const c of comments) console.log(commentLine(c));
+    if (!comments.length) console.log('no comments');
     return;
   }
 
@@ -1128,7 +1147,7 @@ async function main() {
         message: strFlag(flags, 'message'),
       }),
     });
-    console.log(`Patched: ${res.data.replacements} replacement(s), now version ${res.data.version}.`);
+    emit(flags, res.data, okLine(id, res.data, `${res.data.replacements} replaced`));
     return;
   }
 
@@ -1157,7 +1176,8 @@ async function main() {
         body: JSON.stringify({ resolved: true }),
       });
     }
-    console.log(JSON.stringify(res.data, null, 2));
+    const reply = res.data.comment as { id: string };
+    emit(flags, res.data, `ok replied ${reply.id}${flags.resolve ? ` · resolved ${commentId}` : ''}`);
     return;
   }
 
@@ -1305,7 +1325,7 @@ async function main() {
     const res = await apiJson(`${cfg.url}/api/v1/types`, { method: 'GET', headers });
     const types = (res.data.types as Array<{ name: string; baseType: string; description: string; builtin: boolean }>) || [];
     if (rest.includes('--json') || subcmd === '--json') {
-      console.log(JSON.stringify(types, null, 2));
+      console.log(JSON.stringify(types));
       return;
     }
     console.log('Base types: canvas doc sheet slides app dashboard review diagram media board form');
@@ -1327,8 +1347,7 @@ async function main() {
       cfg.tokens[id].editSecret = String(res.data.editSecret);
       await saveConfig(cfg);
     }
-    console.log(`New edit URL: ${res.data.editUrl}`);
-    console.log('Old edit links no longer work.');
+    console.log(`new edit link ${res.data.editUrl} (old edit links stop working)`);
     return;
   }
 
@@ -1343,7 +1362,7 @@ async function main() {
     });
     delete cfg.tokens[id];
     await saveConfig(cfg);
-    console.log(JSON.stringify(res.data, null, 2));
+    emit(flags, res.data, `deleted ${id}`);
     return;
   }
 
@@ -1351,6 +1370,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
+  console.error(`Error: ${(err instanceof Error ? err.message : String(err)).replace(/\s*\n\s*/g, ' ')}`);
   process.exit(1);
 });

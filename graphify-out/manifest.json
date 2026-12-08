@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796693334.0318594,
-    "seen": 1796693431.3984053,
-    "ast_hash": "a39f1635ad79c0ea8b95994d81833904",
+    "mtime": 1796693581.2423913,
+    "seen": 1796693626.366083,
+    "ast_hash": "3d300dd03ce5aaf8ab265fc2e8d27c8e",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
