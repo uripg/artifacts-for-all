@@ -37,14 +37,18 @@
   "35": "BoardStudio.tsx",
   "36": "worker.test.ts",
   "37": "sheet.tsx",
+  "38": "CommentsDrawer.tsx",
   "39": "ArtifactType",
-  "40": "progress.tsx",
+  "40": "worker/index.ts",
   "41": "HomePage.tsx",
   "42": "App.tsx",
-  "44": "AccessSection.tsx",
+  "43": "Pokki",
+  "44": "lib/api.ts",
+  "45": "fence",
   "46": "ref_vitest",
-  "47": "DocStudio.tsx",
+  "47": "exportDocx.ts",
+  "48": "schema.ts",
   "49": "exportPptx.ts",
-  "50": "exportDocx.ts",
-  "63": "DiagramNode"
+  "50": "dots.tsx",
+  "51": "CommentAnchor"
 }

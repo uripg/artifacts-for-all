@@ -255,3 +255,26 @@ describe('agent view: open comments', () => {
     expect(toAgentMarkdown(fixtures.doc)).not.toContain('comments:');
   });
 });
+
+describe('agent view: review, diagram, media', () => {
+  it('review shows changed lines only, diagram nodes and edges, media without inline data', () => {
+    const review = toAgentMarkdown({
+      id: ID, type: 'review', title: 'R', version: 1,
+      data: { summary: 'Add limiter', files: [{ path: 'a.ts', status: 'modified', oldContent: 'one\ntwo\nthree', newContent: 'one\nTWO\nthree' }], steps: [{ id: 's1', title: 'Look', body: 'here', filePath: 'a.ts', lineStart: 2 }] },
+    });
+    expect(review).toContain('## a.ts {#file-a.ts} (modified)\n```diff\n@@ line 2\n-two\n+TWO\n```');
+    expect(review).toContain('- Look {#step-s1} (a.ts:L2): here');
+    const diagram = toAgentMarkdown({
+      id: ID, type: 'diagram', title: 'D', version: 1,
+      data: { nodes: [{ id: 'w', label: 'Worker', kind: 'worker', x: 1, y: 2 }, { id: 'd', label: 'DB', kind: 'database', x: 3, y: 4 }], edges: [{ id: 'e1', source: 'w', target: 'd', label: 'SQL' }] },
+    });
+    expect(diagram).toContain('- Worker {#node-w} · worker');
+    expect(diagram).toContain('- Worker → DB: SQL {#edge-e1}');
+    const media = toAgentMarkdown({
+      id: ID, type: 'media', title: 'M', version: 1,
+      data: { items: [{ id: 'm1', title: 'Shot', kind: 'image', url: `data:image/svg+xml;utf8,${'x'.repeat(4096)}` }] },
+    });
+    expect(media).toContain('- Shot {#media-m1} · image: (inline image/svg+xml, 4 KB)');
+    expect(media).not.toContain('xxxx');
+  });
+});

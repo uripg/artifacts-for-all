@@ -7,6 +7,9 @@ import {
   type CanvasData,
   type CanvasNode,
   type DashboardData,
+  type DiagramData,
+  type MediaData,
+  type ReviewData,
   type FormData,
   type FormResponse,
   type DocData,
@@ -304,6 +307,96 @@ function renderApp(data: AppData, only?: string[]): string {
   ].join('\n\n');
 }
 
+// Common head and tail trimmed, the changed middle shown as -/+ lines.
+function miniDiff(oldText: string, newText: string): string {
+  const a = oldText.split('\n');
+  const b = newText.split('\n');
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  return [
+    `@@ line ${start + 1}`,
+    ...a.slice(start, endA).map((l) => `-${l}`),
+    ...b.slice(start, endB).map((l) => `+${l}`),
+  ].join('\n');
+}
+
+function renderReview(data: ReviewData): string {
+  const parts = [
+    [data.summary, `status: ${data.status}${data.baseRef ? ` · ${data.baseRef}...${data.headRef ?? ''}` : ''}`]
+      .filter(Boolean)
+      .join('\n'),
+  ];
+  for (const f of data.files) {
+    const head = `## ${f.path} {#file-${f.path}} (${f.status})${f.summary ? `\n${f.summary}` : ''}`;
+    const body =
+      f.status === 'added' ? fence(f.newContent, f.language ?? '') : f.status === 'deleted' ? '(deleted)' : fence(miniDiff(f.oldContent, f.newContent), 'diff');
+    parts.push(`${head}\n${body}`);
+  }
+  if (data.steps.length) {
+    parts.push(
+      `## Steps\n${data.steps
+        .map((s) => {
+          const where = s.filePath ? ` (${s.filePath}${s.lineStart ? `:L${s.lineStart}${s.lineEnd ? `-${s.lineEnd}` : ''}` : ''})` : '';
+          return `- ${s.title} {#step-${s.id}}${where}: ${s.body.replace(/\n/g, ' ')}`;
+        })
+        .join('\n')}`,
+    );
+  }
+  return parts.join('\n\n');
+}
+
+function renderDiagram(data: DiagramData): string {
+  const label = new Map(data.nodes.map((n) => [n.id, n.label]));
+  const parts = [`${data.diagramKind} diagram`];
+  parts.push(
+    `## Nodes\n${data.nodes
+      .map((n) => {
+        const meta = [n.kind, n.subtitle, n.badge, n.groupId ? `in ${n.groupId}` : ''].filter(Boolean).join(' · ');
+        return `- ${n.label} {#node-${n.id}} · ${meta}${n.fields?.length ? `\n  fields: ${n.fields.join(', ')}` : ''}`;
+      })
+      .join('\n') || '(none)'}`,
+  );
+  if (data.edges.length) {
+    parts.push(
+      `## Edges\n${data.edges
+        .map((e) => `- ${label.get(e.source) ?? e.source} → ${label.get(e.target) ?? e.target}${e.label ? `: ${e.label}` : ''}${e.protocol ? ` (${e.protocol})` : ''} {#edge-${e.id}}`)
+        .join('\n')}`,
+    );
+  }
+  if (data.flowSteps.length) {
+    parts.push(`## Flow\n${data.flowSteps.map((s) => `- ${s.title} {#step-${s.id}}: ${s.description}`).join('\n')}`);
+  }
+  return parts.join('\n\n');
+}
+
+// Inline data: URLs can be hundreds of KB; agents only need to know one is there.
+const mediaRef = (url?: string, assetId?: string) =>
+  assetId
+    ? `pokki-asset://${assetId}`
+    : url?.startsWith('data:')
+      ? `(inline ${url.slice(5).split(/[;,]/)[0]}, ${Math.round(url.length / 1024)} KB)`
+      : (url ?? '');
+
+function renderMedia(data: MediaData): string {
+  return (
+    data.items
+      .map((m) => {
+        const meta = [m.kind, m.version, m.durationSec ? `${m.durationSec}s` : ''].filter(Boolean).join(' · ');
+        const lines = [`- ${m.title} {#media-${m.id}} · ${meta}: ${mediaRef(m.url, m.assetId)}`];
+        if (m.compareUrl || m.compareAssetId) lines.push(`  compare (${m.compareLabel ?? 'before'}): ${mediaRef(m.compareUrl, m.compareAssetId)}`);
+        if (m.description) lines.push(`  ${m.description}`);
+        return lines.join('\n');
+      })
+      .join('\n') || '(no items)'
+  );
+}
+
 type Renderer = (data: never, input: AgentViewInput) => string;
 const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   doc: renderDoc,
@@ -314,6 +407,9 @@ const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   form: (data: FormData, input) => renderForm(data, input.responses),
   canvas: renderCanvas,
   app: (data: AppData, input) => renderApp(data, input.files),
+  review: renderReview,
+  diagram: renderDiagram,
+  media: renderMedia,
 };
 
 export function agentViewHeader(input: AgentViewInput, extra: string[] = []): string {
@@ -345,6 +441,8 @@ export function anchorAddress(a: CommentAnchor | undefined): string | null {
     [a.sheetId, 'sheet'],
     [a.pageId, 'page'],
     [a.edgeId, 'edge'],
+    [a.stepId, 'step'],
+    [a.mediaId, 'media'],
   ];
   const hit = pairs.find(([v]) => v);
   return hit ? `{#${hit[1]}-${hit[0]}}` : null;

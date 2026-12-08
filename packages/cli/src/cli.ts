@@ -157,6 +157,13 @@ async function apiJson(
   return { status: res.status, data };
 }
 
+async function apiText(url: string, init: RequestInit): Promise<string> {
+  const res = await fetch(url, init);
+  const text = await res.text();
+  if (!res.ok) throw new Error(text.trim() || `HTTP ${res.status}`);
+  return text;
+}
+
 function positionalId(args: string[]): string {
   const id = args[0];
   if (!id || id.startsWith('--')) throw new Error('Missing Pokki ID');
@@ -203,7 +210,7 @@ Usage:
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
-  pokki get <id> [--json]
+  pokki get <id> [--json] [--files <a.html,b.css>]   (agent view: Markdown with {#addresses} and open comments; --json for raw data)
   pokki push <id> --file <path> [--title <title>] [--message <msg>]
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
   pokki comments --all [--unresolved]   (comments across all your pokkis)
@@ -499,16 +506,15 @@ async function main() {
     const id = subcmd;
     if (!id) throw new Error('Missing Pokki ID');
     const { flags } = parseFlags(rest);
-    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, {
-      method: 'GET',
-      headers: cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {},
-    });
+    const headers: Record<string, string> = cfg.accessToken ? { Authorization: `Bearer ${cfg.accessToken}` } : {};
     if (flags.json) {
-      console.log(JSON.stringify(res.data, null, 2));
-    } else {
-      console.log(`${res.data.title} (${res.data.type}) v${res.data.version}`);
-      console.log(JSON.stringify(res.data.data, null, 2));
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, { method: 'GET', headers });
+      console.log(JSON.stringify(res.data));
+      return;
     }
+    const files = strFlag(flags, 'files');
+    const q = files ? `&files=${encodeURIComponent(files)}` : '';
+    process.stdout.write(await apiText(`${cfg.url}/api/v1/artifacts/${id}?format=md${q}`, { method: 'GET', headers }));
     return;
   }
 

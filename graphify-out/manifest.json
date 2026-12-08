@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796689797.0420737,
-    "seen": 1796690577.87302,
-    "ast_hash": "2219099b905d0a1b61b9ae6e5dc57ff6",
+    "mtime": 1796693334.0318594,
+    "seen": 1796693431.3984053,
+    "ast_hash": "a39f1635ad79c0ea8b95994d81833904",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "skills/artifacts-for-all/SKILL.md": {
-    "mtime": 1796689797.0434523,
-    "seen": 1796690577.8733902,
-    "ast_hash": "97b7586299b2f754504ec97b4eb3a74f",
+    "mtime": 1796693334.266858,
+    "seen": 1796693431.3988042,
+    "ast_hash": "f518b506eb6011b65a338ed240605843",
     "semantic_hash": ""
   },
   "apps/web/src/lib/authClient.ts": {
@@ -606,9 +606,9 @@
     "semantic_hash": ""
   },
   "packages/cli/SKILL.md": {
-    "mtime": 1796689797.0420737,
-    "seen": 1796690577.8733878,
-    "ast_hash": "96fb01c98cd2d5fb090535dbeac9cdfa",
+    "mtime": 1796693334.1498587,
+    "seen": 1796693431.3988028,
+    "ast_hash": "71a0924ddbcbfea416f677fbd06d269e",
     "semantic_hash": ""
   },
   "apps/web/src/components/AccessSection.tsx": {
@@ -726,15 +726,15 @@
     "semantic_hash": ""
   },
   "packages/shared/src/__tests__/agentView.test.ts": {
-    "mtime": 1796693154.100938,
-    "seen": 1796693191.0149283,
-    "ast_hash": "e49f2d8975cb83cd4c9f1847d18bdf34",
+    "mtime": 1796693371.4016366,
+    "seen": 1796693431.39847,
+    "ast_hash": "355c1e21149193cd2122bffc100e3df0",
     "semantic_hash": ""
   },
   "packages/shared/src/agentView.ts": {
-    "mtime": 1796693160.9058971,
-    "seen": 1796693191.014953,
-    "ast_hash": "5967d80211dcf9f81bcdf624f12c3b7f",
+    "mtime": 1796693379.416589,
+    "seen": 1796693431.398505,
+    "ast_hash": "b3201ec252dfe8ca04fd5672167029d6",
     "semantic_hash": ""
   },
   "apps/web/worker/__tests__/agent-view.test.ts": {
