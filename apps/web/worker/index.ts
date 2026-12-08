@@ -131,6 +131,39 @@ app.get('/a/:id/assets/:assetId', (c) => {
   return serveArtifactAsset(c.req.raw, c.env, c.req.param('id'), c.req.param('assetId'));
 });
 
+// Any pokki installs as its own app (T-042): one manifest per pokki, scoped to its page.
+for (const prefix of ['/p', '/a']) {
+  app.get(`${prefix}/:id/manifest.webmanifest`, async (c) => {
+    const id = c.req.param('id');
+    if (!isValidUuid(id) || !c.env.DB) return c.text('Not found', 404);
+    const row = await c.env.DB.prepare('SELECT title, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+      .bind(id)
+      .first<{ title: string; require_sign_in: number }>();
+    if (!row) return c.text('Not found', 404);
+    // A sign-in-only pokki's title stays private, as in link previews.
+    const name = Number(row.require_sign_in) === 1 ? 'Pokki' : row.title.slice(0, 60);
+    const page = `${prefix}/${id}`;
+    return c.body(
+      JSON.stringify({
+        id: page,
+        name,
+        short_name: name.slice(0, 24),
+        start_url: page,
+        scope: page,
+        display: 'standalone',
+        background_color: '#08090a',
+        theme_color: '#08090a',
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        ],
+      }),
+      200,
+      { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' },
+    );
+  });
+}
+
 app.all('*', async (c) => {
   const reqUrl = new URL(c.req.url);
 
@@ -167,10 +200,13 @@ app.all('*', async (c) => {
     }
     const tags = buildOgTags(pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`));
     const agent = match && isValidUuid(match[1]) ? agentViewLinks(match[1]) : null;
+    const manifest = agent
+      ? `<link rel="manifest" href="${reqUrl.pathname.replace(/\/$/, '')}/manifest.webmanifest"><meta name="theme-color" content="#08090a">`
+      : '';
     return new HTMLRewriter()
       .on('head', {
         element(el) {
-          el.append(tags + (agent?.head ?? ''), { html: true });
+          el.append(tags + (agent?.head ?? '') + manifest, { html: true });
         },
       })
       .on('body', {

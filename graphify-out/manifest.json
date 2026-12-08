@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "apps/web/worker/index.ts": {
-    "mtime": 1796694813.0387394,
-    "seen": 1796694958.924794,
-    "ast_hash": "db558e4de62e2e6796848208a07177d9",
+    "mtime": 1796701430.7069204,
+    "seen": 1796701503.0845046,
+    "ast_hash": "9dc275dd512b5f620c2c236158584139",
     "semantic_hash": ""
   },
   "apps/web/worker/lib/crypto.ts": {
@@ -975,6 +975,24 @@
     "mtime": 1796701077.8334906,
     "seen": 1796701391.0823238,
     "ast_hash": "e0aa9aa6beb38cdba74bbe20e37eb9b6",
+    "semantic_hash": ""
+  },
+  "apps/web/worker/__tests__/manifest.test.ts": {
+    "mtime": 1796701437.8418875,
+    "seen": 1796701503.0842729,
+    "ast_hash": "3199007022f125815530871a8716177c",
+    "semantic_hash": ""
+  },
+  "apps/web/public/icon-192.png": {
+    "mtime": 1796701422.4229586,
+    "seen": 1796701503.0854616,
+    "ast_hash": "71ee020eadf6ae27aeb8e9d74963bd3e",
+    "semantic_hash": ""
+  },
+  "apps/web/public/icon-512.png": {
+    "mtime": 1796701422.4769585,
+    "seen": 1796701503.0854628,
+    "ast_hash": "50d798288188c5c3f21146c3678e1300",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
