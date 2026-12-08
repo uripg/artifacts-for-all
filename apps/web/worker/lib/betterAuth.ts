@@ -334,7 +334,15 @@ export function createBetterAuth(env: Env, request?: Request) {
         ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
         : {}),
       ...(env.CLOUDFLARE_CLIENT_ID && env.CLOUDFLARE_CLIENT_SECRET
-        ? { cloudflare: { clientId: env.CLOUDFLARE_CLIENT_ID, clientSecret: env.CLOUDFLARE_CLIENT_SECRET } }
+        ? {
+            cloudflare: {
+              clientId: env.CLOUDFLARE_CLIENT_ID,
+              clientSecret: env.CLOUDFLARE_CLIENT_SECRET,
+              // Cloudflare's /user API has no verified flag; we trust the account email (owner's
+              // decision) so Cloudflare sign-ins can match per-pokki email grants.
+              mapProfileToUser: () => ({ emailVerified: true }),
+            },
+          }
         : {}),
     },
     plugins,
