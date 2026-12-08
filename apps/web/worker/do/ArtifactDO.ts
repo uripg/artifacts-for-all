@@ -1797,6 +1797,8 @@ export class ArtifactDO extends DurableObject<Env> {
           now,
         );
       }
+      // Live edits change content without a new version; this keeps the agent-view cache honest.
+      this.bumpViewRev();
 
       this.broadcastJson(
         {

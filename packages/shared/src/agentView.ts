@@ -422,7 +422,7 @@ export function agentViewHeader(input: AgentViewInput, extra: string[] = []): st
     ...extra,
     `edit: ${EDIT_HINTS[input.type] ?? 'pokki push <id> --file data.json'}`,
     '---',
-    `# ${input.title}`,
+    `# ${flat(input.title)}`,
   ].join('\n');
 }
 
@@ -452,21 +452,26 @@ function anchorLabel(a: CommentAnchor | undefined): string {
   if (!a) return '';
   const quote = a.quote ? `"${a.quote.length > 40 ? `${a.quote.slice(0, 40)}…` : a.quote}"` : '';
   const where = [
-    a.filePath ? `${a.filePath}${a.lineStart ? `:L${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? `-${a.lineEnd}` : ''}` : ''}` : '',
+    a.filePath ? `${flat(a.filePath)}${a.lineStart ? `:L${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? `-${a.lineEnd}` : ''}` : ''}` : '',
     a.cell ?? '',
     a.selector ?? '',
     a.label ?? '',
     quote,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .map(flat);
   return where.length ? ` on \`${where.join(' ')}\`` : '';
 }
 
 const oneLine = (s: string) => JSON.stringify(s.replace(/\s*\n\s*/g, ' '));
+// Text people control (names, anchor labels, titles) is printed bare: never let it start a new line
+// or close a code span, so it can't fake a comment or header line.
+const flat = (s: string) => s.replace(/[\r\n\u2028\u2029`]+/g, ' ');
 
 function commentLines(c: ArtifactComment, replies: ArtifactComment[]): string[] {
   return [
-    `> 💬 ${c.id} · ${c.author} (${c.role})${anchorLabel(c.anchor)}: ${oneLine(c.body)}`,
-    ...replies.map((r) => `>   ↳ ${r.id} · ${r.author} (${r.role}): ${oneLine(r.body)}`),
+    `> 💬 ${flat(c.id)} · ${flat(c.author)} (${c.role})${anchorLabel(c.anchor)}: ${oneLine(c.body)}`,
+    ...replies.map((r) => `>   ↳ ${flat(r.id)} · ${flat(r.author)} (${r.role}): ${oneLine(r.body)}`),
   ];
 }
 
@@ -489,21 +494,36 @@ function placeComments(body: string, comments: ArtifactComment[]): string {
   const repliesTo = (id: string) =>
     comments.filter((r) => r.parentId === id).sort((a, b) => a.createdAt - b.createdAt);
   const lines = body.split('\n');
+  // fenceEnd[i]: for a line inside a fenced block, the index just past its closing fence.
+  const fenceEnd: (number | undefined)[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = lines[i]!.match(/^(`{3,})/);
+    if (!open) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j] !== open[1]) j++;
+    const end = Math.min(j + 1, lines.length);
+    for (let k = i; k < end; k++) fenceEnd[k] = end;
+    i = end - 1;
+  }
   const inserts = new Map<number, string[]>();
   const loose: string[] = [];
   for (const c of open) {
     const addr = anchorAddress(c.anchor);
     const quote = c.anchor?.quote?.trim();
-    // Last match: app files are listed in the tree first, then printed in full.
-    const needle = addr ?? quote;
+    // Addresses only count on structural lines (never inside fences or indented content, which
+    // people write); the last one wins because app files are listed in the tree, then printed.
+    // A quote may sit inside a fence: the comment then goes after the whole block.
     let at = -1;
-    if (needle) for (let i = lines.length - 1; i >= 0 && at < 0; i--) if (lines[i]!.includes(needle)) at = i;
+    for (let i = lines.length - 1; i >= 0 && at < 0; i--) {
+      const l = lines[i]!;
+      if (addr ? fenceEnd[i] === undefined && !/^\s/.test(l) && l.includes(addr) : quote && l.includes(quote)) at = i;
+    }
     const out = commentLines(c, repliesTo(c.id));
     if (at < 0) {
       loose.push(...out);
       continue;
     }
-    const end = blockEnd(lines, at);
+    const end = fenceEnd[at] ?? blockEnd(lines, at);
     inserts.set(end, [...(inserts.get(end) ?? []), ...out]);
   }
   const result: string[] = [];
@@ -516,10 +536,15 @@ function placeComments(body: string, comments: ArtifactComment[]): string {
   return result.join('\n');
 }
 
-export function toAgentMarkdown(input: AgentViewInput): string {
+// The content part of the agent view (no header, no comments): what diffs are taken over.
+export function renderAgentBody(input: Omit<AgentViewInput, 'id' | 'title' | 'version'>): string {
   const data = parseArtifactData(input.type, input.data);
   const render = RENDERERS[input.type];
-  const rendered = render ? render(data as never, input) : fence(JSON.stringify(data), 'json');
+  return render ? render(data as never, input as AgentViewInput) : fence(JSON.stringify(data), 'json');
+}
+
+export function toAgentMarkdown(input: AgentViewInput): string {
+  const rendered = renderAgentBody(input);
   const comments = input.comments ?? [];
   const openCount = comments.filter((c) => !c.parentId && !c.resolved).length;
   const extra = comments.length

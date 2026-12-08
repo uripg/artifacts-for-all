@@ -645,7 +645,7 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
   // Rendered once per version and comment/response revision; sign-in-only pokkis are never cached.
   const cache = !access.gated && typeof caches !== 'undefined' ? caches.default : null;
   const cacheKey = new Request(
-    new URL(`/__agent-view/${id}@v${view.version}+${view.viewRev ?? 0}?files=${files?.join(',') ?? ''}`, request.url),
+    new URL(`/__agent-view/${id}@v${view.version}+${view.viewRev ?? 0}?files=${encodeURIComponent(files?.join(',') ?? '')}`, request.url),
   );
   const hit = await cache?.match(cacheKey);
   if (hit) return markdown(await hit.text());
