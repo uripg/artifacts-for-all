@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { ReactFlowInstance } from '@xyflow/react';
 
-/** Zoom and fit keys for a React Flow studio (canvas, diagram): the flow zooms, never the page (T-050). */
+/** Zoom and fit keys for a React Flow studio (canvas): the flow zooms, never the page (T-050). */
 export function useFlowViewKeys(rf: Pick<ReactFlowInstance, 'zoomIn' | 'zoomOut' | 'zoomTo' | 'fitView'>, fitSelection?: () => void): void {
   const keys = useAppHotkeys();
   const anyInput = { ignoreInputs: false } as const; // the flow owns zoom, even from a field

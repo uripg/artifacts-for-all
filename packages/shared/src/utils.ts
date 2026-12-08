@@ -207,7 +207,7 @@ export function getPointer(data: unknown, pointer: string): unknown {
 const COLLECTION_ADDRESS: Record<string, string> = {
   cards: 'card', columns: 'column', slides: 'slide', elements: 'el', nodes: 'node', pages: 'page',
   widgets: 'widget', fields: 'field', files: 'file', sheets: 'sheet', edges: 'edge', steps: 'step',
-  flowSteps: 'step', items: 'media', datasets: 'dataset', filters: 'filter', presets: 'preset',
+  datasets: 'dataset', filters: 'filter', presets: 'preset',
 };
 export function pointerToAddress(data: unknown, pointer: string): string | null {
   const tokens = parsePointer(pointer);

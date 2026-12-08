@@ -1,7 +1,7 @@
 {
   "name": "pokki",
   "version": "0.1.0",
-  "description": "Create, share, and update interactive workspaces, docs, sheets, slides, apps, dashboards, diagrams, reviews, boards, and forms from your terminal or AI coding agent.",
+  "description": "Create, share, and update interactive workspaces, docs, sheets, slides, apps, dashboards, reviews, boards, and forms from your terminal or AI coding agent.",
   "private": false,
   "type": "module",
   "license": "MIT",

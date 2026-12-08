@@ -7,10 +7,8 @@ import type {
   BoardData,
   CanvasData,
   DashboardData,
-  DiagramData,
   DocData,
   FormData,
-  MediaData,
   ReviewData,
   SheetData,
   SlidesData,
@@ -42,8 +40,6 @@ export const ARTIFACT_TYPE_CATALOG: ArtifactTypeMeta[] = [
   { type: 'app', label: 'App Prototype', hint: 'Sandboxed HTML/JS app' },
   { type: 'dashboard', label: 'Dashboard', hint: 'KPIs & SVG charts' },
   { type: 'review', label: 'Code Review', hint: 'Diffs & inline critique' },
-  { type: 'diagram', label: 'Diagram', hint: 'Flow & architecture map' },
-  { type: 'media', label: 'Media Room', hint: 'A/B frames & timeline' },
   { type: 'board', label: 'Board', hint: 'Kanban & priority list' },
   { type: 'form', label: 'Form', hint: 'Intake & live responses' },
   { type: 'canvas', label: 'Canvas Link', hint: 'Portal to nested board' },
@@ -306,122 +302,6 @@ function renderReviewPreview(review: ReviewData) {
   );
 }
 
-function renderDiagramPreview(diagram: DiagramData) {
-  const nodes = diagram.nodes;
-  if (nodes.length === 0) {
-    return <div className="text-xs text-muted-foreground">Empty diagram.</div>;
-  }
-
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const n of nodes) {
-    const w = n.width ?? 160;
-    const h = n.height ?? 60;
-    if (n.x < minX) minX = n.x;
-    if (n.y < minY) minY = n.y;
-    if (n.x + w > maxX) maxX = n.x + w;
-    if (n.y + h > maxY) maxY = n.y + h;
-  }
-  const pad = 28;
-  const vbX = minX - pad;
-  const vbY = minY - pad;
-  const vbW = Math.max(120, maxX - minX + pad * 2);
-  const vbH = Math.max(80, maxY - minY + pad * 2);
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-
-  return (
-    <div className="flex h-full flex-col justify-between gap-2">
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[8px] border border-border bg-secondary p-2">
-        <svg viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`} className="h-full w-full">
-          {diagram.edges.map((e) => {
-            const s = nodeMap.get(e.source);
-            const t = nodeMap.get(e.target);
-            if (!s || !t) return null;
-            const sx = s.x + (s.width ?? 160) / 2;
-            const sy = s.y + (s.height ?? 60) / 2;
-            const tx = t.x + (t.width ?? 160) / 2;
-            const ty = t.y + (t.height ?? 60) / 2;
-            return (
-              <line
-                key={e.id}
-                x1={sx}
-                y1={sy}
-                x2={tx}
-                y2={ty}
-                stroke="var(--border)"
-                strokeWidth={2}
-                strokeDasharray={e.dashed ? '5 4' : undefined}
-              />
-            );
-          })}
-          {nodes.map((n) => {
-            const w = n.width ?? 160;
-            const h = n.height ?? 60;
-            return (
-              <g key={n.id}>
-                <rect
-                  x={n.x}
-                  y={n.y}
-                  width={w}
-                  height={h}
-                  rx={8}
-                  fill="var(--card)"
-                  stroke="var(--border)"
-                  strokeWidth={1.5}
-                />
-                <text
-                  x={n.x + w / 2}
-                  y={n.y + h / 2 + 4}
-                  textAnchor="middle"
-                  fill="var(--foreground)"
-                  fontSize="12"
-                  fontFamily="Inter, system-ui, sans-serif"
-                >
-                  {n.label.length > 22 ? `${n.label.slice(0, 20)}…` : n.label}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-        <span className="font-mono">Flow {diagram.direction}</span>
-        <span className="font-mono">{nodes.length} nodes · {diagram.edges.length} edges</span>
-      </div>
-    </div>
-  );
-}
-
-function renderMediaPreview(artifactId: string, media: MediaData) {
-  const item = media.items.find((i) => i.id === media.activeItemId) || media.items[0];
-  const src = item?.assetId ? `/p/${artifactId}/assets/${item.assetId}` : item?.url;
-  const hasCompare = Boolean(item?.compareAssetId || item?.compareUrl);
-  return (
-    <div className="flex h-full flex-col justify-between gap-2">
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-[8px] border border-border bg-black">
-        {src && item?.kind === 'image' ? (
-          <img src={src} alt={item.title} className="h-full w-full object-contain" />
-        ) : (
-          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-            {item ? `${item.kind.toUpperCase()}: ${item.title}` : 'No media items'}
-          </div>
-        )}
-        {hasCompare && (
-          <Badge variant="secondary" className="absolute top-2 right-2 border border-border bg-background/85 font-mono text-[10px]">
-            A/B
-          </Badge>
-        )}
-      </div>
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-        <span className="truncate">{item?.title || 'Media Room'}</span>
-        <span className="font-mono">{media.items.length} items</span>
-      </div>
-    </div>
-  );
-}
-
 function renderBoardPreview(board: BoardData) {
   const priorityDot: Record<'low' | 'medium' | 'high' | 'urgent', string> = {
     low: 'bg-dot-off',
@@ -588,10 +468,6 @@ export function ArtifactNode({ data, selected }: NodeProps) {
         return renderDashboardPreview(artifact.data as DashboardData);
       case 'review':
         return renderReviewPreview(artifact.data as ReviewData);
-      case 'diagram':
-        return renderDiagramPreview(artifact.data as DiagramData);
-      case 'media':
-        return renderMediaPreview(artifact.id, artifact.data as MediaData);
       case 'board':
         return renderBoardPreview(artifact.data as BoardData);
       case 'form':

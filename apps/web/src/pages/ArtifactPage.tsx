@@ -9,11 +9,9 @@ import {
   type CanvasData,
   type CommentAnchor,
   type DashboardData,
-  type DiagramData,
   type DocData,
   type FormData,
   type FormResponse,
-  type MediaData,
   type PeerPresence,
   type ReviewData,
   type SheetData,
@@ -69,12 +67,6 @@ const DashboardStudio = lazy(() =>
 );
 const ReviewStudio = lazy(() =>
   import('../studios/review/ReviewStudio.js').then((m) => ({ default: m.ReviewStudio })),
-);
-const DiagramStudio = lazy(() =>
-  import('../studios/diagram/DiagramStudio.js').then((m) => ({ default: m.DiagramStudio })),
-);
-const MediaStudio = lazy(() =>
-  import('../studios/media/MediaStudio.js').then((m) => ({ default: m.MediaStudio })),
 );
 const BoardStudio = lazy(() =>
   import('../studios/board/BoardStudio.js').then((m) => ({ default: m.BoardStudio })),
@@ -585,6 +577,26 @@ export function ArtifactPage({
                 'text/html',
               ),
           },
+          ...((artifact.data as CanvasData).nodes.some((n) => n.kind === 'shape')
+            ? [
+                {
+                  label: 'Export Mermaid (.mmd)',
+                  onClick: () => {
+                    const canvas = artifact.data as CanvasData;
+                    const lines = [
+                      'flowchart LR',
+                      ...canvas.nodes.flatMap((n) =>
+                        n.kind === 'shape' ? [`  ${n.id}["${n.label.replace(/"/g, "'")}"]`] : [],
+                      ),
+                      ...canvas.edges.map(
+                        (e) => `  ${e.source} ${e.dashed ? '-.->' : '-->'}${e.label ? `|"${e.label.replace(/"/g, "'")}"|` : ''} ${e.target}`,
+                      ),
+                    ];
+                    downloadBlob(`${slug}.mmd`, lines.join('\n'), 'text/plain');
+                  },
+                },
+              ]
+            : []),
           jsonOption,
         ];
       case 'doc':
@@ -700,27 +712,6 @@ export function ArtifactPage({
           },
           jsonOption,
         ];
-      case 'diagram':
-        return [
-          {
-            label: 'Export Mermaid (.mmd)',
-            onClick: () => {
-              const diag = artifact.data as DiagramData;
-              const lines = [
-                `flowchart ${diag.direction}`,
-                ...diag.nodes.map((n) => `  ${n.id}["${n.label.replace(/"/g, "'")}"]`),
-                ...diag.edges.map(
-                  (e) =>
-                    `  ${e.source} ${e.dashed ? '-.->' : '-->'}${e.label ? `|"${e.label}"|` : ''} ${e.target}`,
-                ),
-              ];
-              downloadBlob(`${slug}.mmd`, lines.join('\n'), 'text/plain');
-            },
-          },
-          jsonOption,
-        ];
-      case 'media':
-        return [jsonOption];
       case 'board':
         return [
           {
@@ -886,32 +877,6 @@ export function ArtifactPage({
                 data={artifact.data as ReviewData}
                 canEdit={artifact.canEdit}
                 peers={peers}
-                jumpAnchor={jumpTarget}
-                onChange={handleDataChange}
-                onSelectionAnchorChange={setSelectedAnchor}
-                onOpenComments={handleOpenComments}
-              />
-            )}
-            {artifact.type === 'diagram' && (
-              <DiagramStudio
-                data={artifact.data as DiagramData}
-                canEdit={artifact.canEdit}
-                peers={peers}
-                jumpAnchor={jumpTarget}
-                onChange={handleDataChange}
-                onCursorMove={handleCursorMove}
-                onSelectionAnchorChange={setSelectedAnchor}
-                onOpenComments={handleOpenComments}
-              />
-            )}
-            {artifact.type === 'media' && (
-              <MediaStudio
-                artifactId={artifact.id}
-                data={artifact.data as MediaData}
-                canEdit={artifact.canEdit}
-                editSecret={editSecret}
-                peers={peers}
-                comments={comments}
                 jumpAnchor={jumpTarget}
                 onChange={handleDataChange}
                 onSelectionAnchorChange={setSelectedAnchor}

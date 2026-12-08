@@ -360,7 +360,7 @@ Usage:
   pokki list [--json]
   pokki upgrade   (open plans and pricing)
   pokki skill
-  pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id>] [--json]
+  pokki create <canvas|doc|sheet|slides|app|dashboard|review|board|form> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id>] [--json]
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
   pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
@@ -396,13 +396,14 @@ Usage:
   pokki access <id> [--require-sign-in on|off] [--ai on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
   pokki rotate <id>              (owner: new edit link, old one stops working)
   pokki delete <id>
-  pokki upload <id> <filePath> [--add-node | --add-media] [--title <title>] [--page <pageId>] [--x N] [--y N]
+  pokki upload <id> <filePath> [--add-node] [--title <title>] [--page <pageId>] [--x N] [--y N]
   pokki canvas add-page <id> --title <title> [--x N] [--y N] [--width N] [--height N]
   pokki canvas add-html <id> --file <htmlPath> --title <title> [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--viewport desktop|tablet|mobile|custom]
+  pokki canvas add-shape <id> --label <text> [--shape service|database|queue|client|worker|group|note|decision] [--subtitle <text>] [--badge <text>] [--fields a,b] [--x N] [--y N]
   pokki canvas add-markdown <id> (--content <text> | --file <mdPath>) [--title <title>] [--x N] [--y N]
   pokki canvas add-artifact <id> --type <type> --title <title> [--file <jsonOrMdPath>] [--link <existingId>] [--page <pageId>] [--x N] [--y N] [--width N] [--height N] [--json]
   pokki canvas remove-node <id> <nodeId>
-  pokki canvas connect <id> --from <nodeId> --to <nodeId> [--label <text>] [--animated]
+  pokki canvas connect <id> --from <nodeId> --to <nodeId> [--label <text>] [--animated] [--dashed]
   pokki doc push <id> --file <mdPath> [--append] [--base <version>]
   pokki sheet set <id> --sheet <name> (--cells <json> | --csv <csvPath>)
   pokki slides add <id> --file <slideJsonPath> [--index N]
@@ -410,8 +411,6 @@ Usage:
   pokki app push-file <id> --file <path> [--remote-path <name>] [--lang html|css|js|json|md]
   pokki dashboard upsert-widget <id> --file <widgetJsonPath>
   pokki review upsert-file <id> --file <reviewFileJsonPath>
-  pokki diagram push <id> --file <diagramJsonPath>
-  pokki media add-item <id> --title <title> --url <url> [--kind image|video|audio] [--compare-url <url>]
   pokki board add-card <id> --title <title> [--column <columnId>] [--priority low|medium|high|urgent] [--assignee <name>]
   pokki board move <id> <cardId> <columnId>
   pokki form responses <id>
@@ -906,6 +905,32 @@ async function main() {
       return;
     }
 
+    if (action === 'add-shape') {
+      const label = strFlag(flags, 'label');
+      if (!label) throw new Error('Usage: pokki canvas add-shape <id> --label <text> [--shape service|database|queue|client|worker|group|note|decision] [--subtitle <text>] [--badge <text>] [--fields a,b]');
+      const node = {
+        id: strFlag(flags, 'id') || `shape-${Date.now().toString(36)}`,
+        kind: 'shape',
+        label,
+        shape: strFlag(flags, 'shape') || 'service',
+        subtitle: strFlag(flags, 'subtitle'),
+        badge: strFlag(flags, 'badge'),
+        fields: strFlag(flags, 'fields')?.split(',').map((s) => s.trim()).filter(Boolean),
+        pageId: strFlag(flags, 'page'),
+        x: numFlag(flags, 'x', 40),
+        y: numFlag(flags, 'y', 40),
+        width: numFlag(flags, 'width', 220),
+        height: numFlag(flags, 'height', 84),
+      };
+      const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/nodes`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ node, author: 'pokki-cli' }),
+      });
+      emit(flags, res.data, okLine(id, res.data, `node ${node.id}`));
+      return;
+    }
+
     if (action === 'add-markdown') {
       const filePath = strFlag(flags, 'file');
       const content = filePath ? await fs.readFile(filePath, 'utf8') : strFlag(flags, 'content');
@@ -1021,6 +1046,7 @@ async function main() {
         target: to,
         label: strFlag(flags, 'label'),
         animated: Boolean(flags.animated),
+        dashed: flags.dashed ? true : undefined,
       };
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/canvas/edges`, {
         method: 'POST',
@@ -1209,53 +1235,6 @@ async function main() {
     return;
   }
 
-  if (cmd === 'diagram') {
-    if (subcmd !== 'push') throw new Error(`Unknown diagram subcommand: ${subcmd}`);
-    const { positionals, flags } = parseFlags(rest);
-    const id = positionals[0];
-    const filePath = strFlag(flags, 'file');
-    if (!id || !filePath) {
-      throw new Error('Usage: pokki diagram push <id> --file <diagramJsonPath>');
-    }
-    const headers = authWriteHeaders(cfg, id, flags);
-    const patch = JSON.parse(await fs.readFile(filePath, 'utf8')) as Record<string, unknown>;
-    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/diagram/patch`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ ...patch, author: 'pokki-cli' }),
-    });
-    emit(flags, res.data, okLine(id, res.data));
-    return;
-  }
-
-  if (cmd === 'media') {
-    if (subcmd !== 'add-item') throw new Error(`Unknown media subcommand: ${subcmd}`);
-    const { positionals, flags } = parseFlags(rest);
-    const id = positionals[0];
-    const title = strFlag(flags, 'title');
-    const url = strFlag(flags, 'url');
-    if (!id || !title || !url) {
-      throw new Error('Usage: pokki media add-item <id> --title <title> --url <url> [--compare-url <url>]');
-    }
-    const headers = authWriteHeaders(cfg, id, flags);
-    const item = {
-      id: strFlag(flags, 'item-id') || `media-${Date.now().toString(36)}`,
-      title,
-      kind: strFlag(flags, 'kind') || 'image',
-      url,
-      compareUrl: strFlag(flags, 'compare-url'),
-      compareLabel: strFlag(flags, 'compare-label'),
-      version: strFlag(flags, 'version') || 'v1',
-    };
-    const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}/media/items`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ item, setActive: true, author: 'pokki-cli' }),
-    });
-    emit(flags, res.data, okLine(id, res.data));
-    return;
-  }
-
   if (cmd === 'board') {
     const { positionals, flags } = parseFlags(rest);
     const id = positionals[0];
@@ -1335,7 +1314,8 @@ async function main() {
 
     if (flags['add-node']) {
       const asset = res.data.asset as { id: string; mimeType: string; filename: string };
-      const isVideo = asset.mimeType.startsWith('video/');
+      // Audio plays in a video node.
+      const isVideo = asset.mimeType.startsWith('video/') || asset.mimeType.startsWith('audio/');
       const node = {
         id: `${isVideo ? 'vid' : 'img'}-${Date.now().toString(36)}`,
         kind: isVideo ? 'video' : 'image',
@@ -1351,27 +1331,6 @@ async function main() {
         method: 'POST',
         headers: authWriteHeaders(cfg, id, flags),
         body: JSON.stringify({ node, author: 'pokki-cli' }),
-      });
-    }
-
-    if (flags['add-media']) {
-      const asset = res.data.asset as { id: string; mimeType: string; filename: string };
-      const kind = asset.mimeType.startsWith('video/')
-        ? 'video'
-        : asset.mimeType.startsWith('audio/')
-          ? 'audio'
-          : 'image';
-      const item = {
-        id: `media-${Date.now().toString(36)}`,
-        title: strFlag(flags, 'title') || asset.filename,
-        kind,
-        assetId: asset.id,
-        version: 'v1',
-      };
-      await apiJson(`${cfg.url}/api/v1/artifacts/${id}/media/items`, {
-        method: 'POST',
-        headers: authWriteHeaders(cfg, id, flags),
-        body: JSON.stringify({ item, setActive: true, author: 'pokki-cli' }),
       });
     }
 
@@ -1830,7 +1789,7 @@ async function main() {
       console.log(JSON.stringify(types));
       return;
     }
-    console.log('Base types: canvas doc sheet slides app dashboard review diagram media board form');
+    console.log('Base types: canvas doc sheet slides app dashboard review board form');
     for (const t of types) {
       console.log(`  ${t.name.padEnd(20)} ${t.baseType.padEnd(10)} ${t.builtin ? 'built-in' : 'yours   '}  ${t.description}`);
     }

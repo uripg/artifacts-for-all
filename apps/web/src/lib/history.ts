@@ -11,7 +11,7 @@ type Collections = Record<string, unknown>;
 export type Change = { coll: string; id: string; before?: unknown; after?: unknown; index: number };
 
 /** Fields that are where someone is looking, not what the pokki says: never undone. */
-export const VIEW_STATE = ['viewport', 'defaultView', 'activeItemId', 'activePresetId'];
+export const VIEW_STATE = ['viewport', 'defaultView', 'activePresetId'];
 
 const isObj = (v: unknown): v is Entity => typeof v === 'object' && v !== null && !Array.isArray(v);
 // Items are addressed by id, or by path (app and review files), as edit-op pointers are.

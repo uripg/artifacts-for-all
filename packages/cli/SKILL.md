@@ -1,6 +1,6 @@
 # Pokki CLI (`pokki`) — Agent & Terminal Guide
 
-Use `pokki` whenever you want to deliver rich, interactive web workspaces (Canvases, Docs, Spreadsheets, Slide Decks, Prototypes, BI Dashboards, Code Reviews, Architecture Diagrams, Media Rooms, Kanban Boards, or Forms) via a single shareable link on `https://pokki.me`.
+Use `pokki` whenever you want to deliver rich, interactive web workspaces (Canvases with diagrams, images and video, Docs, Spreadsheets, Slide Decks, Prototypes, BI Dashboards, Code Reviews, Kanban Boards, or Forms) via a single shareable link on `https://pokki.me`.
 
 ## Setup
 
@@ -19,7 +19,7 @@ All commands accept `--json` for structured JSON output.
 ## Quick Reference
 
 - **Create any Pokki**:
-  `pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title "<title>" [--file <jsonOrMdPath>] [--json]`
+  `pokki create <canvas|doc|sheet|slides|app|dashboard|review|board|form> --title "<title>" [--file <jsonOrMdPath>] [--json]`
   `pokki create --from <type> [--title "<title>"]` (start from a built-in or saved type; list them with `pokki types`)
   `pokki types save <name> --from <pokkiId> [--description "<text>"]` (save a pokki as your own private type; `pokki types rm <name>` removes it)
 - **Read / List / Delete**:
@@ -38,7 +38,8 @@ All commands accept `--json` for structured JSON output.
   `pokki canvas add-artifact <canvasId> --type <type> --title "<title>" [--file <jsonOrMd>] [--page <pageId>] [--x N] [--y N] [--json]`
   `pokki canvas add-html <canvasId> --file <htmlPath> --title "<title>" [--viewport desktop|tablet|mobile|custom]`
   `pokki canvas add-markdown <canvasId> --content "<md>" [--title "<title>"]`
-  `pokki canvas connect <canvasId> --from <nodeId> --to <nodeId> [--label "<text>"] [--animated]`
+  `pokki canvas add-shape <canvasId> --label "<text>" [--shape service|database|queue|client|worker|group|note|decision] [--subtitle "<text>"] [--fields a,b]` (a diagram box; draw architecture and flows as shapes joined by `connect`)
+  `pokki canvas connect <canvasId> --from <nodeId> --to <nodeId> [--label "<text>"] [--animated] [--dashed]`
 - **Studio-Specific Push Commands**:
   `pokki doc push <id> --file <mdPath> [--append]`
   `pokki sheet set <id> --sheet "<name>" (--csv <csvPath> | --cells '<json>')`
@@ -47,13 +48,11 @@ All commands accept `--json` for structured JSON output.
   `pokki app push-file <id> --file <localPath> [--remote-path index.html] [--lang html|css|js|json|md]`
   `pokki dashboard upsert-widget <id> --file <widgetJsonPath>` (give every widget a `"source"`: where its numbers come from, e.g. `"Stripe MRR via SQL on billing.invoices, as of 2026-12-01"`; viewers see it on hover)
   `pokki review upsert-file <id> --file <reviewFileJsonPath>`
-  `pokki diagram push <id> --file <diagramJsonPath>`
-  `pokki media add-item <id> --title "<title>" --url <url> [--kind image|video|audio] [--compare-url <url>]`
   `pokki board add-card <id> --title "<title>" [--column backlog|in_progress|review|done] [--priority low|medium|high|urgent]`
   `pokki board move <id> <cardId> <columnId>`
   `pokki form responses <id>`
 - **Upload R2 Assets**:
-  `pokki upload <id> <filePath> [--add-node | --add-media] [--title "<title>"]`
+  `pokki upload <id> <filePath> [--add-node] [--title "<title>"]` (`--add-node` places an image, video or audio file on a canvas)
 - **Human Review Loop**:
   `pokki comments <id> [--unresolved] [--json]`
   `pokki reply <id> <commentId> --body "<response>" [--resolve]`

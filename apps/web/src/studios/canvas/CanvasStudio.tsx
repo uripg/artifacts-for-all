@@ -42,6 +42,8 @@ import {
   PanelLeft,
   Pencil,
   Save,
+  Shapes,
+  Workflow,
   Trash2,
   X,
 } from 'lucide-react';
@@ -79,6 +81,7 @@ import { HtmlNode } from './nodes/HtmlNode.js';
 import { ImageNode } from './nodes/ImageNode.js';
 import { VideoNode } from './nodes/VideoNode.js';
 import { MarkdownNode } from './nodes/MarkdownNode.js';
+import { ShapeNode } from './nodes/ShapeNode.js';
 import { CodeNode } from './nodes/CodeNode.js';
 import { ARTIFACT_TYPE_CATALOG, ArtifactNode } from './nodes/ArtifactNode.js';
 import { DotIcon } from '@/components/brand/dots';
@@ -114,6 +117,7 @@ const NODE_TYPES = {
   video: VideoNode,
   markdown: MarkdownNode,
   code: CodeNode,
+  shape: ShapeNode,
   artifact: ArtifactNode,
 };
 
@@ -324,6 +328,17 @@ function CanvasInner({
     [onChange],
   );
 
+  const handleRenameShape = useCallback(
+    (nodeId: string, label: string) => {
+      const cur = dataRef.current;
+      onChange(
+        { ...cur, nodes: cur.nodes.map((n) => (n.id === nodeId && n.kind === 'shape' ? { ...n, label } : n)) },
+        { checkpoint: true, message: 'Renamed shape' },
+      );
+    },
+    [onChange],
+  );
+
   const handleUpdateMarkdown = useCallback(
     (nodeId: string, content: string) => {
       const cur = dataRef.current;
@@ -495,6 +510,23 @@ function CanvasInner({
                 onDeleteNode: handleDeleteNode,
               },
             };
+          case 'shape':
+            return {
+              ...common,
+              type: 'shape',
+              data: {
+                nodeId: n.id,
+                label: n.label,
+                subtitle: n.subtitle,
+                shape: n.shape,
+                color: n.color,
+                badge: n.badge,
+                fields: n.fields,
+                canEdit,
+                onRename: handleRenameShape,
+                onDeleteNode: handleDeleteNode,
+              },
+            };
           case 'markdown':
             return {
               ...common,
@@ -597,6 +629,7 @@ function CanvasInner({
         target: e.target,
         label: e.label,
         animated: e.animated,
+        style: e.dashed ? { strokeDasharray: '6 4' } : undefined,
       })),
     [data.edges],
   );
@@ -867,6 +900,53 @@ function CanvasInner({
     );
   };
 
+  const addShape = (origin?: { x: number; y: number }) => {
+    const pos = origin || centerFlowPosition();
+    const node: CanvasNode = {
+      id: `shape-${Date.now().toString(36)}`,
+      kind: 'shape',
+      label: 'Service',
+      shape: 'service',
+      x: pos.x - (origin ? 0 : 110),
+      y: pos.y - (origin ? 0 : 42),
+      width: 220,
+      height: 84,
+    };
+    const cur = dataRef.current;
+    onChange({ ...cur, nodes: [...cur.nodes, node] }, { checkpoint: true, message: 'Added shape' });
+  };
+
+  // Lays shapes out in layers that follow their edges, left to right.
+  const tidyShapes = () => {
+    const cur = dataRef.current;
+    const shapes = cur.nodes.filter((n) => n.kind === 'shape');
+    if (!shapes.length) return;
+    const ids = new Set(shapes.map((n) => n.id));
+    const edges = cur.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+    const depth = new Map(shapes.map((n) => [n.id, 0]));
+    for (let pass = 0; pass < shapes.length; pass++) {
+      let changed = false;
+      for (const e of edges) {
+        const next = (depth.get(e.source) ?? 0) + 1;
+        if (next > (depth.get(e.target) ?? 0) && next < shapes.length) {
+          depth.set(e.target, next);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    const layers = new Map<number, string[]>();
+    for (const n of shapes) layers.set(depth.get(n.id) ?? 0, [...(layers.get(depth.get(n.id) ?? 0) ?? []), n.id]);
+    const x0 = Math.min(...shapes.map((n) => n.x));
+    const y0 = Math.min(...shapes.map((n) => n.y));
+    const place = new Map<string, { x: number; y: number }>();
+    for (const [layer, list] of layers) list.forEach((id, i) => place.set(id, { x: x0 + layer * 300, y: y0 + i * 150 }));
+    onChange(
+      { ...cur, nodes: cur.nodes.map((n) => (place.has(n.id) ? { ...n, ...place.get(n.id)! } : n)) },
+      { checkpoint: true, message: 'Tidied shapes' },
+    );
+  };
+
   const addCodeCard = (origin?: { x: number; y: number }) => {
     const pos = origin || centerFlowPosition();
     const node: CanvasNode = {
@@ -926,7 +1006,8 @@ function CanvasInner({
 
       for (const file of Array.from(files)) {
         const isImage = file.type.startsWith('image/');
-        const isVideo = file.type.startsWith('video/');
+        // Audio plays in a video node.
+        const isVideo = file.type.startsWith('video/') || file.type.startsWith('audio/');
         if (!isImage && !isVideo) continue;
 
         const uploaded = await uploadAsset(artifactId, file, editSecret);
@@ -1207,7 +1288,9 @@ function CanvasInner({
             ? node.code
             : node.kind === 'html'
               ? node.html
-              : node.title || node.id;
+              : node.kind === 'shape'
+                ? node.label
+                : node.title || node.id;
       const items: ContextMenuEntry[] = [
         {
           label: `Comment on ${node.title || node.kind}`,
@@ -1313,6 +1396,11 @@ function CanvasInner({
           label: 'Add Markdown note here',
           icon: <FileText className="h-3.5 w-3.5 text-foreground" />,
           onSelect: () => addMarkdownNote(pos),
+        },
+        {
+          label: 'Add Shape here',
+          icon: <Shapes className="h-3.5 w-3.5 text-foreground" />,
+          onSelect: () => addShape(pos),
         },
         {
           label: 'Add Code snippet here',
@@ -1440,7 +1528,7 @@ function CanvasInner({
                       }}
                       className="w-full justify-between rounded-xl px-2 text-xs font-normal"
                     >
-                      <span className="truncate">{n.title || n.id}</span>
+                      <span className="truncate">{n.kind === 'shape' ? n.label : n.title || n.id}</span>
                       <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px] uppercase">
                         {n.kind === 'artifact' ? n.artifactType : n.kind}
                       </Badge>
@@ -1619,6 +1707,14 @@ function CanvasInner({
                 <Button variant="ghost" size="sm" onClick={() => addMarkdownNote()}>
                   <FileText data-icon="inline-start" className="text-foreground" /> Note
                 </Button>
+                <Button variant="ghost" size="sm" onClick={() => addShape()}>
+                  <Shapes data-icon="inline-start" className="text-foreground" /> Shape
+                </Button>
+                {data.nodes.some((n) => n.kind === 'shape') && (
+                  <Button variant="ghost" size="sm" onClick={tidyShapes} title="Lay shapes out along their connections">
+                    <Workflow data-icon="inline-start" className="text-foreground" /> Tidy
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => addCodeCard()}>
                   <Code data-icon="inline-start" className="text-foreground" /> Code
                 </Button>
@@ -1649,7 +1745,7 @@ function CanvasInner({
                   ref={fileInputRef}
                   type="file"
                   multiple
-                  accept="image/*,video/*"
+                  accept="image/*,video/*,audio/*"
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files?.length) {

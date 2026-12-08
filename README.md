@@ -10,13 +10,13 @@ Hosted at **[pokki.me](https://pokki.me)**. Private by default: unguessable link
 
 | Type | What it is |
 |------|------------|
-| `canvas` | Multi-page artboard: sandboxed HTML frames, images, video, notes, code cards, nested pokkis |
+| `canvas` | Multi-page artboard: diagram shapes and connections, images, video and audio, sandboxed HTML frames, notes, code cards, nested pokkis |
 | `doc` | Notion-style editor with Markdown round-tripping; `.docx`, `.md`, PDF export |
 | `sheet` | Multi-tab spreadsheet with formulas; `.xlsx` / `.csv` import and export |
 | `slides` | 16:9 decks with themes, HTML slides, presenter mode, `.pptx` export |
 | `app` | Multi-file HTML/CSS/JS prototype with device presets and the `pokki.use()` runtime (shared KV, user, realtime room) |
 | `dashboard` | KPIs, charts, tables and markdown over datasets; every widget can cite its `source` |
-| `review` · `diagram` · `media` · `board` · `form` | Code review, diagrams, media room, kanban, forms with responses |
+| `review` · `board` · `form` | Code review, kanban, forms with responses |
 
 Plus **types**: named starting points. `design-system` is built in (a living style guide with `tokens.css`), and you can save any pokki as a private type of your own.
 

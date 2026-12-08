@@ -25,10 +25,8 @@ import { opsPayloadError,
   type BoardData,
   type CanvasData,
   type DashboardData,
-  type DiagramData,
   type FormData,
   type FormResponse,
-  type MediaData,
   type PeerPresence,
   type ReviewData,
   type SheetData,
@@ -46,14 +44,10 @@ import { opsPayloadError,
   CreateCommentRequestSchema,
   DashboardDataSchema,
   DashboardUpsertWidgetRequestSchema,
-  DiagramDataSchema,
-  DiagramPatchRequestSchema,
   DocDataSchema,
   DocUpdateMarkdownRequestSchema,
   FormDataSchema,
   FormSubmitResponseRequestSchema,
-  MediaDataSchema,
-  MediaUpsertItemRequestSchema,
   ReviewDataSchema,
   ReviewUpsertFileRequestSchema,
   SheetDataSchema,
@@ -1628,76 +1622,6 @@ export class ArtifactDO extends DurableObject<Env> {
         updatedAt,
       });
       return Response.json({ file: parsed.file, artifact: this.buildSummary(true) });
-    }
-
-    if (path === '/diagram/patch' && request.method === 'POST') {
-      if (!(await this.canEditRequest(request))) {
-        return Response.json({ error: 'Unauthorized' }, { status: 403 });
-      }
-      if (this.getMeta('type') !== 'diagram') {
-        return Response.json({ error: 'Not a diagram artifact' }, { status: 400 });
-      }
-      const parsed = DiagramPatchRequestSchema.parse(await request.json());
-      const diag: DiagramData = DiagramDataSchema.parse(this.getCurrentState().data);
-      if (parsed.direction) diag.direction = parsed.direction;
-      for (const n of parsed.nodes || []) {
-        const idx = diag.nodes.findIndex((x) => x.id === n.id);
-        if (idx >= 0) diag.nodes[idx] = n;
-        else diag.nodes.push(n);
-      }
-      for (const e of parsed.edges || []) {
-        const idx = diag.edges.findIndex((x) => x.id === e.id);
-        if (idx >= 0) diag.edges[idx] = e;
-        else diag.edges.push(e);
-      }
-      for (const st of parsed.flowSteps || []) {
-        const idx = diag.flowSteps.findIndex((x) => x.id === st.id);
-        if (idx >= 0) diag.flowSteps[idx] = st;
-        else diag.flowSteps.push(st);
-      }
-      const { version, updatedAt } = this.persistNextVersion(
-        diag,
-        parsed.author || 'agent',
-        parsed.message || 'Updated diagram',
-      );
-      this.broadcastJson({
-        type: 'state_sync',
-        title: this.getMeta('title'),
-        data: diag,
-        version,
-        updatedAt,
-      });
-      return Response.json({ artifact: this.buildSummary(true) });
-    }
-
-    if (path === '/media/item' && request.method === 'POST') {
-      if (!(await this.canEditRequest(request))) {
-        return Response.json({ error: 'Unauthorized' }, { status: 403 });
-      }
-      if (this.getMeta('type') !== 'media') {
-        return Response.json({ error: 'Not a media artifact' }, { status: 400 });
-      }
-      const parsed = MediaUpsertItemRequestSchema.parse(await request.json());
-      const media: MediaData = MediaDataSchema.parse(this.getCurrentState().data);
-      const idx = media.items.findIndex((i) => i.id === parsed.item.id);
-      if (idx >= 0) media.items[idx] = parsed.item;
-      else media.items.push(parsed.item);
-      if (parsed.setActive || !media.activeItemId) {
-        media.activeItemId = parsed.item.id;
-      }
-      const { version, updatedAt } = this.persistNextVersion(
-        media,
-        parsed.author || 'agent',
-        parsed.message || `Upsert media item "${parsed.item.title}"`,
-      );
-      this.broadcastJson({
-        type: 'state_sync',
-        title: this.getMeta('title'),
-        data: media,
-        version,
-        updatedAt,
-      });
-      return Response.json({ item: parsed.item, artifact: this.buildSummary(true) });
     }
 
     if (path === '/board/card' && request.method === 'POST') {

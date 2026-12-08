@@ -9,8 +9,6 @@ export const ArtifactTypeSchema = z.enum([
   'app',
   'dashboard',
   'review',
-  'diagram',
-  'media',
   'board',
   'form',
 ]);
@@ -59,6 +57,7 @@ export const ImageCanvasNodeSchema = z.object({
 export const VideoCanvasNodeSchema = z.object({
   ...BaseNodeFields,
   kind: z.literal('video'),
+  // Audio files play in the video node too.
   assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
   posterAssetId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
   autoplay: z.boolean().optional(),
@@ -80,6 +79,20 @@ export const CodeCanvasNodeSchema = z.object({
   code: z.string(),
 });
 
+// A diagram box: services, databases, queues and so on, joined by edges.
+export const ShapeKindSchema = z.enum(['service', 'database', 'queue', 'client', 'worker', 'group', 'note', 'decision']);
+export type ShapeKind = z.infer<typeof ShapeKindSchema>;
+export const ShapeCanvasNodeSchema = z.object({
+  ...BaseNodeFields,
+  kind: z.literal('shape'),
+  label: z.string().min(1),
+  subtitle: z.string().optional(),
+  shape: ShapeKindSchema.default('service'),
+  color: z.string().optional(),
+  badge: z.string().optional(),
+  fields: z.array(z.string()).optional(),
+});
+
 export const ArtifactCanvasNodeSchema = z.object({
   ...BaseNodeFields,
   kind: z.literal('artifact'),
@@ -95,6 +108,7 @@ export const CanvasNodeSchema = z.discriminatedUnion('kind', [
   VideoCanvasNodeSchema,
   MarkdownCanvasNodeSchema,
   CodeCanvasNodeSchema,
+  ShapeCanvasNodeSchema,
   ArtifactCanvasNodeSchema,
 ]);
 export type CanvasNode = z.infer<typeof CanvasNodeSchema>;
@@ -103,6 +117,7 @@ export type ImageCanvasNode = z.infer<typeof ImageCanvasNodeSchema>;
 export type VideoCanvasNode = z.infer<typeof VideoCanvasNodeSchema>;
 export type MarkdownCanvasNode = z.infer<typeof MarkdownCanvasNodeSchema>;
 export type CodeCanvasNode = z.infer<typeof CodeCanvasNodeSchema>;
+export type ShapeCanvasNode = z.infer<typeof ShapeCanvasNodeSchema>;
 export type ArtifactCanvasNode = z.infer<typeof ArtifactCanvasNodeSchema>;
 
 export const CanvasEdgeSchema = z.object({
@@ -111,6 +126,7 @@ export const CanvasEdgeSchema = z.object({
   target: z.string().min(1),
   label: z.string().optional(),
   animated: z.boolean().optional(),
+  dashed: z.boolean().optional(),
 });
 export type CanvasEdge = z.infer<typeof CanvasEdgeSchema>;
 
@@ -387,82 +403,6 @@ export const ReviewDataSchema = z.object({
 });
 export type ReviewData = z.infer<typeof ReviewDataSchema>;
 
-// --- Tier 1: System Diagram & Flow Walkthrough (`diagram`) ---
-
-export const DiagramNodeSchema = z.object({
-  id: z.string().min(1),
-  label: z.string().min(1),
-  subtitle: z.string().optional(),
-  kind: z
-    .enum(['service', 'database', 'queue', 'client', 'worker', 'group', 'note', 'decision'])
-    .default('service'),
-  x: z.number(),
-  y: z.number(),
-  width: z.number().positive().optional(),
-  height: z.number().positive().optional(),
-  groupId: z.string().optional(),
-  color: z.string().optional(),
-  badge: z.string().optional(),
-  fields: z.array(z.string()).optional(),
-});
-export type DiagramNode = z.infer<typeof DiagramNodeSchema>;
-
-export const DiagramEdgeSchema = z.object({
-  id: z.string().min(1),
-  source: z.string().min(1),
-  target: z.string().min(1),
-  label: z.string().optional(),
-  animated: z.boolean().optional(),
-  dashed: z.boolean().optional(),
-  protocol: z.string().optional(),
-});
-export type DiagramEdge = z.infer<typeof DiagramEdgeSchema>;
-
-export const DiagramFlowStepSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  description: z.string(),
-  activeNodeIds: z.array(z.string()).default([]),
-  activeEdgeIds: z.array(z.string()).default([]),
-});
-export type DiagramFlowStep = z.infer<typeof DiagramFlowStepSchema>;
-
-export const DiagramDataSchema = z.object({
-  diagramKind: z
-    .enum(['architecture', 'sequence', 'erd', 'state', 'flowchart'])
-    .default('architecture'),
-  direction: z.enum(['LR', 'TB']).default('LR'),
-  nodes: z.array(DiagramNodeSchema).default([]),
-  edges: z.array(DiagramEdgeSchema).default([]),
-  flowSteps: z.array(DiagramFlowStepSchema).default([]),
-});
-export type DiagramData = z.infer<typeof DiagramDataSchema>;
-
-// --- Tier 2: Media & Video Review Room (`media`) ---
-
-export const MediaItemSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  kind: z.enum(['video', 'image', 'audio']),
-  assetId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
-  url: z.string().optional(),
-  version: z.string().optional(),
-  durationSec: z.number().nonnegative().optional(),
-  width: z.number().positive().optional(),
-  height: z.number().positive().optional(),
-  description: z.string().optional(),
-  compareAssetId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
-  compareUrl: z.string().optional(),
-  compareLabel: z.string().optional(),
-});
-export type MediaItem = z.infer<typeof MediaItemSchema>;
-
-export const MediaDataSchema = z.object({
-  items: z.array(MediaItemSchema).default([]),
-  activeItemId: z.string().optional(),
-});
-export type MediaData = z.infer<typeof MediaDataSchema>;
-
 // --- Tier 2: Live Kanban / Roadmap / Agent Task Board (`board`) ---
 
 export const BoardColumnSchema = z.object({
@@ -549,8 +489,6 @@ export const ArtifactDataSchema = z.union([
   AppDataSchema,
   DashboardDataSchema,
   ReviewDataSchema,
-  DiagramDataSchema,
-  MediaDataSchema,
   BoardDataSchema,
   FormDataSchema,
 ]);
@@ -572,28 +510,12 @@ export function parseArtifactData(type: ArtifactType, data: unknown): ArtifactDa
       return DashboardDataSchema.parse(data);
     case 'review':
       return ReviewDataSchema.parse(data);
-    case 'diagram':
-      return DiagramDataSchema.parse(data);
-    case 'media':
-      return MediaDataSchema.parse(data);
     case 'board':
       return BoardDataSchema.parse(data);
     case 'form':
       return FormDataSchema.parse(data);
   }
 }
-
-const SAMPLE_MEDIA_V1_SVG =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#18181b"/><rect x="80" y="76" width="1120" height="568" rx="20" fill="#27272a" stroke="#52525b" stroke-width="2"/><text x="140" y="152" fill="#a1a1aa" font-family="system-ui,sans-serif" font-size="18" font-weight="700" letter-spacing="1.5">LEGACY UI · BEFORE</text><text x="140" y="216" fill="#f4f4f5" font-family="system-ui,sans-serif" font-size="44" font-weight="700">Workspace Telemetry</text><rect x="140" y="276" width="310" height="210" rx="14" fill="#3f3f46" stroke="#71717a" stroke-width="1.5"/><text x="172" y="328" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="18" font-weight="600">API Latency (p95)</text><text x="172" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="700">142 ms</text><text x="172" y="446" fill="#fbbf24" font-family="system-ui,sans-serif" font-size="18" font-weight="500">+18% vs baseline</text><rect x="485" y="276" width="310" height="210" rx="14" fill="#3f3f46" stroke="#71717a" stroke-width="1.5"/><text x="517" y="328" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="18" font-weight="600">Error Budget</text><text x="517" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="700">99.4%</text><text x="517" y="446" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="18" font-weight="500">14 incidents open</text><rect x="830" y="276" width="310" height="210" rx="14" fill="#3f3f46" stroke="#71717a" stroke-width="1.5"/><text x="862" y="328" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="18" font-weight="600">Release Gate</text><text x="862" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="700">Manual</text><text x="862" y="446" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="18" font-weight="500">3 reviewers required</text><rect x="140" y="528" width="220" height="56" rx="12" fill="#4f46e5"/><text x="182" y="563" fill="#ffffff" font-family="system-ui,sans-serif" font-size="20" font-weight="700">Publish Release</text></svg>',
-  );
-
-const SAMPLE_MEDIA_V2_SVG =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#08090a"/><rect x="80" y="76" width="1120" height="568" rx="12" fill="#0f1011" stroke="#23252a" stroke-width="1"/><text x="140" y="152" fill="#e4f222" font-family="system-ui,sans-serif" font-size="18" font-weight="600" letter-spacing="1.5">SIGNAL SYSTEM · AFTER</text><text x="140" y="216" fill="#ffffff" font-family="system-ui,sans-serif" font-size="44" font-weight="500">Workspace Telemetry</text><rect x="140" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="172" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">API Latency (p95)</text><text x="172" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">142 ms</text><text x="172" y="446" fill="#e4f222" font-family="system-ui,sans-serif" font-size="18" font-weight="500">-24% · 12ms saved</text><rect x="485" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="517" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Error Budget</text><text x="517" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">99.4%</text><text x="517" y="446" fill="#9aa0a8" font-family="system-ui,sans-serif" font-size="18" font-weight="500">0 incidents blocking</text><rect x="830" y="276" width="310" height="210" rx="10" fill="#161718" stroke="#23252a" stroke-width="1"/><text x="862" y="328" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Release Gate</text><text x="862" y="400" fill="#ffffff" font-family="system-ui,sans-serif" font-size="52" font-weight="500">Manual</text><text x="862" y="446" fill="#8a8f98" font-family="system-ui,sans-serif" font-size="18" font-weight="500">Auto-checked · Ready</text><rect x="140" y="528" width="220" height="56" rx="6" fill="#e4f222"/><text x="182" y="563" fill="#08090a" font-family="system-ui,sans-serif" font-size="20" font-weight="600">Publish Release</text></svg>',
-  );
 
 export function defaultArtifactData(type: ArtifactType): ArtifactData {
   switch (type) {
@@ -937,64 +859,6 @@ export function checkSlidingWindow(
           },
         ],
       } satisfies ReviewData;
-    case 'diagram':
-      return {
-        diagramKind: 'architecture',
-        direction: 'LR',
-        nodes: [
-          { id: 'client', label: 'Browser / Agent', subtitle: 'HTTPS + WebSocket + MCP', kind: 'client', x: 40, y: 180, width: 220, height: 84, badge: 'Client' },
-          { id: 'worker', label: 'Cloudflare Worker', subtitle: 'Hono API + MCP Router', kind: 'worker', x: 390, y: 180, width: 230, height: 84, badge: 'Edge' },
-          { id: 'do', label: 'ArtifactDO', subtitle: 'SQLite + Hibernatable WS', kind: 'database', x: 760, y: 70, width: 230, height: 96, badge: 'SQLite', fields: ['meta', 'state_json', 'comments', 'form_responses'] },
-          { id: 'r2', label: 'Cloudflare R2', subtitle: 'HTTP 206 Media Storage', kind: 'queue', x: 760, y: 270, width: 230, height: 84, badge: 'Private' },
-          { id: 'sandbox', label: 'Sandbox Origin', subtitle: 'Strict CSP /render/:id', kind: 'service', x: 1120, y: 180, width: 220, height: 84, badge: 'Isolated' },
-        ],
-        edges: [
-          { id: 'e1', source: 'client', target: 'worker', label: 'REST / WS / MCP', protocol: 'TLS 1.3' },
-          { id: 'e2', source: 'worker', target: 'do', label: 'Durable State & SQL', protocol: 'RPC' },
-          { id: 'e3', source: 'worker', target: 'r2', label: '206 Range Stream', protocol: 'R2' },
-          { id: 'e4', source: 'worker', target: 'sandbox', label: 'CSP Render', protocol: 'HTML', dashed: true },
-        ],
-        flowSteps: [
-          {
-            id: 'flow-1',
-            title: '1. Edge Ingestion & Auth',
-            description: 'Browser or MCP coding agent authenticates at the Cloudflare Worker perimeter.',
-            activeNodeIds: ['client', 'worker'],
-            activeEdgeIds: ['e1'],
-          },
-          {
-            id: 'flow-2',
-            title: '2. Single-Artifact Durable Object',
-            description: 'Writes commit atomically to per-artifact SQLite tables and broadcast over hibernatable WebSockets.',
-            activeNodeIds: ['worker', 'do'],
-            activeEdgeIds: ['e2'],
-          },
-          {
-            id: 'flow-3',
-            title: '3. R2 Media & Isolated Sandbox',
-            description: 'Large media streams from R2 while HTML/App prototypes execute on the isolated sandbox origin.',
-            activeNodeIds: ['worker', 'r2', 'sandbox'],
-            activeEdgeIds: ['e3', 'e4'],
-          },
-        ],
-      } satisfies DiagramData;
-    case 'media':
-      return {
-        activeItemId: 'item-1',
-        items: [
-          {
-            id: 'item-1',
-            title: 'Workspace Telemetry — Before vs After Polish',
-            kind: 'image',
-            version: 'After (Signal)',
-            url: SAMPLE_MEDIA_V2_SVG,
-            compareUrl: SAMPLE_MEDIA_V1_SVG,
-            compareLabel: 'Before (Legacy)',
-            description:
-              'Drag across the frame in A/B Compare to wipe between Before and After, or toggle Pin Comment to place a spatial review marker.',
-          },
-        ],
-      } satisfies MediaData;
     case 'board':
       return {
         defaultView: 'kanban',
@@ -1041,7 +905,7 @@ export function checkSlidingWindow(
             id: 'card-3',
             columnId: 'review',
             title: 'Publish Tier 1 & Tier 2 MCP tools',
-            description: 'Allow coding agents to drive dashboards, diagrams, reviews, boards, and polls.',
+            description: 'Allow coding agents to drive dashboards, canvases, reviews, boards, and polls.',
             priority: 'medium',
             assignee: 'Agent',
             labels: ['mcp', 'cli'],
@@ -1150,8 +1014,6 @@ export const CommentAnchorSchema = z.object({
   side: z.enum(['old', 'new']).optional(),
   stepId: z.string().optional(),
   edgeId: z.string().optional(),
-  mediaId: z.string().optional(),
-  timecodeSec: z.number().nonnegative().optional(),
   cardId: z.string().optional(),
   columnId: z.string().optional(),
   fieldId: z.string().optional(),
@@ -1392,22 +1254,6 @@ export const ReviewUpsertFileRequestSchema = z.object({
   file: ReviewFileSchema,
   step: ReviewStepSchema.optional(),
   status: z.enum(['draft', 'in_review', 'approved', 'changes_requested']).optional(),
-  author: z.string().min(1).max(80).optional(),
-  message: z.string().max(300).optional(),
-});
-
-export const DiagramPatchRequestSchema = z.object({
-  nodes: z.array(DiagramNodeSchema).optional(),
-  edges: z.array(DiagramEdgeSchema).optional(),
-  flowSteps: z.array(DiagramFlowStepSchema).optional(),
-  direction: z.enum(['LR', 'TB']).optional(),
-  author: z.string().min(1).max(80).optional(),
-  message: z.string().max(300).optional(),
-});
-
-export const MediaUpsertItemRequestSchema = z.object({
-  item: MediaItemSchema,
-  setActive: z.boolean().optional(),
   author: z.string().min(1).max(80).optional(),
   message: z.string().max(300).optional(),
 });

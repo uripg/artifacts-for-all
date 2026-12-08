@@ -162,8 +162,6 @@ describe('@afa/shared', () => {
       lineStart: 8,
       lineEnd: 12,
       side: 'new',
-      mediaId: 'item-1',
-      timecodeSec: 12.5,
       x: 42,
       y: 68,
       cardId: 'card-1',
@@ -172,7 +170,6 @@ describe('@afa/shared', () => {
       label: 'CTA button',
     });
     expect(anchor.selector).toBe('[data-testid="primary-cta"]');
-    expect(anchor.timecodeSec).toBe(12.5);
   });
 
   it('validates linked sub-artifact canvas nodes and sub-artifact create requests', () => {

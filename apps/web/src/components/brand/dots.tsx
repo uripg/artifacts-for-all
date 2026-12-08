@@ -10,8 +10,6 @@ const PATTERNS: Record<ArtifactType | 'check', string[]> = {
   app: ['X.X..', '.....', 'XXXXX', 'X...X', 'XXXXX'],
   dashboard: ['....X', '..X.X', '..X.X', 'X.X.X', 'XXXXX'],
   review: ['..X..', '.XXX.', '..X..', '.....', '.XXX.'],
-  diagram: ['XX...', 'XXX..', '..X..', '..XXX', '...XX'],
-  media: ['X....', 'XXX..', 'XXXXX', 'XXX..', 'X....'],
   board: ['X.X.X', 'X.X.X', 'X.X..', 'X....', '.....'],
   form: ['X.XXX', '.....', 'X.XXX', '.....', 'X.XX.'],
   check: ['....X', '...X.', 'X.X..', '.X...', '.....'],

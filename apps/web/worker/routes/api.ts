@@ -13,10 +13,8 @@ import { opsPayloadError,
   CreateArtifactRequestSchema,
   CreateCommentRequestSchema,
   DashboardUpsertWidgetRequestSchema,
-  DiagramPatchRequestSchema,
   DocUpdateMarkdownRequestSchema,
   FormSubmitResponseRequestSchema,
-  MediaUpsertItemRequestSchema,
   freePlan,
   planFor,
   type PlanLimits,
@@ -225,8 +223,6 @@ const SUB_ARTIFACT_DEFAULT_SIZES: Record<ArtifactType, { width: number; height: 
   app: { width: 680, height: 480 },
   dashboard: { width: 680, height: 440 },
   review: { width: 640, height: 440 },
-  diagram: { width: 620, height: 420 },
-  media: { width: 560, height: 400 },
   board: { width: 680, height: 440 },
   form: { width: 500, height: 440 },
   canvas: { width: 440, height: 260 },
@@ -1816,32 +1812,6 @@ apiRouter.post('/artifacts/:id/review/files', async (c) => {
   }
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
   return forwardToDo(stub, '/review/file', 'POST', headers, parsed.data);
-});
-
-apiRouter.post('/artifacts/:id/diagram/patch', async (c) => {
-  const id = c.req.param('id');
-  const stub = getArtifactStub(c.env, id);
-  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  const rawBody = await c.req.json().catch(() => null);
-  const parsed = DiagramPatchRequestSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid diagram patch payload', details: parsed.error.flatten() }, 400);
-  }
-  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
-  return forwardToDo(stub, '/diagram/patch', 'POST', headers, parsed.data);
-});
-
-apiRouter.post('/artifacts/:id/media/items', async (c) => {
-  const id = c.req.param('id');
-  const stub = getArtifactStub(c.env, id);
-  if (!stub) return c.json({ error: 'Invalid artifact ID' }, 400);
-  const rawBody = await c.req.json().catch(() => null);
-  const parsed = MediaUpsertItemRequestSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid media item payload', details: parsed.error.flatten() }, 400);
-  }
-  const headers = await withOwnerHeaders(c.env, c.req.raw, id);
-  return forwardToDo(stub, '/media/item', 'POST', headers, parsed.data);
 });
 
 apiRouter.post('/artifacts/:id/board/cards', async (c) => {

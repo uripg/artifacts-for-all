@@ -52,19 +52,12 @@ function hasAnchor(anchor?: CommentAnchor | null): boolean {
       anchor.filePath ||
       anchor.stepId ||
       anchor.edgeId ||
-      anchor.mediaId ||
       anchor.cardId ||
       anchor.columnId ||
       anchor.fieldId ||
       anchor.label ||
       anchor.quote,
   );
-}
-
-function formatTimecodeShort(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = (sec % 60).toFixed(1).padStart(4, '0');
-  return `${m}:${s}`;
 }
 
 export function formatAnchorLabel(anchor?: CommentAnchor | null): string {
@@ -83,11 +76,6 @@ export function formatAnchorLabel(anchor?: CommentAnchor | null): string {
     return anchor.filePath;
   }
   if (anchor.selector) return anchor.selector;
-  if (anchor.mediaId) {
-    return typeof anchor.timecodeSec === 'number'
-      ? `Frame @ ${formatTimecodeShort(anchor.timecodeSec)}`
-      : anchor.mediaId;
-  }
   if (anchor.quote) {
     return anchor.quote.length > 36 ? `“${anchor.quote.slice(0, 33)}...”` : `“${anchor.quote}”`;
   }

@@ -98,11 +98,11 @@ describe('undo history (T-047)', () => {
   });
 
   it('covers every field of any type: plain fields, files by path, view state left out', () => {
-    // a diagram: direction is a plain field, nodes by id
-    const d0 = { diagramKind: 'architecture', direction: 'LR', nodes: [{ id: 'n1', x: 0 }], edges: [], flowSteps: [] };
-    const d1 = { ...d0, direction: 'TB', nodes: [{ id: 'n1', x: 50 }] };
+    // a form: mode is a plain field, fields by id
+    const d0 = { mode: 'poll', fields: [{ id: 'n1', label: 'a' }] };
+    const d1 = { ...d0, mode: 'form', fields: [{ id: 'n1', label: 'b' }] };
     const s = diffStep(d0, d1, '*')!;
-    expect(s.changes.map((c) => `${c.coll}/${c.id}`).sort()).toEqual(['direction/*', 'nodes/n1']);
+    expect(s.changes.map((c) => `${c.coll}/${c.id}`).sort()).toEqual(['fields/n1', 'mode/*']);
     expect(apply(d1, stepOps(s, d1, 'undo').ops)).toEqual(d0);
     expect(apply(d0, stepOps(s, d0, 'redo').ops)).toEqual(d1);
     // an app: files keyed by path; the active preset is view state

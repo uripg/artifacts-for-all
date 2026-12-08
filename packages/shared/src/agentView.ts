@@ -7,8 +7,6 @@ import {
   type CanvasData,
   type CanvasNode,
   type DashboardData,
-  type DiagramData,
-  type MediaData,
   type ReviewData,
   type FormData,
   type FormResponse,
@@ -288,6 +286,10 @@ function renderCanvasNode(n: CanvasNode): string {
       return `- image ${title}${addr}: ![${n.alt ?? ''}](pokki-asset://${n.assetId})${n.caption ? ` ${n.caption}` : ''}`;
     case 'video':
       return `- video ${title}${addr}: pokki-asset://${n.assetId}`;
+    case 'shape': {
+      const meta = [n.shape, n.subtitle, n.badge].filter(Boolean).join(' · ');
+      return `- ${n.label} ${addr} · ${meta}${n.fields?.length ? `\n  fields: ${n.fields.join(', ')}` : ''}`;
+    }
     case 'artifact':
       // A child pokki is a card, never its content: read it with \`pokki get <artifactId>\`.
       return `- [${n.artifactType}] ${n.title} ${addr} → pokki ${n.artifactId}${n.subtitle ? ` · ${n.subtitle}` : ''}`;
@@ -306,7 +308,7 @@ function renderCanvas(data: CanvasData): string {
   if (data.edges.length) {
     parts.push(
       `## Connections\n${data.edges
-        .map((e) => `- ${e.source} → ${e.target}${e.label ? `: ${e.label}` : ''} {#edge-${e.id}}`)
+        .map((e) => `- ${e.source} → ${e.target}${e.label ? `: ${e.label}` : ''}${e.dashed ? ' (dashed)' : ''} {#edge-${e.id}}`)
         .join('\n')}`,
     );
   }
@@ -372,52 +374,6 @@ function renderReview(data: ReviewData): string {
   return parts.join('\n\n');
 }
 
-function renderDiagram(data: DiagramData): string {
-  const label = new Map(data.nodes.map((n) => [n.id, n.label]));
-  const parts = [`${data.diagramKind} diagram`];
-  parts.push(
-    `## Nodes\n${data.nodes
-      .map((n) => {
-        const meta = [n.kind, n.subtitle, n.badge, n.groupId ? `in ${n.groupId}` : ''].filter(Boolean).join(' · ');
-        return `- ${n.label} {#node-${n.id}} · ${meta}${n.fields?.length ? `\n  fields: ${n.fields.join(', ')}` : ''}`;
-      })
-      .join('\n') || '(none)'}`,
-  );
-  if (data.edges.length) {
-    parts.push(
-      `## Edges\n${data.edges
-        .map((e) => `- ${label.get(e.source) ?? e.source} → ${label.get(e.target) ?? e.target}${e.label ? `: ${e.label}` : ''}${e.protocol ? ` (${e.protocol})` : ''} {#edge-${e.id}}`)
-        .join('\n')}`,
-    );
-  }
-  if (data.flowSteps.length) {
-    parts.push(`## Flow\n${data.flowSteps.map((s) => `- ${s.title} {#step-${s.id}}: ${s.description}`).join('\n')}`);
-  }
-  return parts.join('\n\n');
-}
-
-// Inline data: URLs can be hundreds of KB; agents only need to know one is there.
-const mediaRef = (url?: string, assetId?: string) =>
-  assetId
-    ? `pokki-asset://${assetId}`
-    : url?.startsWith('data:')
-      ? `(inline ${url.slice(5).split(/[;,]/)[0]}, ${Math.round(url.length / 1024)} KB)`
-      : (url ?? '');
-
-function renderMedia(data: MediaData): string {
-  return (
-    data.items
-      .map((m) => {
-        const meta = [m.kind, m.version, m.durationSec ? `${m.durationSec}s` : ''].filter(Boolean).join(' · ');
-        const lines = [`- ${m.title} {#media-${m.id}} · ${meta}: ${mediaRef(m.url, m.assetId)}`];
-        if (m.compareUrl || m.compareAssetId) lines.push(`  compare (${m.compareLabel ?? 'before'}): ${mediaRef(m.compareUrl, m.compareAssetId)}`);
-        if (m.description) lines.push(`  ${m.description}`);
-        return lines.join('\n');
-      })
-      .join('\n') || '(no items)'
-  );
-}
-
 type Renderer = (data: never, input: AgentViewInput) => string;
 const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   doc: renderDoc,
@@ -429,8 +385,6 @@ const RENDERERS: Partial<Record<ArtifactType, Renderer>> = {
   canvas: renderCanvas,
   app: (data: AppData, input) => renderApp(data, input.files),
   review: renderReview,
-  diagram: renderDiagram,
-  media: renderMedia,
 };
 
 // A one-line summary when none was written: counts of child pokkis for a canvas, otherwise the
@@ -441,7 +395,8 @@ export function deriveSummary(type: ArtifactType, data: unknown): string {
     const nodes = ((data as { nodes?: Array<{ kind: string; artifactType?: string }> })?.nodes ?? []);
     const counts = new Map<string, number>();
     for (const n of nodes) if (n.kind === 'artifact' && n.artifactType) counts.set(n.artifactType, (counts.get(n.artifactType) ?? 0) + 1);
-    if (!counts.size) return nodes.length ? `${nodes.length} note${nodes.length === 1 ? '' : 's'}` : '';
+    // No child pokkis: count what is on the canvas itself ("2 shapes, 1 markdown").
+    if (!counts.size) for (const n of nodes) counts.set(n.kind, (counts.get(n.kind) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${t}${n === 1 ? '' : 's'}`).join(', ');
   }
   let body: string;
@@ -529,7 +484,6 @@ export function anchorAddress(a: CommentAnchor | undefined): string | null {
     [a.pageId, 'page'],
     [a.edgeId, 'edge'],
     [a.stepId, 'step'],
-    [a.mediaId, 'media'],
   ];
   const hit = pairs.find(([v]) => v);
   return hit ? `{#${hit[1]}-${hit[0]}}` : null;
