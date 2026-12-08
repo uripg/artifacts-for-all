@@ -197,6 +197,7 @@ Usage:
   pokki skill
   pokki create <canvas|doc|sheet|slides|app|dashboard|review|diagram|media|board|form> --title <title> [--file <jsonOrMdPath>] [--json]
   pokki create --from <type> [--title <title>] [--json]   (start from a built-in or saved type)
+  pokki create --from design-system   (built-in living style guide; see pokki skill)
   pokki types [--json] | types save <name> --from <pokkiId> [--description <text>] | types rm <name>
   pokki get <id> [--json]
   pokki push <id> --file <path> [--title <title>] [--message <msg>]

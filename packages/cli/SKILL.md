@@ -52,6 +52,15 @@ All commands accept `--json` for structured JSON output.
   `pokki comments <id> [--unresolved] [--json]`
   `pokki reply <id> <commentId> --body "<response>" [--resolve]`
 
+## Design System (built-in type)
+
+Before you build UI pokkis (apps, slides, canvas HTML) for a project, look for its design system:
+
+1. `pokki ls`: if one exists (title "… design system"), run `pokki get <id> --json` and reuse the CSS variables in its `tokens.css` (paste the `:root` block into your HTML).
+2. Otherwise create one: `pokki create --from design-system --title "<Project> design system"`. Edit `tokens.css` to match the product (`pokki app push-file <id> --file ./tokens.css --remote-path tokens.css --lang css`) and share the link so a human can review it.
+
+Keep `tokens.css` the single source of truth: name colors, type, space and radius there, and refer to them as `var(--color-primary)` and so on.
+
 ## Page Runtime for `app` Pokkis (`pokki.use`)
 
 HTML in an `app` Pokki can keep data and talk to other viewers:
