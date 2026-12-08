@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('cloudflare:workers', () => ({ DurableObject: class { constructor(public ctx: unknown, public env: unknown) {} } }));
+vi.mock('../lib/auth.js', () => ({
+  resolveAuthUser: async (req: Request) =>
+    req.headers.get('x-test-user') === 'owner'
+      ? { user: { id: 'u1', name: 'Uri', email: 'u1@x.dev', plan: 'pro' }, authMethod: 'session' }
+      : null,
+}));
+const { apiRouter } = await import('../routes/api.js');
+const { fakeD1, makeDO, WRITE_TOKEN } = await import('./doHarness.js');
+
+const MIGRATIONS = ['0001_init.sql', '0002_better_auth.sql', '0003_access.sql', '0004_types.sql', '0005_edges.sql', '0006_card_stats.sql'];
+const seedOwner = (d1: ReturnType<typeof fakeD1>) =>
+  d1.db.exec("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('u1', 'Uri', 'u1@x.dev', 1, 1, 1)");
+const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const ROOT = uid(0);
+
+function tree(children: number) {
+  const d1 = fakeD1(MIGRATIONS);
+  seedOwner(d1);
+  const pokki = d1.db.prepare(
+    `INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, require_sign_in, version, open_comments)
+     VALUES (?, 'u1', ?, ?, 's', 1, 1, ?, ?, ?)`,
+  );
+  const edge = d1.db.prepare('INSERT INTO pokki_edges (parent_id, child_id, created_at) VALUES (?, ?, ?)');
+  pokki.run(ROOT, 'canvas', 'Launch board', 0, 7, 0);
+  for (let i = 1; i <= children; i++) {
+    pokki.run(uid(i), i % 3 ? 'doc' : 'sheet', `Child number ${i}`, i === 2 ? 1 : 0, 2, i === 5 ? 3 : 0);
+    edge.run(ROOT, uid(i), i);
+  }
+  // A nested canvas with a grandchild and a cycle back to the root.
+  d1.db.prepare("UPDATE pokkis SET type = 'canvas' WHERE id = ?").run(uid(1));
+  pokki.run(uid(9001), 'doc', 'Grandchild', 0, 1, 0);
+  edge.run(uid(1), uid(9001), 1);
+  edge.run(uid(1), ROOT, 2);
+  return { DB: d1, ARTIFACT_DO: { idFromName: (n: string) => n, get: () => ({ fetch: async () => Response.json({}) }) } };
+}
+
+const get = async (env: object, query: string, user?: string) => {
+  const res = await apiRouter.request(`/artifacts/${ROOT}?${query}`, { headers: user ? { 'x-test-user': user } : {} }, env);
+  return { status: res.status, text: await res.text() };
+};
+
+describe('card and outline', () => {
+  it('prints one card line', async () => {
+    const { text } = await get(tree(3), 'format=card');
+    expect(text).toBe(`${ROOT} [canvas] Launch board · v7 · 2 children\n`);
+  });
+
+  it('pages 100 lines with a next command, hiding sign-in-only children from those who cannot open them', async () => {
+    const env = tree(150);
+    const anon = await get(env, 'format=outline');
+    const lines = anon.text.trim().split('\n');
+    expect(lines[0]).toContain('outline ' + ROOT);
+    expect(lines[0]).toContain('page 1/2');
+    expect(lines.filter((l) => l.startsWith('- '))).toHaveLength(100);
+    expect(lines.at(-1)).toBe(`… 49 more. Next: pokki get ${ROOT} --outline --page 2`);
+    expect(anon.text).not.toContain(uid(2));
+    expect(anon.text).toContain(`- ${uid(5)} [doc] Child number 5 · v2 · 3 open`);
+    expect((await get(env, 'format=outline', 'owner')).text).toContain(uid(2));
+    const page2 = await get(env, 'format=outline&page=2');
+    expect(page2.text.trim().split('\n').filter((l) => l.startsWith('- '))).toHaveLength(49);
+  });
+
+  it('follows depth without looping on a cycle, and filters', async () => {
+    const env = tree(4);
+    const deep = await get(env, 'format=outline&depth=3', 'owner');
+    // Child 1 has two children: the grandchild and (a cycle) the root, which is not listed again.
+    expect(deep.text).toContain(`- ${uid(1)} [canvas] Child number 1 · v2 · 2 children`);
+    expect(deep.text).toContain(`  - ${uid(9001)} [doc] Grandchild · v1`);
+    expect(deep.text.split(ROOT)).toHaveLength(2); // the root appears only in the header
+    expect((await get(env, 'format=outline&filter=type%3Dsheet')).text.match(/^- /gm)).toHaveLength(1);
+    expect((await get(env, 'format=outline&filter=status%3Dopen')).text).toContain('(nothing matches the filter)');
+  });
+
+  it('outlines page 1 of a 1,000-child canvas in under ~2,500 tokens', async () => {
+    const { text } = await get(tree(1000), 'format=outline');
+    expect(Math.ceil(text.length / 4)).toBeLessThan(2500);
+  });
+
+  it('refuses a sign-in-only root without access', async () => {
+    const env = tree(2);
+    (env.DB as ReturnType<typeof fakeD1>).db.prepare('UPDATE pokkis SET require_sign_in = 1 WHERE id = ?').run(ROOT);
+    expect((await get(env, 'format=outline')).status).toBe(401);
+  });
+});
+
+describe('card stats mirror', () => {
+  it('keeps title, version and open comments current in D1', async () => {
+    const d1 = fakeD1(MIGRATIONS);
+    seedOwner(d1);
+    const id = uid(77);
+    d1.db.prepare("INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at) VALUES (?, 'u1', 'doc', 'Old', 's', 1, 1)").run(id);
+    const d = await makeDO('doc', { markdown: 'x' }, { DB: d1 }, id);
+    await d.write('/update', { title: 'New title', data: { markdown: 'y' } }, 'PATCH');
+    await d.call('/comments', 'POST', { body: 'Fix this' }, { 'X-Write-Token': WRITE_TOKEN });
+    await d.settle();
+    expect(d1.db.prepare('SELECT title, version, open_comments FROM pokkis WHERE id = ?').get(id)).toEqual({ title: 'New title', version: 2, open_comments: 1 });
+  });
+});

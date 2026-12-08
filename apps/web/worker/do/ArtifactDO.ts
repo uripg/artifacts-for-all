@@ -244,6 +244,29 @@ export class ArtifactDO extends DurableObject<Env> {
     return done;
   }
 
+  // Mirrors title, version and open comments into the D1 pokkis row (cards and outlines read it).
+  private syncCard(): void {
+    const id = this.getMeta('id');
+    if (!this.env.DB || !id) return;
+    const version = Number(this.getMeta('current_version') || '1');
+    const title = this.getMeta('title') || 'Untitled';
+    const open = Number(
+      this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM comments WHERE resolved = 0').toArray()[0]?.n ?? 0,
+    );
+    const key = JSON.stringify([version, open, title]);
+    if (this.getMeta('card_synced') === key) return;
+    this.setMeta('card_synced', key);
+    this.ctx.waitUntil(
+      this.env.DB.prepare('UPDATE pokkis SET title = ?, version = ?, open_comments = ? WHERE id = ?')
+        .bind(title, version, open, id)
+        .run()
+        .catch((err: unknown) => {
+          this.setMeta('card_synced', '');
+          console.error('pokkis card sync failed', err);
+        }),
+    );
+  }
+
   // Saves live browser edits that are not in a version yet; returns the current version.
   private saveLiveEdits(): number {
     const current = Number(this.getMeta('current_version') || '1');
@@ -351,6 +374,7 @@ export class ArtifactDO extends DurableObject<Env> {
   // Changes whenever comments or form responses change; keys the agent-view cache with the version.
   private bumpViewRev(): void {
     this.setMeta('view_rev', String(Number(this.getMeta('view_rev') || '0') + 1));
+    this.syncCard();
   }
 
   private isInitializedAndActive(): boolean {
@@ -493,6 +517,7 @@ export class ArtifactDO extends DurableObject<Env> {
     );
     this.setMeta('current_version', String(nextVersion));
     this.syncEdges(data);
+    this.syncCard();
     // Live browser edits are refused when based on a version older than the last API write.
     if (!live) this.setMeta('api_version', String(nextVersion));
     return { version: nextVersion, updatedAt: now };
@@ -751,6 +776,7 @@ export class ArtifactDO extends DurableObject<Env> {
         now,
       );
       this.syncEdges(parsedData);
+      this.syncCard();
 
       return Response.json(this.buildSummary(true), { status: 201 });
     }

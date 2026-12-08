@@ -329,6 +329,9 @@ Usage:
   pokki get <id> [--json] [--files <a.html,b.css>] [--path <pointer|address>] [--since <version>]
       (agent view: Markdown with {#addresses} and open comments; --path one part, e.g. card-c2 or /cards/c2;
        --since what changed from that version; --json for raw data)
+  pokki get <id> --card     (one line: id, type, title, version, children, open comments)
+  pokki get <id> --outline [--depth 1-5] [--page N] [--filter "type=doc,sheet status=open"]
+      (the pokkis under a canvas, 100 per page)
   pokki push <id> --file <path> [--title <title>] [--message <msg>] [--base <version>]
   pokki patch <id> --find <text> --replace <text> [--all] [--file <appFile>] [--base <version>]   (doc markdown or app file; fails on 0 or 2+ matches without --all)
   pokki edit <id> --ops <file.json|file.jsonl|-> [--base <version>]   (atomic structured edits: replace, set, insert, remove)
@@ -630,6 +633,15 @@ async function main() {
     if (flags.json) {
       const res = await apiJson(`${cfg.url}/api/v1/artifacts/${id}`, { method: 'GET', headers });
       console.log(JSON.stringify(res.data));
+      return;
+    }
+    if (flags.card || flags.outline) {
+      const params = new URLSearchParams({ format: flags.card ? 'card' : 'outline' });
+      for (const k of ['depth', 'page', 'filter']) {
+        const v = strFlag(flags, k);
+        if (v !== undefined) params.set(k, v);
+      }
+      process.stdout.write(await apiText(`${cfg.url}/api/v1/artifacts/${id}?${params}`, { headers }));
       return;
     }
     const q = ['files', 'path', 'since']

@@ -33,6 +33,7 @@ import {
   PatchRequestSchema,
   OpsRequestSchema,
   toAgentMarkdown,
+  flatLine,
   agentViewHeader,
   agentViewSection,
   describeChanges,
@@ -711,9 +712,136 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
   return pick(md);
 }
 
+// Cards and outlines read D1 only (pokkis + pokki_edges), so a tree of 1,000 children costs a
+// few queries. Every listed pokki passes the same check as opening it: open, owned, or granted.
+const VISIBLE_SQL = `(p.require_sign_in = 0 OR p.owner_id = ?1 OR EXISTS (
+  SELECT 1 FROM pokki_grants g JOIN user u ON lower(u.email) = g.email
+  WHERE g.pokki_id = p.id AND u.id = ?1 AND u.email_verified = 1))`;
+const OUTLINE_PAGE = 100;
+
+interface CardRow {
+  id: string;
+  type: string;
+  title: string;
+  version: number;
+  open_comments: number;
+  parent_id?: string;
+}
+
+function cardLine(row: CardRow, children?: number): string {
+  return [
+    `${row.id} [${row.type}] ${flatLine(row.title)}`,
+    `v${row.version}`,
+    children ? `${children} ${children === 1 ? 'child' : 'children'}` : '',
+    row.open_comments ? `${row.open_comments} open` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+async function visibleChildren(env: Env, parents: string[], caller: string): Promise<CardRow[]> {
+  if (!parents.length) return [];
+  const res = await env.DB.prepare(
+    `SELECT e.parent_id, p.id, p.type, p.title, p.version, p.open_comments
+     FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND p.deleted_at IS NULL
+     WHERE e.parent_id IN (SELECT value FROM json_each(?2)) AND ${VISIBLE_SQL}
+     ORDER BY e.created_at, p.title`,
+  )
+    .bind(caller, JSON.stringify(parents))
+    .all<CardRow>();
+  return res.results ?? [];
+}
+
+async function childCounts(env: Env, parents: string[], caller: string): Promise<Map<string, number>> {
+  if (!parents.length) return new Map();
+  const res = await env.DB.prepare(
+    `SELECT e.parent_id AS id, COUNT(*) AS n
+     FROM pokki_edges e JOIN pokkis p ON p.id = e.child_id AND p.deleted_at IS NULL
+     WHERE e.parent_id IN (SELECT value FROM json_each(?2)) AND ${VISIBLE_SQL}
+     GROUP BY e.parent_id`,
+  )
+    .bind(caller, JSON.stringify(parents))
+    .all<{ id: string; n: number }>();
+  return new Map((res.results ?? []).map((r) => [r.id, Number(r.n)]));
+}
+
+// ?format=card: one line. ?format=outline&depth=&page=&filter=: the tree under a pokki, 100 per page.
+export async function renderOutline(env: Env, request: Request, id: string): Promise<Response> {
+  if (!isValidUuid(id)) return markdown('Invalid Pokki ID.\n', 400);
+  const access = await resolveAccess(env, request, id);
+  if (access.gated && !roleAllows(access.role, 'viewer')) {
+    return markdown('This Pokki requires sign-in with an invited account. Run `pokki login` first.\n', 401);
+  }
+  const params = new URL(request.url).searchParams;
+  const caller = (await resolveAuthUserCached(request, env))?.user.id ?? '';
+  let root = await env.DB.prepare('SELECT id, type, title, version, open_comments FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+    .bind(id)
+    .first<CardRow>();
+  if (!root) {
+    // Pokkis made without an account have no D1 row: ask the object itself.
+    const stub = getArtifactStub(env, id);
+    const res = stub ? await forwardToDo(stub, '/get', 'GET', await withOwnerHeaders(env, request, id)) : null;
+    if (!res?.ok) return markdown('No such Pokki.\n', 404);
+    const v = (await res.json()) as ArtifactView & { unresolvedCommentCount?: number };
+    root = { id, type: v.type, title: v.title, version: v.version, open_comments: v.unresolvedCommentCount ?? 0 };
+  }
+  if (params.get('format') === 'card') {
+    const n = (await childCounts(env, [id], caller)).get(id);
+    return markdown(`${cardLine(root, n)}\n`);
+  }
+
+  const depth = Math.min(5, Math.max(1, Number(params.get('depth')) || 1));
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const filter = params.get('filter') ?? '';
+  const types = filter.match(/type=([\w,-]+)/)?.[1]?.split(',');
+  const openOnly = /status=open/.test(filter);
+
+  // Breadth-first by level; the visited set means a cycle is never followed twice.
+  const visited = new Set([id]);
+  const kids = new Map<string, CardRow[]>();
+  let level = [id];
+  for (let d = 0; d < depth && level.length; d++) {
+    const rows = await visibleChildren(env, level, caller);
+    const next: string[] = [];
+    for (const r of rows) {
+      if (visited.has(r.id)) continue;
+      visited.add(r.id);
+      next.push(r.id);
+      kids.set(r.parent_id!, [...(kids.get(r.parent_id!) ?? []), r]);
+    }
+    level = next;
+  }
+  const counts = await childCounts(env, [...visited], caller);
+
+  const flat: Array<{ row: CardRow; depth: number }> = [];
+  const walk = (parent: string, d: number) => {
+    for (const r of kids.get(parent) ?? []) {
+      flat.push({ row: r, depth: d });
+      walk(r.id, d + 1);
+    }
+  };
+  walk(id, 0);
+  const shown = flat.filter(({ row }) => (!types || types.includes(row.type)) && (!openOnly || row.open_comments > 0));
+  const pages = Math.max(1, Math.ceil(shown.length / OUTLINE_PAGE));
+  const slice = shown.slice((page - 1) * OUTLINE_PAGE, page * OUTLINE_PAGE);
+  const lines = [
+    `outline ${cardLine(root, counts.get(id))} · page ${page}/${pages}${filter ? ` · filter ${flatLine(filter)}` : ''}`,
+    ...slice.map(({ row, depth: d }) => `${'  '.repeat(d)}- ${cardLine(row, counts.get(row.id))}`),
+  ];
+  const left = shown.length - page * OUTLINE_PAGE;
+  if (left > 0) {
+    const f = filter ? ` --filter "${flatLine(filter)}"` : '';
+    lines.push(`… ${left} more. Next: pokki get ${id} --outline${depth > 1 ? ` --depth ${depth}` : ''} --page ${page + 1}${f}`);
+  }
+  if (!shown.length) lines.push(filter ? '(nothing matches the filter)' : '(no children you can open)');
+  return markdown(`${lines.join('\n')}\n`);
+}
+
 apiRouter.get('/artifacts/:id', async (c) => {
   const id = c.req.param('id');
-  if (c.req.query('format') === 'md') return renderAgentView(c.env, c.req.raw, id);
+  const format = c.req.query('format');
+  if (format === 'md') return renderAgentView(c.env, c.req.raw, id);
+  if (format === 'card' || format === 'outline') return renderOutline(c.env, c.req.raw, id);
   const stub = getArtifactStub(c.env, id);
   if (!stub) return c.json({ error: 'Invalid Pokki ID' }, 400);
   const headers = await withOwnerHeaders(c.env, c.req.raw, id);
