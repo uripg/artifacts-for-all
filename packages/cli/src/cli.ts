@@ -3,7 +3,15 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ArtifactTypeSchema, type ArtifactType, type HtmlViewport, flatLine, rowColToA1 } from '@afa/shared';
+import {
+  ArtifactTypeSchema,
+  type ArtifactType,
+  type HtmlViewport,
+  flatLine,
+  parseAddress,
+  resolvePrefix,
+  rowColToA1,
+} from '@afa/shared';
 
 interface PokkiUserConfig {
   id: string;
@@ -217,6 +225,27 @@ function parseDuration(v: string): number {
   return Number(m[1]) * unit;
 }
 
+const ID_COMMANDS = new Set([
+  'get', 'push', 'patch', 'edit', 'set', 'listen', 'say', 'watch', 'comments', 'reply', 'access', 'delete',
+]);
+
+// Prefixes resolve only among pokkis this machine created or the signed-in account owns;
+// the server never guesses.
+async function resolvePokkiId(cfg: PokkiConfig, token: string): Promise<string> {
+  const quick = resolvePrefix(token, Object.keys(cfg.tokens));
+  if ('id' in quick && (token.length === 36 || !cfg.accessToken)) return quick.id;
+  let owned: Array<{ id: string; type: string; title: string }> = [];
+  if (cfg.accessToken) {
+    const res = await apiJson(`${cfg.url}/api/v1/me/pokkis`, { headers: { Authorization: `Bearer ${cfg.accessToken}` } });
+    owned = (res.data.pokkis as typeof owned) || [];
+  }
+  const found = resolvePrefix(token, [...Object.keys(cfg.tokens), ...owned.map((p) => p.id)]);
+  if ('id' in found) return found.id;
+  const label = new Map(owned.map((p) => [p.id, `[${p.type}] ${flatLine(p.title)}`]));
+  const list = found.matches.slice(0, 8).map((id) => `${id}${label.has(id) ? ` ${label.get(id)}` : ''}`);
+  throw new Error([found.error, ...list].join('\n  '));
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
@@ -347,7 +376,8 @@ async function readArtifactDataFile(type: ArtifactType, filePath: string): Promi
 }
 
 async function main() {
-  const [, , cmd, subcmd, ...rest] = process.argv;
+  const [, , cmd] = process.argv;
+  let [, , , subcmd, ...rest] = process.argv;
   if (!cmd || cmd === '--help' || cmd === '-h') {
     printHelp();
     return;
@@ -361,6 +391,18 @@ async function main() {
   }
 
   const cfg = await loadConfig();
+
+  // The first argument of these commands is a pokki address: a full id, a 4+ character prefix of
+  // one of your pokkis, and for get also an anchor (3f2b#card-c2 reads just that part).
+  if (ID_COMMANDS.has(cmd) && subcmd && !subcmd.startsWith('-')) {
+    const addr = parseAddress(subcmd);
+    const last = addr.ids[addr.ids.length - 1];
+    if (!last) throw new Error(`"${subcmd}" needs a pokki id before the #`);
+    subcmd = await resolvePokkiId(cfg, last);
+    if (cmd === 'get' && addr.anchor && !rest.includes('--path')) {
+      rest = [...rest, '--path', `${addr.anchor.kind}-${addr.anchor.key}`];
+    }
+  }
 
   if (cmd === 'config') {
     const { flags } = parseFlags(rest);

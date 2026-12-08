@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "packages/cli/src/cli.ts": {
-    "mtime": 1796696760.4870508,
-    "seen": 1796696799.3610158,
-    "ast_hash": "5cffad0967262f0d88b1ee0a428974fa",
+    "mtime": 1796697094.7879207,
+    "seen": 1796697131.7507749,
+    "ast_hash": "8df78be5075dfaa0dcd41b0071327fc8",
     "semantic_hash": ""
   },
   "packages/cli/tsconfig.json": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "packages/shared/src/index.ts": {
-    "mtime": 1796693672.411853,
-    "seen": 1796693769.4655616,
-    "ast_hash": "48526265793090521dba90143c332e06",
+    "mtime": 1796697058.3888602,
+    "seen": 1796697131.7508996,
+    "ast_hash": "a800bbff67a2848345ec9f565e9344d5",
     "semantic_hash": ""
   },
   "packages/shared/src/types.ts": {
@@ -819,6 +819,18 @@
     "mtime": 1796696880.6070418,
     "seen": 1796697008.84713,
     "ast_hash": "823f6128e901e07fca432479db6ec18a",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/__tests__/address.test.ts": {
+    "mtime": 1796697058.4156506,
+    "seen": 1796697131.750808,
+    "ast_hash": "a8b7826005f6c9df17d28665008b4b37",
+    "semantic_hash": ""
+  },
+  "packages/shared/src/address.ts": {
+    "mtime": 1796697058.3378603,
+    "seen": 1796697131.750864,
+    "ast_hash": "56e4d9249891d44b0156c90909e9b508",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
