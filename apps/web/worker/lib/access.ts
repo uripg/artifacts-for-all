@@ -83,6 +83,20 @@ export async function resolveAccess(env: Env, request: Request, id: string): Pro
   };
 }
 
+// The caller's role in a workspace: 'owner' manages it; members hold a grant role.
+export async function workspaceRole(env: Env, workspaceId: string, userId: string): Promise<AccessRole | null> {
+  const row = await env.DB.prepare(
+    `SELECT w.owner_id, (SELECT m.role FROM workspace_members m JOIN user u
+       ON u.id = ?2 AND u.email_verified = 1 AND lower(u.email) = m.email WHERE m.workspace_id = w.id) AS role
+     FROM workspaces w WHERE w.id = ?1`,
+  )
+    .bind(workspaceId, userId)
+    .first<{ owner_id: string; role: string | null }>();
+  if (!row) return null;
+  if (row.owner_id === userId) return 'owner';
+  return isGrantRole(row.role) ? row.role : null;
+}
+
 // Render tokens let the sandbox host (which never sees the session cookie) serve HTML of a
 // sign-in-only pokki: "<expSec>.<base64 HMAC-SHA256(secret, "render:<id>:<expSec>")>".
 async function renderSig(secret: string, id: string, expSec: number): Promise<string> {

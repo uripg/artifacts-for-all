@@ -7,6 +7,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { authSchema } from '../db/schema.js';
 import type { Env } from '../types.js';
 import { resolveAppOrigin } from './origin.js';
+import { applyTeamSubscription } from './teamBilling.js';
 
 export function normalizePlanTier(raw?: string | null): PlanTier {
   const parsed = PlanTierSchema.safeParse(raw);
@@ -190,6 +191,7 @@ export function createBetterAuth(env: Env, request?: Request) {
           secret: env.POLAR_WEBHOOK_SECRET,
           onSubscriptionActive: async (payload) => {
             const sub = payload.data;
+            if (await applyTeamSubscription(env, sub)) return; // a workspace's seats, not a personal plan
             await applyPolarPlanUpdate(env, {
               externalUserId: sub.customer?.external_id ?? null,
               polarCustomerId: sub.customer_id,
@@ -204,6 +206,7 @@ export function createBetterAuth(env: Env, request?: Request) {
           },
           onSubscriptionUpdated: async (payload) => {
             const sub = payload.data;
+            if (await applyTeamSubscription(env, sub)) return; // a workspace's seats, not a personal plan
             const downgraded =
               sub.status === 'canceled' || sub.status === 'unpaid' || Boolean(sub.ended_at);
             await applyPolarPlanUpdate(env, {
@@ -221,6 +224,7 @@ export function createBetterAuth(env: Env, request?: Request) {
           },
           onSubscriptionCanceled: async (payload) => {
             const sub = payload.data;
+            if (await applyTeamSubscription(env, sub)) return; // a workspace's seats, not a personal plan
             await applyPolarPlanUpdate(env, {
               externalUserId: sub.customer?.external_id ?? null,
               polarCustomerId: sub.customer_id,
@@ -234,6 +238,7 @@ export function createBetterAuth(env: Env, request?: Request) {
           },
           onSubscriptionRevoked: async (payload) => {
             const sub = payload.data;
+            if (await applyTeamSubscription(env, sub)) return; // a workspace's seats, not a personal plan
             await applyPolarPlanUpdate(env, {
               externalUserId: sub.customer?.external_id ?? null,
               polarCustomerId: sub.customer_id,
@@ -247,7 +252,8 @@ export function createBetterAuth(env: Env, request?: Request) {
           },
           onCustomerStateChanged: async (payload) => {
             const state = payload.data;
-            const activeSub = state.active_subscriptions?.[0] ?? null;
+            // Team subscriptions pay for workspaces; the personal plan follows the others only.
+            const activeSub = state.active_subscriptions?.find((s) => !s.metadata?.workspace_id) ?? null;
             await applyPolarPlanUpdate(env, {
               externalUserId: state.external_id ?? null,
               polarCustomerId: state.id,

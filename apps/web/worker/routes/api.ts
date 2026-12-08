@@ -62,7 +62,6 @@ import {
 } from '../lib/commentIdentity.js';
 import { validateWebhookUrl } from '../lib/webhooks.js';
 import {
-  type AccessRole,
   isGrantRole,
   normalizeEmail,
   requiredLevel,
@@ -71,6 +70,7 @@ import {
   roleAllows,
   signRenderToken,
   verifyRenderToken,
+  workspaceRole,
 } from '../lib/access.js';
 
 // Headers built by withOwnerHeaders; only these may carry a verified identity to the DO.
@@ -1019,18 +1019,6 @@ apiRouter.get('/artifacts/:id', async (c) => {
 
 // Workspaces (Team plan): the workspace owner manages members by verified email; members reach the
 // workspace's pokkis with their role (through the pokki_roles view), non-members do not.
-async function workspaceRole(env: Env, workspaceId: string, userId: string): Promise<AccessRole | null> {
-  const row = await env.DB.prepare(
-    `SELECT w.owner_id, (SELECT m.role FROM workspace_members m JOIN user u
-       ON u.id = ?2 AND u.email_verified = 1 AND lower(u.email) = m.email WHERE m.workspace_id = w.id) AS role
-     FROM workspaces w WHERE w.id = ?1`,
-  )
-    .bind(workspaceId, userId)
-    .first<{ owner_id: string; role: string | null }>();
-  if (!row) return null;
-  if (row.owner_id === userId) return 'owner';
-  return isGrantRole(row.role) ? row.role : null;
-}
 
 async function closeWorkspaceSockets(env: Env, workspaceId: string) {
   const rows = await env.DB.prepare('SELECT id FROM pokkis WHERE workspace_id = ? AND deleted_at IS NULL')
@@ -1106,6 +1094,25 @@ apiRouter.put('/workspaces/:wid/members', async (c) => {
   }
   if (email === auth.user.email.trim().toLowerCase() && body.role !== 'editor') {
     return c.json({ error: 'The workspace owner stays an editor' }, 400);
+  }
+  // Paid seats (from Polar) cap membership; the owner holds one. A role change needs no new seat.
+  const seat = await c.env.DB.prepare(
+    `SELECT w.seats, (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = w.id) AS used,
+       EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = w.id AND email = ?2) AS member
+     FROM workspaces w WHERE w.id = ?1`,
+  )
+    .bind(wid, email)
+    .first<{ seats: number; used: number; member: number }>();
+  if (seat && !Number(seat.member) && Number(seat.used) >= Number(seat.seats)) {
+    const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+    return c.json(
+      {
+        error: `All ${seat.seats} paid seats are in use (${seat.used} members). Add seats to invite more.`,
+        code: 'SEATS_EXCEEDED',
+        upgradeUrl: `${appOrigin}/pricing`,
+      },
+      402,
+    );
   }
   await c.env.DB.prepare(
     `INSERT INTO workspace_members (workspace_id, email, role, created_at) VALUES (?, ?, ?, ?)

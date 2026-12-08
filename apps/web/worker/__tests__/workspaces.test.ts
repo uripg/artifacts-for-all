@@ -49,12 +49,13 @@ describe('workspaces and membership', () => {
     expect(ws.status).toBe(201);
     const wid = ws.json.id as string;
 
+    // No paid seats yet: the pool holds nothing and nobody else can join.
+    expect((await call(env, 'u1', 'PUT', `/artifacts/${P}/workspace`, { workspaceId: wid })).status).toBe(402);
+    expect((await call(env, 'u1', 'PUT', `/workspaces/${wid}/members`, { email: 'mem@x.dev', role: 'viewer' })).status).toBe(402);
+    d1.db.prepare('UPDATE workspaces SET seats = 2 WHERE id = ?').run(wid);
+
     expect((await call(env, 'u2', 'PUT', `/workspaces/${wid}/members`, { email: 'out@x.dev', role: 'editor' })).status).toBe(403);
     expect((await call(env, 'u1', 'PUT', `/workspaces/${wid}/members`, { email: 'mem@x.dev', role: 'viewer' })).status).toBe(201);
-
-    // No paid seats yet: the pool holds nothing.
-    expect((await call(env, 'u1', 'PUT', `/artifacts/${P}/workspace`, { workspaceId: wid })).status).toBe(402);
-    d1.db.prepare('UPDATE workspaces SET seats = 1 WHERE id = ?').run(wid);
     expect((await call(env, 'u3', 'PUT', `/artifacts/${P}/workspace`, { workspaceId: wid })).status).toBe(403);
     expect((await call(env, 'u1', 'PUT', `/artifacts/${P}/workspace`, { workspaceId: wid })).status).toBe(200);
 
@@ -70,7 +71,7 @@ describe('workspaces and membership', () => {
     const list = await call(env, 'u2', 'GET', `/workspaces/${wid}/pokkis`);
     expect(list.json.pokkis.map((p: { id: string }) => p.id)).toEqual([P]);
     expect((await call(env, 'u3', 'GET', `/workspaces/${wid}/pokkis`)).status).toBe(403);
-    expect((await call(env, 'u2', 'GET', '/workspaces')).json.workspaces).toEqual([{ id: wid, name: 'Team', seats: 1, role: 'editor' }]);
+    expect((await call(env, 'u2', 'GET', '/workspaces')).json.workspaces).toEqual([{ id: wid, name: 'Team', seats: 2, role: 'editor' }]);
     expect((await call(env, 'u3', 'GET', '/workspaces')).json.workspaces).toEqual([]);
 
     // The owner cannot leave; a member can, and loses access.
