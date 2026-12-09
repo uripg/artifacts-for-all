@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/react';
-import posthog from 'posthog-js';
+import type { PostHog } from 'posthog-js';
 
 // Errors to Sentry (pokkigroup/pokki-frontend) and product analytics to PostHog (EU), as in
 // docs/tracking-plan.md. Both are public keys. No cookies, no session replay, no content.
@@ -22,7 +22,9 @@ export function analyticsUrl(u: string): string {
   }
 }
 
-let analyticsOn = false;
+let analytics: PostHog | null = null;
+let loading = false; // true while posthog-js downloads; events wait in `pending`
+const pending: Array<[string, Record<string, string | number | boolean> | undefined]> = [];
 
 export function initObservability() {
   // Local dev and previews on localhost are "development" and send no analytics.
@@ -42,28 +44,35 @@ export function initObservability() {
   // Global Privacy Control and Do Not Track switch analytics off entirely.
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
   if (!prod || nav.globalPrivacyControl === true || nav.doNotTrack === '1') return;
-  posthog.init(POSTHOG_KEY, {
-    api_host: 'https://eu.i.posthog.com',
-    defaults: '2026-08-30',
-    cookieless_mode: 'always',
-    person_profiles: 'never',
-    autocapture: false,
-    disable_session_recording: true,
-    disable_surveys: true,
-    // Errors go to Sentry, which scrubs secrets; PostHog's own exception capture stays off.
-    capture_exceptions: false,
-    before_send: (event) => {
-      if (!event) return null;
-      for (const [k, v] of Object.entries(event.properties)) {
-        if (typeof v === 'string' && /url|referrer|pathname/i.test(k)) event.properties[k] = k.includes('pathname') ? v.replace(UUID, ':id') : analyticsUrl(v);
-      }
-      return event;
-    },
+  // posthog-js is a big part of the entry chunk and nothing paints on it: fetch it beside the app, not before it.
+  loading = true;
+  void import('posthog-js').then(({ default: posthog }) => {
+    posthog.init(POSTHOG_KEY, {
+      api_host: 'https://eu.i.posthog.com',
+      defaults: '2026-08-30',
+      cookieless_mode: 'always',
+      person_profiles: 'never',
+      autocapture: false,
+      disable_session_recording: true,
+      disable_surveys: true,
+      // Errors go to Sentry, which scrubs secrets; PostHog's own exception capture stays off.
+      capture_exceptions: false,
+      before_send: (event) => {
+        if (!event) return null;
+        for (const [k, v] of Object.entries(event.properties)) {
+          if (typeof v === 'string' && /url|referrer|pathname/i.test(k)) event.properties[k] = k.includes('pathname') ? v.replace(UUID, ':id') : analyticsUrl(v);
+        }
+        return event;
+      },
+    });
+    analytics = posthog;
+    loading = false;
+    for (const [e, p] of pending.splice(0)) posthog.capture(e, p);
   });
-  analyticsOn = true;
 }
 
 /** A product event from the browser; properties must be labels, never content or ids. */
 export function track(event: string, props?: Record<string, string | number | boolean>) {
-  if (analyticsOn) posthog.capture(event, props);
+  if (analytics) analytics.capture(event, props);
+  else if (loading && pending.length < 50) pending.push([event, props]);
 }

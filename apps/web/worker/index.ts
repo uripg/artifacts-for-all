@@ -218,6 +218,16 @@ app.all('*', async (c) => {
   }
 
   if (c.env.ASSETS) {
+    // Link previews: title and type of the pokki for /p/:id and /a/:id, a generic card elsewhere.
+    // The lookup starts now, beside the asset fetch, instead of after it.
+    const match = reqUrl.pathname.match(/^\/(?:p|a)\/([^/]+)\/?$/);
+    const rowLookup =
+      match && isValidUuid(match[1]) && c.env.DB
+        ? c.env.DB.prepare('SELECT title, type, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+            .bind(match[1])
+            .first<{ title: string; type: string; require_sign_in: number }>()
+            .catch(() => null)
+        : null;
     const assetRes = await c.env.ASSETS.fetch(c.req.raw);
     const res = new Response(assetRes.body, {
       status: assetRes.status,
@@ -230,19 +240,9 @@ app.all('*', async (c) => {
       return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
 
-    // Link previews: title and type of the pokki for /p/:id and /a/:id, a generic card elsewhere.
-    const match = reqUrl.pathname.match(/^\/(?:p|a)\/([^/]+)\/?$/);
-    let row: { title: string; type: string } | null = null;
-    if (match && isValidUuid(match[1]) && c.env.DB) {
-      const found = await c.env.DB.prepare(
-        'SELECT title, type, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL',
-      )
-        .bind(match[1])
-        .first<{ title: string; type: string; require_sign_in: number }>()
-        .catch(() => null);
-      // Never leak the title of a sign-in-only pokki into a link preview.
-      row = found && Number(found.require_sign_in) !== 1 ? found : null;
-    }
+    const found = await rowLookup;
+    // Never leak the title of a sign-in-only pokki into a link preview.
+    const row: { title: string; type: string } | null = found && Number(found.require_sign_in) !== 1 ? found : null;
     const tags = buildOgTags(pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`));
     const agent = match && isValidUuid(match[1]) ? agentViewLinks(match[1]) : null;
     const manifest = agent

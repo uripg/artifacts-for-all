@@ -1,16 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { getStoredTheme, setStoredTheme } from './lib/storage.js';
 import { HomePage } from './pages/HomePage.js';
-import { ArtifactPage } from './pages/ArtifactPage.js';
-import { CliAuthPage } from './pages/CliAuthPage.js';
-import { DashboardPage } from './pages/DashboardPage.js';
-import { SignInPage } from './pages/SignInPage.js';
-import { OAuthConsentPage } from './pages/OAuthConsentPage.js';
-import { PrivacyPage } from './pages/PrivacyPage.js';
 import { useSandboxKeyBridge } from './lib/keyBridge.js';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 
+// Only the page being visited is downloaded; the home page stays in the entry chunk.
+const ArtifactPage = lazy(() => import('./pages/ArtifactPage.js').then((m) => ({ default: m.ArtifactPage })));
+const CliAuthPage = lazy(() => import('./pages/CliAuthPage.js').then((m) => ({ default: m.CliAuthPage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage.js').then((m) => ({ default: m.DashboardPage })));
+const SignInPage = lazy(() => import('./pages/SignInPage.js').then((m) => ({ default: m.SignInPage })));
+const OAuthConsentPage = lazy(() => import('./pages/OAuthConsentPage.js').then((m) => ({ default: m.OAuthConsentPage })));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage.js').then((m) => ({ default: m.PrivacyPage })));
+
 export function App() {
+  return (
+    <Suspense fallback={null}>
+      <Routes />
+    </Suspense>
+  );
+}
+
+function Routes() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => getStoredTheme());
   useSandboxKeyBridge();
