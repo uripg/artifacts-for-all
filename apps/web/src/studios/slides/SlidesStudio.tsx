@@ -675,18 +675,11 @@ function SlideStage({
 
       {selectedEl && onOpenComments && (
         <div
-          className="pointer-events-none absolute z-30"
-          style={
-            selectedEl.y < 12
-              ? { left: '50%', top: '10px', transform: 'translateX(-50%)' }
-              : {
-                  left: `${Math.min(82, Math.max(18, selectedEl.x + selectedEl.w / 2))}%`,
-                  top: `${Math.max(2, selectedEl.y - 8)}%`,
-                  transform: 'translateX(-50%)',
-                }
-          }
+          // Full width, so on a narrow slide the bar wraps inside it instead of being clipped at both edges.
+          className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-1.5"
+          style={{ top: selectedEl.y < 12 ? '10px' : `${Math.max(2, selectedEl.y - 8)}%` }}
         >
-          <SelectionActionBar className="afa-slides-selection-actions">
+          <SelectionActionBar className="afa-slides-selection-actions max-w-full flex-wrap justify-center">
             <SelectionActionButton
               icon={<MessageSquare className="size-3 text-primary" />}
               label="Comment"
