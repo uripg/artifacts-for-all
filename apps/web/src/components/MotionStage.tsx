@@ -37,9 +37,9 @@ export function MotionStage({ index, onLoop, className }: { index: number; onLoo
 const SCENE_LABELS = [
   'Artifacts are great, vendor lock-in is not: any coding agent, fully open source, efficiency first',
   'Claude Code, Codex, Cursor, OpenCode and Antigravity all make the same Pokki link; the code is MIT licensed and self-hostable',
-  'On a canvas of 1,000 children an agent asks what it is for 46 tokens, while a Claude artifact is one page to read whole',
-  'The same 40-step document as HTML and as Markdown: 774 estimated tokens against 653, and every pokki reads as Markdown',
-  'Changing one line takes a 28-token patch in Pokki, against reading back and resending the whole page',
+  'On a canvas of 1,000 children an agent asks what it is for 46 tokens, while a Claude artifact has no search and takes 142,268 tokens to read',
+  'The same 40-step document as HTML and as Markdown: 834 tokens against 653, and every pokki reads as Markdown',
+  'Changing one line takes a 29-token patch in Pokki, against 275 for the artifact edit tool',
   'Ten kinds of live page against one HTML page',
   'A private link from one command, shared without leaving Pokki, and edits that appear live',
 ];

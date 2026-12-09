@@ -39,7 +39,7 @@ const WHY = [
     label: '02 · EFFICIENCY, DEEP CANVASES',
     scene: 2,
     title: 'A canvas 1,000 pages deep, still cheap to read',
-    text: 'An agent asks a 1,000-child canvas what it is for 46 tokens, searches it for 497, and never reads past a token budget. A Claude artifact is one HTML page that has to be read whole.',
+    text: 'An agent asks a 1,000-child canvas what it is for 46 tokens, searches it for 497, and never reads past a token budget. A Claude artifact is one page with no search: the same 1,000 sections took 142,268 tokens to read, in six reads.',
   },
   {
     label: '03 · EFFICIENCY, MARKDOWN',
@@ -50,8 +50,8 @@ const WHY = [
   {
     label: '04 · EFFICIENCY, TOKEN SAVINGS',
     scene: 4,
-    title: 'Change one line for 28 tokens',
-    text: 'pokki patch swaps a line without resending the page. Reading back and resending the same 40-step page as HTML is about 28 times that.',
+    title: 'Change one line for 29 tokens',
+    text: 'pokki patch swaps a line and answers in one line. The same edit with the artifact tools costs 275 tokens, about 9 times as much, because the version record comes back with it.',
   },
   {
     label: '05 · MORE OPTIONS',
@@ -217,8 +217,8 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             </div>
           ))}
           <p className="font-mono text-[12px] leading-5 text-muted-foreground">
-            Pokki figures are measured on a local dev server on 2026-12-08 (tokens ≈ bytes ÷ 4). Claude artifact figures are
-            estimates by the same rule.
+            Both sides measured on 2026-12-09: the call plus its answer, tokens ≈ bytes ÷ 4, median of 5 runs. The canvas of 1,000
+            children ran on a local dev server. Method and limits: docs/vs-claude-artifacts.md. Wall-clock time is about the same.
           </p>
         </section>
 

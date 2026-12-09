@@ -2,7 +2,7 @@ import type { SceneSpec } from './engine';
 
 // Five product scenes, 16:9, laid out in cqw (1cqw = 1% of the stage width, so the stage is 100 x 56.25).
 // Pokki figures are measured (scripts/bench-tokens.mjs, scripts/bench-scale.mjs; tokens ~ bytes / 4).
-// Claude artifact figures are estimates by the same rule, and every scene says so.
+// Claude artifact figures were measured the same way through the artifact tools on 2026-12-09 (docs/vs-claude-artifacts.md).
 const P = (x: number, y: number, w: number, h?: number) => 'left:' + x + 'cqw;top:' + y + 'cqw;width:' + w + 'cqw;' + (h === undefined ? '' : 'height:' + h + 'cqw;');
 const A = (st: string, inner = '', cls = '', attrs = '') => '<div class="a ' + cls + '" style="' + st + '" ' + attrs + '>' + inner + '</div>';
 const win = (st: string, title: string, body: string, attrs = '') =>
@@ -18,8 +18,11 @@ const count = (st: string, from: number, to: number, value: number, cls: string)
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 const TK_MD = 653;
-const TK_HTML = 774;
-const RATIO = 28;
+const TK_HTML = 834;
+const TK_EDIT = 29; // pokki patch, with its answer
+const TK_EDIT_CLAUDE = 275; // edit_version, with its answer
+const RATIO = Math.round(TK_EDIT_CLAUDE / TK_EDIT);
+const TK_PAGE_CLAUDE = 142268; // a 1,000-section page, read in six parts
 
 
 const hk = (st: string, inner: string, at: number, until?: number, cls = '') =>
@@ -37,7 +40,7 @@ const manifesto: SceneSpec = {
     hk(P(3.5, 17, 93), 'Fully <em>open source</em>.', 8.8, 11.4) +
     A(P(3.5, 31, 93), '<span class="tag lime">MIT licensed</span> <span class="tag">self-host it</span> <span class="tag">github.com/uripg/artifacts-for-all</span>', '', 'data-at="9.7" data-until="11.4" data-fx="rise"') +
     hk(P(3.5, 17, 93), '<em>Efficiency</em> first.', 11.2, 13.4) +
-    A(P(3.5, 31, 93), '<span class="tag lime">28 tokens</span> <span class="tag">to change a line</span> <span class="tag lime">46 tokens</span> <span class="tag">to ask a 1,000-page canvas what it is</span>', '', 'data-at="12" data-until="13.4" data-fx="rise"') +
+    A(P(3.5, 31, 93), '<span class="tag lime">' + TK_EDIT + ' tokens</span> <span class="tag">to change a line</span> <span class="tag lime">46 tokens</span> <span class="tag">to ask a 1,000-page canvas what it is</span>', '', 'data-at="12" data-until="13.4" data-fx="rise"') +
     ['Artifacts are great. <em>Lock-in isn\'t.</em>', 'Any coding agent.', 'Fully open source.', '<em>Efficiency</em> first.']
       .map((t, i) => hk(P(3.5, 12 + i * 8.6, 93), t, 13.2 + i * 0.25, undefined, 'sm')).join('') +
     A(P(3.5, 48, 60), '<span class="tag lime">pokki.me</span>', '', 'data-at="14"'),
@@ -72,14 +75,14 @@ const deep: SceneSpec = {
     head('02', 'DEEP CANVASES', 'A canvas <em>1,000 pages</em> deep.') +
     win(P(3.5, 17, 42, 32), 'Claude artifact · one HTML page',
       A('left:2cqw;top:5.5cqw;right:2cqw;height:10.5cqw;', '', 'dots', 'data-prog="0.4,3.6"') +
-      count('left:2cqw;top:17.4cqw;font-size:5.4cqw;color:#b4b8bf;', 0.4, 4.6, 1000000, '') +
-      A('left:2cqw;top:24.6cqw;', 'tokens to read it all (est.)', 'vs', 'data-at="1"') +
-      A('left:2cqw;top:27.6cqw;', 'Past ~1 MiB a page is read in parts', 'vs', 'data-at="4.8"')) +
+      count('left:2cqw;top:17.4cqw;font-size:5.4cqw;color:#b4b8bf;', 0.4, 4.6, TK_PAGE_CLAUDE, '') +
+      A('left:2cqw;top:24.6cqw;', 'tokens to read it all', 'vs', 'data-at="1"') +
+      A('left:2cqw;top:27.6cqw;', 'Six reads of about 25,000 tokens each', 'vs', 'data-at="4.8"')) +
     win(P(50.5, 17, 46, 32), 'Pokki · agent', '<div class="term" style="font-size:1.35cqw;line-height:1.5;padding:1.4cqw 1.6cqw;">' +
       [['pokki get 4dab9184 --card', '46', 0.5, 1.5], ['pokki search 4dab9184 "invoice disputes"', '497', 2.0, 3.6], ['pokki changes 4dab9184 --since 3014', '112', 4.0, 5.3], ['pokki get 4dab9184', '4,150', 5.7, 6.5]]
         .map(([c, k, at, kat]) => '<div class="ln sp" style="height:3.8cqw;"><span>' + PS + typed(String(c), Number(at), 34) + '</span><span class="tok" data-at="' + kat + '" data-fx="pop">' + k + ' tok</span></div>').join('') +
       '</div>' + A('left:1.6cqw;right:1.6cqw;bottom:1.6cqw;', 'Always under a token budget', 'tag lime', 'data-at="7.4" style="justify-content:center;"')) +
-    FOOT('Pokki: measured on 1,000 children (tokens ≈ bytes ÷ 4). Claude artifact: estimate, all inside one page.'),
+    FOOT('Both measured (tokens ≈ bytes ÷ 4). Claude artifact: one page of 1,000 sections, no search. Pokki: a canvas of 1,000 pokkis, local server.'),
 };
 
 const code = (lines: string[], at: number, step: number) => lines.map((l, i) => '<div data-at="' + (at + i * step) + '" data-fx="fade">' + l + '</div>').join('');
@@ -95,7 +98,7 @@ const markdown: SceneSpec = {
         '&lt;body&gt;&lt;h1&gt;Launch plan&lt;/h1&gt;&lt;ul&gt;', '&lt;li&gt;Step 1: confirm the owner…&lt;/li&gt;', '&lt;li&gt;Step 2: confirm the owner…&lt;/li&gt;', '&lt;li&gt;Step 3: confirm the owner…&lt;/li&gt;', '… 37 more items', '&lt;/ul&gt;&lt;p&gt;Status: draft&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;',
       ], 0.4, 0.3) + '</div>' +
       count('right:2cqw;bottom:1.6cqw;font-size:4.2cqw;color:#b4b8bf;', 3.2, 5, TK_HTML, '') +
-      A('left:2cqw;bottom:2cqw;', 'tokens (est.)', 'vs', 'data-at="3.4"')) +
+      A('left:2cqw;bottom:2cqw;', 'tokens in the file', 'vs', 'data-at="3.4"')) +
     win(P(50.5, 17, 46, 29), 'pokki.me/p/3f2b8a52.md',
       '<div class="code" style="color:#cfd3d9">' + code([
         '<span class="g"># Launch plan</span>', '', '- Step 1: confirm the owner…', '- Step 2: confirm the owner…', '- Step 3: confirm the owner…', '… 37 more items', '', 'Status: draft',
@@ -103,7 +106,7 @@ const markdown: SceneSpec = {
       count('right:2cqw;bottom:1.6cqw;font-size:4.2cqw;', 3.2, 5, TK_MD, 'lime') +
       A('left:2cqw;bottom:2cqw;', 'tokens, same 40 steps', 'vs', 'data-at="3.4"')) +
     A(P(3.5, 47.2, 93), '<span class="tag lime">curl pokki.me/p/&lt;id&gt;.md</span> <span class="tag">stable {#addresses} on every part</span>', '', 'data-at="6"') +
-    FOOT('Unstyled page, before any CSS: a styled artifact is larger. Claude artifact: estimate (tokens ≈ bytes ÷ 4).'),
+    FOOT('Both measured as file size (tokens ≈ bytes ÷ 4). Unstyled page, before any CSS: a styled artifact is larger.'),
 };
 
 const edit: SceneSpec = {
@@ -111,23 +114,23 @@ const edit: SceneSpec = {
   duration: 10,
   poster: 9,
   html:
-    head('04', 'TOKEN SAVINGS', 'Change one line. <em>28 tokens</em>.') +
+    head('04', 'TOKEN SAVINGS', 'Change one line. <em>' + TK_EDIT + ' tokens</em>.') +
     win(P(3.5, 17, 44, 31), 'Claude artifact · edit the page',
       '<div class="doc" style="gap:0.4cqw;padding:1cqw 1.2cqw">' +
-      ['Read the page back', 'Send the change'].map((s, i) => '<div class="row" data-at="' + (0.5 + i * 1.6) + '" data-fx="fade">' + s + '</div>').join('') + '</div>' +
-      count('left:2cqw;top:13cqw;font-size:6.4cqw;color:#b4b8bf;', 0.8, 3.2, TK_HTML, '') +
-      A('left:2cqw;top:21.4cqw;', 'tokens, the page alone (est.)', 'vs', 'data-at="1.4"') +
+      ['Send the old and new text', 'Get the version record back'].map((s, i) => '<div class="row" data-at="' + (0.5 + i * 1.6) + '" data-fx="fade">' + s + '</div>').join('') + '</div>' +
+      count('left:2cqw;top:13cqw;font-size:6.4cqw;color:#b4b8bf;', 0.8, 3.2, TK_EDIT_CLAUDE, '') +
+      A('left:2cqw;top:21.4cqw;', 'tokens, edit_version', 'vs', 'data-at="1.4"') +
       A('left:2cqw;right:2cqw;bottom:2.4cqw;', '<b data-prog="0.8,3.2" style="--w:100"></b>', 'bar2')) +
     win(P(52.5, 17, 44, 31), 'Pokki · terminal',
       '<div class="term" style="font-size:1.4cqw;line-height:1.55;padding:1.4cqw 1.6cqw;">' +
       '<div class="ln">' + PS + typed('pokki patch 3f2b8a52 \\', 3.6, 30) + '</div>' +
       '<div class="ln">&nbsp;&nbsp;&nbsp;' + typed('--find "Sept 12" --replace "Sept 19"', 4.6, 30) + '</div>' +
       '<div class="ln" data-at="5.9" data-fx="fade"><span class="ok">✓</span> v13</div></div>' +
-      A('left:2cqw;top:13cqw;font-size:6.4cqw;', '28', 'num lime', 'data-at="6" data-fx="pop"') +
+      A('left:2cqw;top:13cqw;font-size:6.4cqw;', String(TK_EDIT), 'num lime', 'data-at="6" data-fx="pop"') +
       A('left:2cqw;top:21.4cqw;', 'tokens, the whole round trip', 'vs', 'data-at="6.2"') +
-      A('left:2cqw;right:2cqw;bottom:2.4cqw;', '<b data-prog="6,6.6" style="--w:' + (28 / TK_HTML * 100).toFixed(2) + '"></b>', 'bar2 lime')) +
+      A('left:2cqw;right:2cqw;bottom:2.4cqw;', '<b data-prog="6,6.6" style="--w:' + (TK_EDIT / TK_EDIT_CLAUDE * 100).toFixed(2) + '"></b>', 'bar2 lime')) +
     A('right:3.5cqw;top:12.4cqw;', '<span class="tag lime">~' + RATIO + '× fewer tokens</span>', '', 'data-at="7.2" data-fx="pop"') +
-    FOOT('Pokki: measured, median of 5 runs. Claude artifact: estimate for the same 40-step page (tokens ≈ bytes ÷ 4).'),
+    FOOT('Both measured on 2026-12-09, median of 5 runs, the call plus its answer (tokens ≈ bytes ÷ 4). Claude artifact: edit_version.'),
 };
 
 const KINDS: Array<[string, string, string]> = [
@@ -192,9 +195,9 @@ export const SCENES: SceneSpec[] = [manifesto, openness, deep, markdown, edit, o
 export const SCENE_INFO: Array<{ id: string; label: string; line: string }> = [
   { id: 'manifesto', label: 'The pitch', line: 'Artifacts are great. Vendor lock-in is not. Any coding agent, fully open source, efficiency first.' },
   { id: 'openness', label: 'No lock-in', line: 'Claude Code, Codex, Cursor, OpenCode and Antigravity all make the same link. MIT licensed, and you can host it yourself.' },
-  { id: 'deep', label: 'Deep canvases', line: 'On a 1,000-child canvas an agent asks what it is for 46 tokens. One HTML page has to be read whole.' },
+  { id: 'deep', label: 'Deep canvases', line: 'On a 1,000-child canvas an agent asks what it is for 46 tokens. A one-page artifact has no search: 142,268 tokens to read 1,000 sections.' },
   { id: 'markdown', label: 'Markdown', line: 'Every pokki reads as Markdown at /p/<id>.md, with stable addresses and comments quoted in place.' },
-  { id: 'edit', label: 'Token savings', line: 'A patch is a one-line find and replace: 28 tokens, measured. Editing a page means reading it back first.' },
+  { id: 'edit', label: 'Token savings', line: 'A patch is a one-line find and replace: 29 tokens, against 275 for the artifact edit tool, both measured.' },
   { id: 'options', label: 'More options', line: 'Ten kinds of page, each with its own editor, against one HTML page.' },
   { id: 'share', label: 'Sharing', line: 'A private link made by the same command, and edits that show up for everyone as they happen.' },
 ];
