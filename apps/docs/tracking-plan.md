@@ -43,6 +43,8 @@ callers, `anonymous`), `plan` when signed in, and `$geoip_disable: true`.
 | `pokki_edited` | A write through the API (ops, patch, kind helpers, canvas) | `via` |
 | `pokki_deleted` / `pokki_version_restored` | Delete, restore | |
 | `pokki_moved_to_workspace` | Moved into a workspace | |
+| `pokki_listing_changed` / `pokki_remixed` | Explore listing or description changed; a listed pokki copied | |
+| `handle_claimed` | A handle is claimed or changed (the handle itself is never sent) | |
 | `comment_posted` / `comment_updated` | Comment or reply; edit or resolve | |
 | `suggestion_created` / `suggestion_decided` | Suggested edit; accept or reject | `decision` |
 | `ask_sent` / `ask_answered` / `ask_settings_changed` | Ask the agent; agent replies | |

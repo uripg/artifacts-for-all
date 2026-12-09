@@ -10,6 +10,7 @@ const CliAuthPage = lazy(() => import('./pages/CliAuthPage.js').then((m) => ({ d
 const DashboardPage = lazy(() => import('./pages/DashboardPage.js').then((m) => ({ default: m.DashboardPage })));
 const SignInPage = lazy(() => import('./pages/SignInPage.js').then((m) => ({ default: m.SignInPage })));
 const OAuthConsentPage = lazy(() => import('./pages/OAuthConsentPage.js').then((m) => ({ default: m.OAuthConsentPage })));
+const ExplorePage = lazy(() => import('./pages/ExplorePage.js').then((m) => ({ default: m.ExplorePage })));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage.js').then((m) => ({ default: m.PrivacyPage })));
 
 export function App() {
@@ -71,6 +72,15 @@ function Routes() {
 
   if (pathname === '/privacy' || pathname === '/privacy/') {
     return <PrivacyPage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
+  }
+
+  if (pathname === '/explore' || pathname === '/explore/') {
+    return <ExplorePage theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
+  }
+
+  const profileMatch = /^\/u\/@?([a-z0-9][a-z0-9_-]{2,19})\/?$/i.exec(pathname);
+  if (profileMatch) {
+    return <ExplorePage key={profileMatch[1]} profile={profileMatch[1]!.toLowerCase()} theme={theme} onToggleTheme={toggleTheme} onNavigate={navigate} />;
   }
 
   if (pathname === '/sign-in' || pathname === '/sign-in/') {

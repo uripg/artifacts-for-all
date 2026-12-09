@@ -474,6 +474,50 @@ export const removeGrant = (id: string, email: string) =>
 export const setRequireSignIn = (id: string, requireSignIn: boolean) =>
   accessFetch(id, '/settings', { method: 'PUT', body: JSON.stringify({ requireSignIn }) });
 
+export type Listing = 'public' | 'workspace' | null;
+export interface ListingSettings {
+  listed: Listing;
+  description: string | null;
+  workspaceId: string | null;
+  requireSignIn: boolean;
+  owner: boolean;
+}
+export const getListing = (id: string) => wsFetch<ListingSettings>(`/artifacts/${id}/listing`);
+export const setListing = (id: string, body: { listed?: Listing; description?: string | null }) =>
+  wsFetch<ListingSettings>(`/artifacts/${id}/listing`, { method: 'PUT', body });
+
+export interface ExplorePokki {
+  id: string;
+  type: ArtifactType;
+  title: string;
+  description: string | null;
+  version: number;
+  listedAt: number;
+  author: string | null;
+  authorImage: string | null;
+  authorHandle: string | null;
+  remixes: number;
+  featured: boolean;
+  url: string;
+}
+export interface ExploreProfile {
+  handle: string;
+  name: string;
+  image: string | null;
+  listed: number;
+  remixes: number;
+}
+export const getProfile = (handle: string) => wsFetch<ExploreProfile>(`/profiles/${encodeURIComponent(handle)}`);
+export const listExplore = (opts: { workspace?: string; q?: string; by?: string; kind?: string; sort?: 'popular' | ''; featured?: '1' | ''; before?: number }) => {
+  const query = new URLSearchParams(Object.entries(opts).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
+  return wsFetch<{ pokkis: ExplorePokki[]; next: number | null }>(`/explore?${query}`);
+};
+/** Your own copy of a listed pokki; resolves the link that opens it for editing. */
+export const remixPokki = (id: string) =>
+  wsFetch<{ editUrl: string }>(`/artifacts/${id}/remix`, { method: 'POST', body: {} }).then((d) => d.editUrl);
+export const claimHandle = (handle: string) =>
+  wsFetch<{ handle: string }>('/me/handle', { method: 'PUT', body: { handle } }).then((d) => d.handle);
+
 export async function rotateEditSecret(id: string): Promise<{ editSecret: string; editUrl: string }> {
   const res = await fetch(`/api/v1/artifacts/${id}/secrets/rotate`, {
     method: 'POST',

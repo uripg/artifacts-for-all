@@ -1,0 +1,43 @@
+{
+  "exit": 0,
+  "stdout": [
+    "ok remixed 3f2b9c1d-0000-4000-8000-000000000002 http://127.0.0.1:<PORT>/p/3f2b9c1d-0000-4000-8000-000000000002",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "POST /api/v1/artifacts/3f2b8a52-0000-4000-8000-000000000001/remix",
+      "  authorization: Bearer tok_valid",
+      "  content-type: application/json",
+      "  body: {\"workspaceId\":null}"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"accessToken\": \"tok_valid\",",
+        "  \"user\": {",
+        "    \"id\": \"usr_1\",",
+        "    \"email\": \"uri@example.com\",",
+        "    \"name\": \"Uri Tester\",",
+        "    \"plan\": \"pro\"",
+        "  },",
+        "  \"tokens\": {",
+        "    \"3f2b9c1d-0000-4000-8000-000000000002\": {",
+        "      \"writeToken\": \"pk_remix\",",
+        "      \"editSecret\": \"sec_remix\"",
+        "    }",
+        "  }",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 ## Privacy by default
 
-- Pokkis are private: unguessable UUID links, `noindex`, no public gallery or search.
+- Pokkis are private: unguessable UUID links and `noindex`. Nothing is on [Explore](./sharing-and-access.md#explore) unless its owner lists it; a listed pokki shows its title, description, and the lister's name, handle and avatar.
 - The edit secret lives in the URL fragment (`#edit=…`), which browsers do not send to servers or logs.
 - Write tokens and edit secrets are stored hashed.
 - Sign-in-only pokkis check a verified email for every read; their sandbox HTML uses short-lived signed render tokens.

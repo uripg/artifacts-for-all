@@ -2,7 +2,7 @@
 
 ## Pokki
 
-A **pokki** is one live page with a link: `https://pokki.me/p/<id>`. Its id is an unguessable UUID. Each pokki is a single SQLite-backed Durable Object on Cloudflare, so everyone looking at it shares one live state: edits, comments, presence and version history. Pokkis are private by default (unguessable links, `noindex`, no public gallery).
+A **pokki** is one live page with a link: `https://pokki.me/p/<id>`. Its id is an unguessable UUID. Each pokki is a single SQLite-backed Durable Object on Cloudflare, so everyone looking at it shares one live state: edits, comments, presence and version history. Pokkis are private by default (unguessable links, `noindex`); an owner can list one on [Explore](./sharing-and-access.md#explore).
 
 ## Kinds
 

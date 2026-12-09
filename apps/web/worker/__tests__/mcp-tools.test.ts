@@ -99,6 +99,23 @@ describe('MCP tools (T-058)', () => {
     expect((await olga('say', { id: doc.id, thread: '#a1', body: 'Done' })).text).toBe('ok said #a1');
   });
 
+  it('explore, listing and remix', async () => {
+    const { doc, as } = await setup();
+    const olga = as('u-owner');
+    const otto = as('u-other');
+    expect((await olga('explore', {})).text).toBe('(nothing listed)');
+    expect((await otto('remix', { id: doc.id })).isError).toBe(true); // not listed
+    expect((await otto('listing', { id: doc.id, listed: 'public' })).isError).toBe(true); // not theirs
+    expect((await as('u-owner', ['pokki:read'])('listing', { id: doc.id, listed: 'public' })).isError).toBe(true);
+    expect((await olga('listing', { id: doc.id, listed: 'public', description: 'The plan' })).text).toBe(`ok ${doc.id.slice(0, 8)} explore: public — The plan`);
+    expect((await otto('explore', { q: 'plan' })).text).toBe(`${doc.id} [doc] Test — The plan · Olga`);
+    const copy = await otto('remix', { id: doc.id });
+    expect(copy.text).toMatch(/^remixed https:\/\/pokki\.test\/p\/[0-9a-f-]{36} \(id /);
+    expect((await otto('get', { id: copy.text.match(/id ([0-9a-f-]{36})/)![1]! })).text).toContain('Ship on Friday.');
+    expect((await otto('explore', { popular: true })).text).toContain('· 1 remixed');
+    expect((await olga('listing', { id: doc.id, listed: 'off' })).text).toBe(`ok ${doc.id.slice(0, 8)} explore: not listed — The plan`);
+  });
+
   it('no access and read-only grants are refused', async () => {
     const { doc, as, d1 } = await setup();
     const otto = as('u-other');

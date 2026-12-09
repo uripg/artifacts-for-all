@@ -29,6 +29,8 @@ export function requiredLevel(method: string, path: string): AccessRole {
   if (/\/kv$/.test(path) && (m === 'PUT' || m === 'DELETE')) return 'commenter';
   // AI inside a page is used by whoever views it (the owner pays; credits and opt-in still apply).
   if (/\/ai$/.test(path) && m === 'POST') return 'viewer';
+  // A remix copies what the caller can already read into a pokki of their own.
+  if (/\/remix$/.test(path) && m === 'POST') return 'viewer';
   return 'editor';
 }
 

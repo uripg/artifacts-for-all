@@ -13,6 +13,7 @@ interface UserRow {
   email: string;
   name: string;
   image: string | null;
+  handle?: string | null;
   provider_id?: string | null;
   plan: string;
   plan_product_id?: string | null;
@@ -37,6 +38,7 @@ function mapUserRow(row: UserRow): UserProfile {
     currentPeriodEnd: row.current_period_end,
     createdAt: Number(row.created_at),
     guest: row.email.endsWith(GUEST_EMAIL_SUFFIX),
+    handle: row.handle ?? null,
   };
 }
 

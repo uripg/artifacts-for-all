@@ -304,6 +304,16 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <a
+              href="/explore"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/explore');
+              }}
+              className="px-2 text-[14px] font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Explore
+            </a>
             <a href="https://docs.pokki.me" target="_blank" rel="noreferrer" className="px-2 text-[14px] font-semibold text-muted-foreground hover:text-foreground">Docs</a>
             <Button size="lg" onClick={() => setNewOpen(true)}>New Pokki</Button>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -323,6 +333,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="flex flex-col gap-0.5">
                     <span className="text-[14px] font-semibold text-foreground">{user.name}</span>
+                    {user.handle && <span className="font-mono text-[12px] font-normal text-muted-foreground">@{user.handle}</span>}
                     <span className="font-mono text-[12px] font-normal text-muted-foreground">{user.email}</span>
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>

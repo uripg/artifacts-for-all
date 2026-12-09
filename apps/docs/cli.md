@@ -154,6 +154,10 @@ See [Review loop](./agents/review-loop.md) for the full protocol and its trust r
 ```sh
 pokki access <id> [--require-sign-in on|off] [--ai on|off] [--uploads on|off] [--editors-may-ask on|off]
                   [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
+pokki access <id> --explore public|workspace|off [--description "<text>"]   # list on Explore
+pokki explore ["<words>"] [--by <handle>] [--kind <kind>] [--featured] [--popular] [--workspace <id|name>] [--json]  # listed pokkis, one line each
+pokki remix <id> [--workspace <id|name>] [--json]                           # your own copy of a listed pokki
+pokki handle [<name>]                          # show or claim your @handle
 pokki rotate <id> [--yes]                      # new edit link; the old one stops working
 pokki delete <id> [--yes]                      # asks for the title at a terminal
 pokki webhook set <id> --url <https-url> | remove <id> | show <id>

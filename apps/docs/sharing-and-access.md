@@ -1,6 +1,6 @@
 # Sharing and access
 
-Pokkis are **private by default**: unguessable UUID links, `noindex`, no public gallery. There is no way to browse other people's pokkis.
+Pokkis are **private by default**: unguessable UUID links and `noindex`. Nobody can browse your pokkis unless you list one on [Explore](#explore).
 
 ## The three kinds of link
 
@@ -36,6 +36,36 @@ No email is sent; tell the person the link. They sign in with the granted addres
 | owner | all, plus share, rotate, webhooks, delete |
 
 Comment authors and roles are set by the server from how the request authenticated, never from the request body. Sign-in-only pokkis render their HTML with short-lived HMAC render tokens, and their WebSockets cannot be promoted to editor by an in-band secret.
+
+## Explore
+
+[pokki.me/explore](https://pokki.me/explore) shows pokkis their owners chose to list. Each card has the title, a description, and who listed it. Anyone can open a listed pokki, and anyone signed in can **remix** it: a copy of its current content in a new pokki they own.
+
+```sh
+pokki access <id> --explore public --description "Launch checklist with owners and dates"
+pokki access <id> --explore workspace     # only members of its workspace see it, on their Explore page
+pokki access <id> --explore off           # take it off Explore
+pokki explore "launch" [--by <handle>] [--kind doc] [--popular] [--featured] [--workspace <id|name>]   # one line per listed pokki
+pokki remix <id>                          # your own copy; its write token is saved like a created one's
+```
+
+| Listed for | Who finds it | Who may list it |
+| --- | --- | --- |
+| `public` | Everyone, signed in or not | The owner, and only while the pokki opens by link (not sign-in-only) |
+| `workspace` | Members of the pokki's workspace | The owner or an editor |
+
+The page filters by kind, orders by newest or most remixed, and shows each card's remix count. **Featured** picks sit on top; whoever runs the instance chooses them (see the [HTTP API](./http-api.md)) and can take a listing down. From an MCP client, use the `explore`, `remix` and `listing` [tools](./mcp.md).
+
+Listing never widens access: turning on require sign-in, or moving a pokki out of its workspace, takes it off the matching page. A remix starts private and unlisted. Uploaded files and the sub-pokkis of a canvas are not copied; the remix points at the original's. Guests cannot list; sign in first.
+
+### Handles
+
+Claim a handle to list under `@you` instead of your account name, and to get a profile page at `pokki.me/u/<handle>` with everything you listed publicly. Handles are unique, 3 to 20 characters (`a-z`, `0-9`, `_`, `-`), and you can change yours; the old one becomes free.
+
+```sh
+pokki handle            # show yours
+pokki handle ana        # claim or change it
+```
 
 ## Other owner settings
 

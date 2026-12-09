@@ -385,7 +385,10 @@ pub fn home_screen(version: &str, user: Option<(&str, &str)>, kinds: &[&str]) ->
             "TALK",
             "listen <id>   say <id> --thread <a7>   reply   watch   webhook",
         ),
-        group("SHARE", "access   rotate   delete"),
+        group(
+            "SHARE",
+            "access   explore   remix   handle   rotate   delete",
+        ),
         String::new(),
         format!("  {}", m(&format!("{} kinds", kinds.len()))),
         format!(

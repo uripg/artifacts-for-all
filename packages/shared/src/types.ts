@@ -1220,6 +1220,21 @@ export const CreateArtifactRequestSchema = z.object({
 });
 export type CreateArtifactRequest = z.infer<typeof CreateArtifactRequestSchema>;
 
+// Explore: where a pokki is listed (null takes it off) and the description shown on its card.
+export const ListingRequestSchema = z.object({
+  listed: z.enum(['public', 'workspace']).nullable().optional(),
+  description: z.string().trim().max(280).nullable().optional(),
+});
+export type Listing = 'public' | 'workspace' | null;
+
+// A handle (@name): lowercase, unique per person, never a name that reads as Pokki itself.
+const RESERVED_HANDLES = ['admin', 'pokki', 'explore', 'support', 'help', 'official', 'staff', 'team', 'root', 'system'];
+export const HANDLE_RULE = 'A handle is 3 to 20 characters: a-z, 0-9, _ or -, starting with a letter or a digit';
+export const HandleSchema = z
+  .string()
+  .transform((h) => h.trim().replace(/^@/, '').toLowerCase())
+  .refine((h) => /^[a-z0-9][a-z0-9_-]{2,19}$/.test(h) && !RESERVED_HANDLES.includes(h), HANDLE_RULE);
+
 export const UpdateArtifactRequestSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   summary: z.string().trim().min(1).max(200).optional(),
@@ -1499,6 +1514,7 @@ export interface UserProfile {
   currentPeriodEnd: number | null;
   createdAt: number;
   guest: boolean; // an unclaimed CLI guest, not a signed-in account
+  handle?: string | null; // the @name they claimed, shown on Explore
 }
 
 export interface AccountUsage {

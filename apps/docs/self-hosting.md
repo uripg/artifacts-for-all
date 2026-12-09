@@ -37,6 +37,7 @@ Pull, run new D1 migrations (`wrangler d1 migrations apply … --remote`), then 
 | --- | --- | --- |
 | `APP_ORIGIN`, `SANDBOX_ORIGIN` | `wrangler.jsonc` vars | The app and the sandbox origins |
 | `BETTER_AUTH_SECRET` | secret | Session signing |
+| `ADMIN_TOKEN` | secret, optional | Operator calls (`X-Admin-Token`): feature or take down [Explore](./sharing-and-access.md#explore) listings |
 | Google/GitHub/Cloudflare client id + secret | secrets | Sign-in providers |
 | Polar secrets, `POLAR_SERVER` | secrets / vars | Billing (optional) |
 | `POSTHOG_KEY`, `SENTRY_DSN` | vars | Analytics (optional) |

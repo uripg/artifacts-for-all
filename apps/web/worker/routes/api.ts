@@ -11,6 +11,10 @@ import { opsPayloadError,
   CanvasUpsertNodeRequestSchema,
   CanvasUpsertPageRequestSchema,
   CreateArtifactRequestSchema,
+  ListingRequestSchema,
+  HandleSchema,
+  HANDLE_RULE,
+  type Listing,
   CreateCommentRequestSchema,
   CreateSuggestionRequestSchema,
   DesignLinkSchema,
@@ -467,12 +471,30 @@ const noGuests: MiddlewareHandler<{ Bindings: Env }> = async (c, next) =>
 apiRouter.use('/workspaces', noGuests);
 apiRouter.use('/workspaces/*', noGuests);
 apiRouter.use('/artifacts/:id/workspace', noGuests);
+apiRouter.use('/artifacts/:id/listing', noGuests); // a guest has no name to list under
 
 // Public writes are throttled; owners and editors signed in through the API are not.
 const publicWriteLimit = (scope: string) =>
   rateLimit('PUBLIC_WRITE_LIMITER', scope, async (c) =>
     roleAllows((await resolveAccess(c.env, c.req.raw, c.req.param('id') ?? '')).role, 'editor'),
   );
+
+// Claim or change your handle (@name): unique, shown as the author of what you list on Explore.
+apiRouter.use('/me/handle', noGuests);
+apiRouter.put('/me/handle', async (c) => {
+  const auth = await resolveAuthUserCached(c.req.raw, c.env);
+  if (!auth) return c.json({ error: 'Sign in required.' }, 401);
+  const body = (await c.req.json().catch(() => null)) as { handle?: unknown } | null;
+  const parsed = HandleSchema.safeParse(body?.handle);
+  if (!parsed.success) return c.json({ error: HANDLE_RULE }, 400);
+  try {
+    await c.env.DB.prepare('UPDATE user SET handle = ? WHERE id = ?').bind(parsed.data, auth.user.id).run();
+  } catch (err) {
+    if (!String(err).includes('UNIQUE')) throw err;
+    return c.json({ error: `@${parsed.data} is taken`, code: 'HANDLE_TAKEN' }, 409);
+  }
+  return c.json({ handle: parsed.data });
+});
 
 apiRouter.get('/me/pokkis', async (c) => {
   const auth = await resolveAuthUser(c.req.raw, c.env);
@@ -644,7 +666,9 @@ apiRouter.delete('/types/:name', async (c) => {
   return c.json({ ok: true });
 });
 
-apiRouter.post('/artifacts', async (c) => {
+apiRouter.post('/artifacts', async (c) => createArtifact(c, await c.req.json().catch(() => null)));
+
+async function createArtifact(c: Context<{ Bindings: Env }>, rawBody: unknown) {
   const auth = await resolveAuthUser(c.req.raw, c.env);
   if (!auth) {
     return c.json(
@@ -653,7 +677,6 @@ apiRouter.post('/artifacts', async (c) => {
     );
   }
 
-  const rawBody = await c.req.json().catch(() => null);
   const parsed = CreateArtifactRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
     return c.json({ error: 'Invalid request body', details: parsed.error.flatten() }, 400);
@@ -746,7 +769,7 @@ apiRouter.post('/artifacts', async (c) => {
     },
     201,
   );
-});
+}
 
 const markdown = (text: string, status = 200) =>
   new Response(text, { status, headers: { 'Content-Type': 'text/markdown; charset=utf-8', Vary: 'Accept' } });
@@ -1250,6 +1273,134 @@ apiRouter.get('/workspaces/:wid/pokkis', async (c) => {
       url: `${appOrigin}/p/${p.id}`,
     })),
   });
+});
+
+// Explore: pokkis listed by their owner, with a description, for everyone ('public') or for the pokki's
+// workspace. Listing never widens access: the public page shows only pokkis that open by link.
+const EXPLORE_PAGE = 48;
+apiRouter.get('/explore', async (c) => {
+  const wid = c.req.query('workspace');
+  if (wid !== undefined) {
+    const auth = await resolveAuthUserCached(c.req.raw, c.env);
+    if (!auth || !isValidUuid(wid) || !(await workspaceRole(c.env, wid, auth.user.id))) {
+      return c.json({ error: 'Not a member of this workspace' }, 403);
+    }
+  }
+  const q = (c.req.query('q') ?? '').trim().toLowerCase().slice(0, 80);
+  const before = Number(c.req.query('before')) || 0;
+  const featured = c.req.query('featured') === '1';
+  const popular = c.req.query('sort') === 'popular';
+  const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  // shortcut: a substring scan over listed pokkis, move to the FTS index when Explore holds thousands.
+  const rows = await c.env.DB.prepare(
+    `SELECT p.id, p.type, p.title, p.description, p.version, p.listed_at, u.name AS author, u.image AS author_image, u.handle AS author_handle, p.remixes, p.featured_at
+     FROM pokkis p LEFT JOIN user u ON u.id = p.listed_by
+     WHERE ${LIVE_SQL} AND ${wid ? 'p.listed IS NOT NULL AND p.workspace_id = ?1' : "p.listed = 'public' AND p.require_sign_in = 0 AND ?1 = ''"}
+       AND (?2 = '' OR instr(lower(p.title || ' ' || COALESCE(p.description, '')), ?2) > 0)
+       AND (?3 = 0 OR p.listed_at < ?3) AND (?4 = '' OR u.handle = ?4) AND (?5 = '' OR p.type = ?5)
+       ${featured ? 'AND p.featured_at IS NOT NULL' : ''}
+     ORDER BY ${featured ? 'p.featured_at DESC,' : popular ? 'p.remixes DESC,' : ''} p.listed_at DESC LIMIT ${EXPLORE_PAGE}`,
+  )
+    .bind(wid ?? '', q, before, (c.req.query('by') ?? '').replace(/^@/, '').toLowerCase(), c.req.query('kind') ?? '')
+    .all<{ id: string; type: string; title: string; description: string | null; version: number; listed_at: number; author: string | null; author_image: string | null; author_handle: string | null; remixes: number; featured_at: number | null }>();
+  const list = rows.results ?? [];
+  return c.json({
+    pokkis: list.map((p) => ({
+      id: p.id,
+      type: p.type,
+      title: p.title,
+      description: p.description,
+      version: p.version,
+      listedAt: p.listed_at,
+      author: p.author,
+      authorImage: p.author_image,
+      authorHandle: p.author_handle,
+      remixes: p.remixes,
+      featured: p.featured_at !== null,
+      url: `${appOrigin}/p/${p.id}`,
+    })),
+    // Only the newest-first order pages by time; featured and most-remixed are one page of the top ones.
+    next: !featured && !popular && list.length === EXPLORE_PAGE ? list[list.length - 1]!.listed_at : null,
+  });
+});
+
+// A person's public profile: who is behind a handle, and what they have on the public Explore page.
+apiRouter.get('/profiles/:handle', async (c) => {
+  const row = await c.env.DB.prepare(
+    `SELECT u.handle, u.name, u.image,
+       (SELECT COUNT(*) FROM pokkis p WHERE p.listed_by = u.id AND p.listed = 'public' AND p.require_sign_in = 0 AND ${LIVE_SQL}) AS listed,
+       (SELECT COALESCE(SUM(p.remixes), 0) FROM pokkis p WHERE p.listed_by = u.id AND p.listed = 'public' AND p.require_sign_in = 0 AND ${LIVE_SQL}) AS remixes
+     FROM user u WHERE u.handle = ?`,
+  )
+    .bind(c.req.param('handle').replace(/^@/, '').toLowerCase())
+    .first<{ handle: string; name: string; image: string | null; listed: number; remixes: number }>();
+  return row ? c.json(row) : c.json({ error: 'No such handle' }, 404);
+});
+
+// Where a pokki is listed and its description. Editors may describe it and list it for its workspace;
+// only the owner lists it publicly, and only while it opens by link.
+apiRouter.on(['GET', 'PUT'], '/artifacts/:id/listing', async (c) => {
+  const id = c.req.param('id');
+  const access = isValidUuid(id) ? await resolveAccess(c.env, c.req.raw, id) : null;
+  if (!access || !roleAllows(access.role, 'editor')) {
+    return c.json({ error: 'Only the owner or an editor can list this Pokki' }, 403);
+  }
+  const row = (await c.env.DB.prepare('SELECT listed, description, listed_at, listed_by, workspace_id, require_sign_in FROM pokkis WHERE id = ?')
+    .bind(id)
+    .first<{ listed: Listing; description: string | null; listed_at: number | null; listed_by: string | null; workspace_id: string | null; require_sign_in: number }>())!;
+  if (c.req.method === 'PUT') {
+    const parsed = ListingRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Provide { listed?: 'public' | 'workspace' | null, description?: string (up to 280) | null }" }, 400);
+    const { listed, description } = parsed.data;
+    if (listed === 'public' && access.role !== 'owner') return c.json({ error: 'Only the owner can list a Pokki publicly' }, 403);
+    if (listed === 'public' && Number(row.require_sign_in) === 1) {
+      return c.json({ error: 'This Pokki requires sign-in, so it cannot be listed publicly. Turn that off first, or list it for its workspace.' }, 409);
+    }
+    if (listed === 'workspace' && !row.workspace_id) return c.json({ error: 'This Pokki is not in a workspace' }, 409);
+    if (description !== undefined) row.description = description || null;
+    if (listed !== undefined && listed !== row.listed) {
+      row.listed = listed;
+      row.listed_at = listed ? Date.now() : null;
+      row.listed_by = listed ? (await resolveAuthUserCached(c.req.raw, c.env))!.user.id : null;
+    }
+    await c.env.DB.prepare('UPDATE pokkis SET listed = ?, description = ?, listed_at = ?, listed_by = ? WHERE id = ?')
+      .bind(row.listed, row.description, row.listed_at, row.listed_by, id)
+      .run();
+  }
+  return c.json({
+    listed: row.listed,
+    description: row.description,
+    workspaceId: row.workspace_id,
+    requireSignIn: Number(row.require_sign_in) === 1,
+    owner: access.role === 'owner',
+  });
+});
+
+// Your own copy of a listed pokki: its current content in a new pokki you own (same limits as creating one).
+// shortcut: uploaded files and a canvas's sub-pokkis are not copied, the copy points at the original's; copy them when remixes of those kinds matter.
+apiRouter.post('/artifacts/:id/remix', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  const row = stub
+    ? await c.env.DB.prepare(`SELECT p.type, p.title, p.listed FROM pokkis p WHERE p.id = ? AND ${LIVE_SQL}`)
+        .bind(id)
+        .first<{ type: string; title: string; listed: Listing }>()
+    : null;
+  if (!stub || !row?.listed) return c.json({ error: 'Only Pokkis listed on Explore can be remixed' }, 403);
+  // No caller headers: the copy holds what any viewer sees, never more.
+  const res = await forwardToDo(stub, '/get', 'GET', new Headers());
+  if (!res.ok) return res;
+  const source = (await res.json()) as { data?: unknown };
+  const body = (await c.req.json().catch(() => null)) as { workspaceId?: unknown } | null;
+  const made = await createArtifact(c, { type: row.type, title: row.title, data: source.data, workspaceId: body?.workspaceId ?? undefined, message: 'Remixed from Explore' });
+  if (made.status === 201) {
+    const copy = (await made.clone().json()) as { id: string };
+    await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE pokkis SET remixes = remixes + 1 WHERE id = ?').bind(id),
+      c.env.DB.prepare('UPDATE pokkis SET remixed_from = ? WHERE id = ?').bind(id, copy.id),
+    ]);
+  }
+  return made;
 });
 
 // Move a pokki into a workspace (it then needs sign-in and uses the pooled limits) or back out.
@@ -1802,11 +1953,30 @@ apiRouter.post('/artifacts/:id/suggestions/:sid/:action{accept|reject}', async (
 // One-off maintenance: rebuild the D1 mirrors (edges, card, search index) for existing pokkis,
 // 100 per call. Writes no change-feed events.
 // Off unless ADMIN_TOKEN is set; callers page with ?after=<id> until next is null.
-apiRouter.post('/internal/backfill-edges', async (c) => {
+async function isAdmin(c: Context<{ Bindings: Env }>): Promise<boolean> {
   const token = c.req.header('X-Admin-Token');
-  if (!c.env.ADMIN_TOKEN || !token) return c.json({ error: 'Not found' }, 404);
+  if (!c.env.ADMIN_TOKEN || !token) return false;
   const [a, b] = await Promise.all([sha256Hex(token), sha256Hex(c.env.ADMIN_TOKEN)]);
-  if (!timingSafeEqualHex(a, b)) return c.json({ error: 'Not found' }, 404);
+  return timingSafeEqualHex(a, b);
+}
+
+// Curating Explore (off unless ADMIN_TOKEN is set): feature a publicly listed pokki, or take any pokki off Explore.
+apiRouter.put('/internal/explore/:id', async (c) => {
+  if (!(await isAdmin(c))) return c.json({ error: 'Not found' }, 404);
+  const body = (await c.req.json().catch(() => null)) as { featured?: unknown; unlist?: unknown } | null;
+  if (typeof body?.featured !== 'boolean' && body?.unlist !== true) return c.json({ error: 'Provide { featured?: boolean, unlist?: true }' }, 400);
+  const res = await c.env.DB.prepare(
+    body.unlist === true
+      ? 'UPDATE pokkis SET listed = NULL, listed_at = NULL, listed_by = NULL, featured_at = NULL WHERE id = ?1'
+      : "UPDATE pokkis SET featured_at = ?2 WHERE id = ?1 AND listed = 'public'",
+  )
+    .bind(...(body.unlist === true ? [c.req.param('id')] : [c.req.param('id'), body.featured ? Date.now() : null]))
+    .run();
+  return res.meta.changes ? c.json({ ok: true }) : c.json({ error: 'No such publicly listed Pokki' }, 404);
+});
+
+apiRouter.post('/internal/backfill-edges', async (c) => {
+  if (!(await isAdmin(c))) return c.json({ error: 'Not found' }, 404);
   const after = c.req.query('after') ?? '';
   const rows = await c.env.DB.prepare(
     'SELECT id FROM pokkis WHERE deleted_at IS NULL AND id > ? ORDER BY id LIMIT 100',

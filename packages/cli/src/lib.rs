@@ -71,6 +71,10 @@ Usage:
   pokki live-secret set <id> <datasetId> [--header Authorization]   (secret on stdin; dataset "live": {"url": ...})
   pokki live-secret remove <id> <datasetId>
   pokki access <id> [--require-sign-in on|off] [--ai on|off] [--uploads on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>]
+  pokki access <id> --explore public|workspace|off [--description "what it is"]   (list it on Explore: for everyone, or for its workspace)
+  pokki explore ["<words>"] [--by <handle>] [--kind <kind>] [--featured] [--popular] [--workspace <id|name>] [--json]   (listed pokkis, one line each; no sign-in for the public ones)
+  pokki remix <id> [--workspace <id|name>] [--json]   (your own copy of a listed pokki)
+  pokki handle [<name>]   (show or claim your @handle, shown on what you list)
   pokki rotate <id> [--yes]      (owner: new edit link, old one stops working)
   pokki delete <id> [--yes]      (asks for the title at a terminal; agents must pass --yes, after asking the user)
   pokki upload <id> <filePath> [--add-node] [--title <title>] [--page <pageId>] [--x N] [--y N]

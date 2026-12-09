@@ -1,0 +1,29 @@
+{
+  "exit": 0,
+  "stdout": [
+    "3f2b8a52-0000-4000-8000-000000000001 [doc] Launch plan — How we ship · @ana · 3 remixed",
+    "5bee7000-0000-4000-8000-000000000004 [sheet] Budget · Bo",
+    ""
+  ],
+  "stderr": [
+    ""
+  ],
+  "requests": [
+    [
+      "GET /api/v1/explore"
+    ]
+  ],
+  "files": [
+    {
+      "path": "~/.config/pokki/config.json",
+      "mode": "600",
+      "text": [
+        "{",
+        "  \"url\": \"http://127.0.0.1:<PORT>\",",
+        "  \"tokens\": {}",
+        "}",
+        ""
+      ]
+    }
+  ]
+}

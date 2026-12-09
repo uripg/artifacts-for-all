@@ -86,6 +86,9 @@ pub async fn run(
         "live-secret" => live_secret(cfg, subcmd, rest).await?,
         "webhook" => webhook(cfg, subcmd, rest).await?,
         "access" => access(cfg, subcmd, rest).await?,
+        "explore" => explore(cfg, &all).await?,
+        "remix" => remix(cfg, subcmd, rest).await?,
+        "handle" => handle(cfg, subcmd).await?,
         "types" => types(cfg, subcmd, rest).await?,
         "rotate" => {
             let id = subcmd.ok_or("Usage: pokki rotate <id> [--yes]")?;
@@ -907,7 +910,7 @@ async fn webhook(cfg: &Config, subcmd: Option<&str>, rest: &[String]) -> Result<
 }
 
 async fn access(cfg: &Config, subcmd: Option<&str>, rest: &[String]) -> Result<()> {
-    let id = subcmd.ok_or("Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>] [--editors-may-ask on|off]")?;
+    let id = subcmd.ok_or("Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>] [--editors-may-ask on|off] [--explore public|workspace|off] [--description <text>]")?;
     let flags = parse_flags(rest).flags;
     let base = format!("{}/api/v1/artifacts/{id}/access", cfg.url);
     let h = json_auth(cfg)?;
@@ -936,6 +939,31 @@ async fn access(cfg: &Config, subcmd: Option<&str>, rest: &[String]) -> Result<(
     }
     if let Some(on) = on_off("ai")? {
         put_setting("aiEnabled", on).await?;
+    }
+    // Explore: where the pokki is listed, and the description on its card (an empty one clears it).
+    let mut listing = Map::new();
+    match flag("explore") {
+        None => {}
+        Some("off") => drop(listing.insert("listed".into(), Value::Null)),
+        Some(v @ ("public" | "workspace")) => drop(listing.insert("listed".into(), json!(v))),
+        Some(_) => return Err(CliError::new("--explore takes public, workspace or off")),
+    }
+    if let Some(d) = str_flag(&flags, "description") {
+        listing.insert("description".into(), json!(d));
+    }
+    if !listing.is_empty() {
+        let url = format!("{}/api/v1/artifacts/{id}/listing", cfg.url);
+        let r = api_json(
+            client()
+                .put(url)
+                .headers(h.clone())
+                .body(body(&Value::Object(listing))),
+        )
+        .await?;
+        println!(
+            "Explore: {}",
+            r.data["listed"].as_str().unwrap_or("not listed")
+        );
     }
     if let Some(grant) = flag("grant") {
         let role = flag("role").unwrap_or("viewer");
@@ -993,6 +1021,130 @@ async fn access(cfg: &Config, subcmd: Option<&str>, rest: &[String]) -> Result<(
     if grants.is_empty() {
         println!("  (no grants)");
     }
+    Ok(())
+}
+
+/// Pokkis listed on Explore: everyone's public ones, or one workspace's with --workspace.
+async fn explore(cfg: &mut Config, args: &[String]) -> Result<()> {
+    let p = parse_flags(args);
+    let flags = p.flags;
+    let mut query = Vec::new();
+    let words = p.positionals.join(" ");
+    if !words.is_empty() {
+        query.push(format!("q={}", encode(&words)));
+    }
+    for key in ["by", "kind"] {
+        if let Some(v) = str_flag(&flags, key).filter(|v| !v.is_empty()) {
+            query.push(format!("{key}={}", encode(v)));
+        }
+    }
+    if has(&flags, "featured") {
+        query.push("featured=1".into());
+    }
+    if has(&flags, "popular") {
+        query.push("sort=popular".into());
+    }
+    if let Some(w) = str_flag(&flags, "workspace").filter(|w| !w.is_empty()) {
+        let id = if is_workspace_id(w) {
+            w.to_string()
+        } else {
+            find_workspace(cfg, w).await?.0
+        };
+        query.push(format!("workspace={id}"));
+    }
+    let mut req = client().get(format!("{}/api/v1/explore?{}", cfg.url, query.join("&")));
+    // The public page needs no sign-in; a workspace's does.
+    if let Some(t) = &cfg.access_token {
+        req = req.header("authorization", format!("Bearer {t}"));
+    }
+    let res = api_json(req).await?;
+    if has(&flags, "json") {
+        emit(&flags, &res.data, "");
+        return Ok(());
+    }
+    let items: &[Value] = res.data["pokkis"].as_array().map_or(&[], |a| a.as_slice());
+    for p in items {
+        let who = match &p["authorHandle"] {
+            h if js::truthy(h) => format!("@{}", js::string(h)),
+            _ => js::string(&p["author"]),
+        };
+        let about = match &p["description"] {
+            d if js::truthy(d) => format!(" — {}", js::string(d)),
+            _ => String::new(),
+        };
+        println!(
+            "{}",
+            crate::flags::collapse_lines(&format!(
+                "{} [{}] {}{about} · {who}{}",
+                js::string(&p["id"]),
+                js::string(&p["type"]),
+                js::string(&p["title"]),
+                match p["remixes"].as_u64() {
+                    Some(n) if n > 0 => format!(" · {n} remixed"),
+                    _ => String::new(),
+                }
+            ))
+        );
+    }
+    if items.is_empty() {
+        println!("(nothing listed)");
+    } else if js::truthy(&res.data["next"]) {
+        println!("(more: narrow the words or pass --by <handle>)");
+    }
+    Ok(())
+}
+
+/// Your own copy of a pokki listed on Explore; its write token is saved like a created one's.
+async fn remix(cfg: &mut Config, subcmd: Option<&str>, rest: &[String]) -> Result<()> {
+    let id = subcmd.ok_or("Usage: pokki remix <id> [--workspace <id|name>] [--json]")?;
+    let flags = parse_flags(rest).flags;
+    let ws = match str_flag(&flags, "workspace").filter(|w| !w.is_empty()) {
+        Some(w) if is_workspace_id(w) => Some(w.to_string()),
+        Some(w) => Some(find_workspace(cfg, w).await?.0),
+        None => None,
+    };
+    let url = format!("{}/api/v1/artifacts/{id}/remix", cfg.url);
+    let d = api_json(
+        client()
+            .post(url)
+            .headers(json_auth(cfg)?)
+            .body(body(&json!({ "workspaceId": ws }))),
+    )
+    .await?
+    .data;
+    let new_id = js::string(&d["id"]);
+    cfg.tokens.insert(
+        new_id.clone(),
+        json!({ "writeToken": js::string(&d["writeToken"]), "editSecret": js::string(&d["editSecret"]) }),
+    );
+    save_config(cfg)?;
+    emit(
+        &flags,
+        &d,
+        &format!("ok remixed {new_id} {}", js::string(&d["url"])),
+    );
+    Ok(())
+}
+
+/// Your @handle, the name on what you list on Explore: show it, or claim or change it.
+async fn handle(cfg: &mut Config, subcmd: Option<&str>) -> Result<()> {
+    let Some(name) = subcmd.filter(|s| !s.starts_with("--")) else {
+        let res = account_get(cfg, "/auth/me").await?;
+        match &res.data["user"]["handle"] {
+            h if js::truthy(h) => println!("@{}", js::string(h)),
+            _ => println!("No handle yet. Claim one with \u{60}pokki handle <name>\u{60}."),
+        }
+        return Ok(());
+    };
+    let url = format!("{}/api/v1/me/handle", cfg.url);
+    let r = api_json(
+        client()
+            .put(url)
+            .headers(json_auth(cfg)?)
+            .body(body(&json!({ "handle": name }))),
+    )
+    .await?;
+    println!("ok handle @{}", js::string(&r.data["handle"]));
     Ok(())
 }
 

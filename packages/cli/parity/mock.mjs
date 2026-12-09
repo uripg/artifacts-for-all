@@ -197,6 +197,19 @@ export async function startMock() {
       ], cursor: 12 }];
     }
 
+    // --- explore, handle ---------------------------------------------------------------------
+    if (m === 'GET' && p === '/api/v1/explore') {
+      if (q.get('workspace') && !signed) return [403, { error: 'Not a member of this workspace' }];
+      return [200, { pokkis: o.noExplore ? [] : [
+        { id: IDS.DOC, type: 'doc', title: 'Launch\nplan', description: 'How we ship', version: 3, listedAt: T0, author: 'Ana', authorImage: null, authorHandle: 'ana', remixes: 3, featured: true, url: origin() + '/p/' + IDS.DOC },
+        { id: IDS.SHEET, type: 'sheet', title: 'Budget', description: null, version: 1, listedAt: T0, author: 'Bo', authorImage: null, authorHandle: null, remixes: 0, featured: false, url: origin() + '/p/' + IDS.SHEET },
+      ], next: null }];
+    }
+    if (m === 'PUT' && p === '/api/v1/me/handle') {
+      if (!signed) return [401, { error: 'Sign in required.' }];
+      return body.handle === 'taken' ? [409, { error: '@taken is taken', code: 'HANDLE_TAKEN' }] : [200, { handle: String(body.handle).toLowerCase() }];
+    }
+
     // --- design-system tokens.css (the --pin check) -----------------------------------------
     r = p.match(/^\/ds\/([^/]+)\/tokens\.css$/);
     if (r && m === 'GET') return q.get('v') && Number(q.get('v')) > 3 ? [404, 'no such version'] : [200, ':root{}', 'text/css'];
@@ -289,6 +302,8 @@ export async function startMock() {
       case 'POST /asks/settings': return needOwner() ?? [200, { editorsMayAsk: body.editorsMayAsk }];
       case 'GET /access': return needOwner() ?? [200, { requireSignIn: true, aiEnabled: false, viewerUploads: true, grants: o.noGrants ? [] : [{ email: 'ana@example.com', role: 'editor' }, { email: 'bo@example.com', role: 'viewer' }] }];
       case 'POST /access': case 'DELETE /access': case 'PUT /access/settings': return needOwner() ?? [200, { ok: true }];
+      case 'PUT /listing': return needOwner() ?? [200, { listed: body.listed ?? null, description: body.description ?? null, workspaceId: null, requireSignIn: false, owner: true }];
+      case 'POST /remix': return signed ? [201, { id: IDS.DOC2, url: origin() + '/p/' + IDS.DOC2, editUrl: origin() + '/p/' + IDS.DOC2 + '#edit=sec_remix', writeToken: 'pk_remix', editSecret: 'sec_remix', expiresAt: null }] : [401, { error: 'Sign in required. Run `pokki login` in your terminal or sign in on the web.' }];
       case 'GET /webhook': return needOwner() ?? [200, { url: st.webhook }];
       case 'PUT /webhook': return needOwner() ?? [200, { url: body.url, secret: 'whsec_123' }];
       case 'DELETE /webhook': return needOwner() ?? [200, { ok: true }];

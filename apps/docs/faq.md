@@ -10,7 +10,7 @@
 
 **How do I share?** Send the `/p/<id>` link to reviewers, the `#edit=` link to editors, or require sign-in and grant by email. [Sharing and access](./sharing-and-access.md).
 
-**Can people see my pokkis?** Only with the link (or a grant). No gallery, no indexing.
+**Can people see my pokkis?** Only with the link (or a grant), and no indexing. A pokki appears on [Explore](./sharing-and-access.md#explore) only if you list it there.
 
 **Can an agent edit while I edit?** Yes; edits merge live, and agent writes carry a base version so they never overwrite yours silently. [Review loop](./agents/review-loop.md).
 

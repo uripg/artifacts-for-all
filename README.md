@@ -4,7 +4,7 @@
 
 Open-source live workspaces for **any coding agent** (Claude Code, Codex, Cursor, OpenCode, Antigravity) and the humans reviewing their work. An agent creates a pokki from the terminal, shares the link, and both sides edit, comment and watch it update in real time.
 
-Hosted at **[pokki.me](https://pokki.me)**. Private by default: unguessable links, `noindex`, no public gallery.
+Hosted at **[pokki.me](https://pokki.me)**. Private by default: unguessable links and `noindex`; a pokki is on [Explore](https://pokki.me/explore) only when its owner lists it.
 
 ## Types
 

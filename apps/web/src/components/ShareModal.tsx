@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { rotateEditSecret } from '../lib/api.js';
 import { AccessSection } from './AccessSection.js';
+import { ExploreSection } from './ExploreSection.js';
 
 interface ShareModalProps {
   artifactId: string;
@@ -139,6 +140,7 @@ export function ShareModal({
           )}
 
           {canEdit && <AccessSection artifactId={artifactId} />}
+          {canEdit && <ExploreSection artifactId={artifactId} />}
 
           <Card size="sm">
             <CardHeader className="flex flex-row items-center justify-between gap-2">

@@ -20,6 +20,9 @@ Disconnect any time from Claude, or from **Connected apps** on your Pokki dashbo
 | `edit` | `id`, `ops[]`, `base?` | Structured edits (`set insert remove move`…). A stale `base` is refused with what changed |
 | `patch` | `id`, `find`, `replace`, `all?`, `file?`, `base?`, `suggest?` | Exact find and replace; `suggest` proposes a change in a doc instead |
 | `comments` | `id`, `action` (`list reply resolve`), `commentId?`, `body?`, `unresolved?` | Read and answer review comments |
+| `explore` | `q?`, `by?`, `kind?`, `workspace?`, `featured?`, `popular?` | Pokkis listed on [Explore](./sharing-and-access.md#explore), one line each |
+| `remix` | `id`, `workspace?` | Your own copy of a listed pokki |
+| `listing` | `id`, `listed?` (`public workspace off`), `description?` | Show or change where a pokki is listed and its card description |
 | `listen` | `id`, `since?`, `wait?` (0 to 50 s, default 50) | Wait for an ask or comment |
 | `say` | `id`, `thread`, `body` | Answer an ask in its thread |
 

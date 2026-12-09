@@ -4,7 +4,7 @@
     ""
   ],
   "stderr": [
-    "Error: Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>] [--editors-may-ask on|off]",
+    "Error: Usage: pokki access <id> [--require-sign-in on|off] [--grant <email> --role viewer|commenter|editor] [--revoke <email>] [--editors-may-ask on|off] [--explore public|workspace|off] [--description <text>]",
     ""
   ],
   "requests": [],
