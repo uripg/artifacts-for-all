@@ -579,6 +579,56 @@ apiRouter.get('/artifacts/:id/preview.svg', async (c) => {
   return new Response(svg, { headers: { ...headers, ETag: tag } });
 });
 
+// The Explore miniature and link-preview image of a publicly listed pokki: a real screenshot of its page, taken
+// by Cloudflare's browser (BROWSER binding) and kept in R2. Everything else, or no binding, gets the drawn preview.
+const THUMB_RETRY_MS = 10 * 60_000;
+/** Bump when the capture changes, so stored screenshots are taken again. */
+const THUMB_REV = '3';
+const thumbTag = (version: number) => `${THUMB_REV}-${version}`;
+async function captureThumb(env: Env, id: string, version: number): Promise<void> {
+  if (!env.BROWSER) return;
+  // One attempt per pokki per 10 minutes, whatever the outcome: a busy or broken page cannot run up browser time.
+  const tryKey = `thumbs/${id}.try`;
+  const last = await env.MEDIA_BUCKET.head(tryKey);
+  if (last && Date.now() - last.uploaded.getTime() < THUMB_RETRY_MS) return;
+  await env.MEDIA_BUCKET.put(tryKey, '');
+  const res = await env.BROWSER.quickAction('screenshot', {
+    url: `${env.APP_ORIGIN}/p/${id}?embed=1`,
+    viewport: { width: 1280, height: 800 },
+    screenshotOptions: { type: 'jpeg', quality: 70 },
+    gotoOptions: { waitUntil: 'networkidle2', timeout: 20_000 },
+    // The page marks itself once the pokki is on screen (ArtifactPage); then a beat for frames, fonts and charts.
+    waitForSelector: { selector: '[data-pokki-ready]', timeout: 15_000 },
+    waitForTimeout: 1500,
+    // The picture is the pokki, not the editor around it.
+    addStyleTag: [{ content: '[data-chrome]{display:none!important}' }],
+  });
+  if (!res.ok) throw new Error(`screenshot answered ${res.status}`);
+  await env.MEDIA_BUCKET.put(`thumbs/${id}.jpg`, await res.arrayBuffer(), { customMetadata: { version: thumbTag(version) } });
+}
+const thumbLater = (c: Context<{ Bindings: Env }>, id: string, version: number) =>
+  c.executionCtx.waitUntil(captureThumb(c.env, id, version).catch((err: unknown) => console.error('thumb capture failed', err)));
+
+apiRouter.get('/artifacts/:id/thumb', async (c) => {
+  const id = c.req.param('id');
+  const row = isValidUuid(id) && c.env.DB
+    ? await c.env.DB.prepare(`SELECT p.version, p.listed, p.require_sign_in FROM pokkis p WHERE p.id = ? AND ${LIVE_SQL}`)
+        .bind(id)
+        .first<{ version: number; listed: Listing; require_sign_in: number }>()
+    : null;
+  if (!row) return c.text('Not found', 404);
+  const drawn = () => new Response(null, { status: 302, headers: { Location: `/api/v1/artifacts/${id}/preview.svg?v=${row.version}`, 'Cache-Control': 'no-store' } });
+  if (!c.env.BROWSER || row.listed !== 'public' || Number(row.require_sign_in) === 1) return drawn();
+  const hit = await c.env.MEDIA_BUCKET.get(`thumbs/${id}.jpg`);
+  const fresh = hit?.customMetadata?.version === thumbTag(row.version);
+  // An older screenshot is still shown while the new one is taken.
+  if (!fresh) thumbLater(c, id, row.version);
+  if (!hit) return drawn();
+  return new Response(hit.body, {
+    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': fresh ? 'public, max-age=3600' : 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' },
+  });
+});
+
 // Pokki types: built-ins from code plus the caller's private types.
 apiRouter.get('/types', async (c) => {
   const auth = await resolveAuthUserCached(c.req.raw, c.env);
@@ -1345,9 +1395,9 @@ apiRouter.on(['GET', 'PUT'], '/artifacts/:id/listing', async (c) => {
   if (!access || !roleAllows(access.role, 'editor')) {
     return c.json({ error: 'Only the owner or an editor can list this Pokki' }, 403);
   }
-  const row = (await c.env.DB.prepare('SELECT listed, description, listed_at, listed_by, workspace_id, require_sign_in FROM pokkis WHERE id = ?')
+  const row = (await c.env.DB.prepare('SELECT version, listed, description, listed_at, listed_by, workspace_id, require_sign_in FROM pokkis WHERE id = ?')
     .bind(id)
-    .first<{ listed: Listing; description: string | null; listed_at: number | null; listed_by: string | null; workspace_id: string | null; require_sign_in: number }>())!;
+    .first<{ version: number; listed: Listing; description: string | null; listed_at: number | null; listed_by: string | null; workspace_id: string | null; require_sign_in: number }>())!;
   if (c.req.method === 'PUT') {
     const parsed = ListingRequestSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Provide { listed?: 'public' | 'workspace' | null, description?: string (up to 280) | null }" }, 400);
@@ -1366,6 +1416,10 @@ apiRouter.on(['GET', 'PUT'], '/artifacts/:id/listing', async (c) => {
     await c.env.DB.prepare('UPDATE pokkis SET listed = ?, description = ?, listed_at = ?, listed_by = ? WHERE id = ?')
       .bind(row.listed, row.description, row.listed_at, row.listed_by, id)
       .run();
+    if (c.env.BROWSER) {
+      if (row.listed === 'public') thumbLater(c, id, row.version);
+      else c.executionCtx.waitUntil(c.env.MEDIA_BUCKET.delete([`thumbs/${id}.jpg`, `thumbs/${id}.try`]));
+    }
   }
   return c.json({
     listed: row.listed,

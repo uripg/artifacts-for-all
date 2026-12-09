@@ -155,6 +155,7 @@ describe('worker crypto, origin routing, & Polar webhook verification', () => {
     expect(tags).not.toContain('<script>');
     expect(tags).toContain('content="Doc on Pokki');
     expect(buildOgTags(pokkiOgMeta(null, 'https://pokki.me/'))).toContain('og:title" content="Pokki"');
+    expect(tags).toContain('og:image" content="https://pokki.me/og.jpg"');
   });
 
   it('accepts only public https webhook URLs and signs payloads', async () => {

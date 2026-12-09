@@ -29,7 +29,7 @@ pokki patch <id> --range index.html:L12-L30 --replace "<h1>New</h1>" --base 7
 
 ## Thumbnail
 
-Cards (dashboard, Explore) draw a sketch of the page's headings and buttons. To show your own picture instead, put a 640×400 image in the entry file's `<head>`:
+Dashboard cards draw a sketch of the page's headings and buttons (a publicly listed pokki shows a real screenshot on Explore instead). To show your own picture on the drawn cards, put a 640×400 image in the entry file's `<head>`:
 
 ```html
 <meta name="pokki:thumbnail" content="data:image/jpeg;base64,…">

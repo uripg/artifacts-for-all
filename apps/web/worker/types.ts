@@ -4,6 +4,8 @@ export interface Env {
   // pokki-cli: CLI binaries for /install.sh (keys: latest, v<version>/<file>).
   CLI_BUCKET?: R2Bucket;
   DB: D1Database;
+  // Cloudflare's browser, for real screenshots of publicly listed pokkis; unset: the drawn preview stands in.
+  BROWSER?: { quickAction(action: 'screenshot', options: Record<string, unknown>): Promise<Response> };
   ASSETS: Fetcher;
   PUBLIC_WRITE_LIMITER?: RateLimit;
   KV_LIMITER?: RateLimit;

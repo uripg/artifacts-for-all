@@ -56,6 +56,8 @@ pokki remix <id>                          # your own copy; its write token is sa
 
 The page filters by kind, orders by newest or most remixed, and shows each card's remix count. **Featured** picks sit on top; whoever runs the instance chooses them (see the [HTTP API](./http-api.md)) and can take a listing down. From an MCP client, use the `explore`, `remix` and `listing` [tools](./mcp.md).
 
+A publicly listed pokki gets a real picture: a screenshot of its page, taken when it is listed and again after it changes (at most every 10 minutes). It is the Explore card and the image link previews show (`og:image`). Workspace listings and unlisted pokkis keep the drawn preview and the Pokki brand card.
+
 Listing never widens access: turning on require sign-in, or moving a pokki out of its workspace, takes it off the matching page. A remix starts private and unlisted. Uploaded files and the sub-pokkis of a canvas are not copied; the remix points at the original's. Guests cannot list; sign in first.
 
 ### Handles

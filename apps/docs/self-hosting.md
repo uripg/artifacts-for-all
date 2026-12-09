@@ -42,3 +42,4 @@ Pull, run new D1 migrations (`wrangler d1 migrations apply … --remote`), then 
 | Polar secrets, `POLAR_SERVER` | secrets / vars | Billing (optional) |
 | `POSTHOG_KEY`, `SENTRY_DSN` | vars | Analytics (optional) |
 | `ai` binding | wrangler | In-page AI and previews that use Workers AI |
+| `browser` binding | wrangler, optional | Real screenshots for publicly listed pokkis (Explore cards and link previews), one per pokki version at most every 10 minutes; without it the drawn preview is used |

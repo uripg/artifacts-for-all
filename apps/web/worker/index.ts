@@ -231,9 +231,9 @@ app.all('*', async (c) => {
     const match = reqUrl.pathname.match(/^\/(?:p|a)\/([^/]+)\/?$/);
     const rowLookup =
       match && isValidUuid(match[1]) && c.env.DB
-        ? c.env.DB.prepare('SELECT title, type, require_sign_in FROM pokkis WHERE id = ? AND deleted_at IS NULL')
+        ? c.env.DB.prepare('SELECT title, type, require_sign_in, listed, description FROM pokkis WHERE id = ? AND deleted_at IS NULL')
             .bind(match[1])
-            .first<{ title: string; type: string; require_sign_in: number }>()
+            .first<{ title: string; type: string; require_sign_in: number; listed: string | null; description: string | null }>()
             .catch(() => null)
         : null;
     const assetRes = await c.env.ASSETS.fetch(c.req.raw);
@@ -250,8 +250,10 @@ app.all('*', async (c) => {
 
     const found = await rowLookup;
     // Never leak the title of a sign-in-only pokki into a link preview.
-    const row: { title: string; type: string } | null = found && Number(found.require_sign_in) !== 1 ? found : null;
-    const tags = buildOgTags(pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`));
+    const row = found && Number(found.require_sign_in) !== 1 ? found : null;
+    const tags = buildOgTags(
+      pokkiOgMeta(row, `${reqUrl.origin}${reqUrl.pathname}`, c.env.BROWSER && match ? `${reqUrl.origin}/api/v1/artifacts/${match[1]}/thumb` : undefined),
+    );
     const agent = match && isValidUuid(match[1]) ? agentViewLinks(match[1]) : null;
     const manifest = agent
       ? `<link rel="manifest" href="${reqUrl.pathname.replace(/\/$/, '')}/manifest.webmanifest"><meta name="theme-color" content="#08090a">`

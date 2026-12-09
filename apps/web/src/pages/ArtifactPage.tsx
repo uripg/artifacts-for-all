@@ -862,6 +862,7 @@ export function ArtifactPage({
 
   return (
     <div
+      data-pokki-ready
       className="relative flex h-dvh flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
     >
       {!embed && (

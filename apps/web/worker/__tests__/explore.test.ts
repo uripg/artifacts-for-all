@@ -40,6 +40,45 @@ const call = async (env: object, user: string, method: string, path: string, bod
 const ids = (r: { json: Record<string, any> }) => r.json.pokkis.map((p: { id: string }) => p.id);
 
 describe('explore', () => {
+  it('shows a real screenshot only for a publicly listed pokki', async () => {
+    const { env } = setup();
+    const r2 = new Map<string, { body: unknown; customMetadata?: Record<string, string>; uploaded: Date }>();
+    const shots: string[] = [];
+    const full = {
+      ...env,
+      APP_ORIGIN: 'https://pokki.test',
+      MEDIA_BUCKET: {
+        head: async (k: string) => r2.get(k) ?? null,
+        get: async (k: string) => r2.get(k) ?? null,
+        put: async (k: string, body: unknown, o?: { customMetadata?: Record<string, string> }) => void r2.set(k, { body, customMetadata: o?.customMetadata, uploaded: new Date() }),
+        delete: async (ks: string[]) => ks.forEach((k) => r2.delete(k)),
+      },
+      BROWSER: { quickAction: async (_a: string, o: { url: string }) => (shots.push(o.url), new Response('jpeg')) },
+    };
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void waits.push(p), passThroughOnException() {}, props: {} };
+    const get = () => apiRouter.request(`/artifacts/${P}/thumb`, { headers: { 'x-test-user': 'u1' } }, full, ctx as never);
+    const put = (body: unknown) =>
+      apiRouter.request(`/artifacts/${P}/listing`, { method: 'PUT', headers: { 'x-test-user': 'u1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, full, ctx as never);
+
+    const priv = await get(); // not listed: the drawn preview, and no browser time
+    expect([priv.status, priv.headers.get('Location')]).toEqual([302, `/api/v1/artifacts/${P}/preview.svg?v=1`]);
+    expect(shots).toEqual([]);
+
+    expect((await put({ listed: 'public' })).status).toBe(200);
+    await Promise.all(waits);
+    expect(shots).toEqual([`https://pokki.test/p/${P}?embed=1`]);
+    const shown = await get();
+    expect([shown.status, shown.headers.get('Content-Type'), await shown.text()]).toEqual([200, 'image/jpeg', 'jpeg']);
+    await Promise.all(waits);
+    expect(shots.length).toBe(1); // same version: not taken again
+
+    expect((await put({ listed: null })).status).toBe(200);
+    await Promise.all(waits);
+    expect(r2.size).toBe(0);
+    expect((await get()).status).toBe(302);
+  });
+
   it('lists a pokki publicly only when its owner says so and it opens by link', async () => {
     const { env } = setup();
     expect(ids(await call(env, '', 'GET', '/explore'))).toEqual([]); // private by default

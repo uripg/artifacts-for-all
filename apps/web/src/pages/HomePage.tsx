@@ -376,6 +376,10 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             pokki.me · private by default ·{' '}
             <a href="/privacy" className="underline underline-offset-2 hover:text-foreground">
               privacy
+            </a>{' '}
+            ·{' '}
+            <a href="https://github.com/uripg/artifacts-for-all" className="underline underline-offset-2 hover:text-foreground">
+              github
             </a>
           </span>
         </footer>

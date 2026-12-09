@@ -251,7 +251,7 @@ function ExploreCard({
             </div>
           ) : (
             <img
-              src={`/api/v1/artifacts/${p.id}/preview.svg?v=${p.version}`}
+              src={`/api/v1/artifacts/${p.id}/thumb?v=${p.version}`}
               alt=""
               loading="lazy"
               decoding="async"

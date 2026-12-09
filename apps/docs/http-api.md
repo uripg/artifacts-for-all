@@ -78,6 +78,7 @@ Version history: `GET …/versions`, `POST …/versions/:version/restore`.
 | `GET/PUT …/listing` | [Explore](./sharing-and-access.md#explore) listing: `{ listed?: "public" \| "workspace" \| null, description? (≤280) }` (owner; editors for `workspace`) |
 | `POST …/remix` | Copy a listed pokki into a new one you own (`{ workspaceId? }`); answers like `POST /artifacts` |
 | `GET /explore?q=&by=&kind=&workspace=&before=` | Listed pokkis, newest first (48 per page; `next` is the `before` of the following page). `sort=popular` orders by remixes and `featured=1` shows the featured picks (one page each). No sign-in for the public page; `workspace` needs membership |
+| `GET /artifacts/:id/thumb` | The miniature: a JPEG screenshot for a publicly listed pokki, otherwise a redirect to `preview.svg` |
 | `GET /profiles/:handle` | `{ handle, name, image, listed, remixes }` for a handle's public listings |
 | `PUT /internal/explore/:id` | Operators only (`X-Admin-Token`, off unless `ADMIN_TOKEN` is set): `{ featured: boolean }` features a publicly listed pokki, `{ unlist: true }` takes any pokki off Explore |
 | `PUT /me/handle` | `{ handle }`: claim or change your @handle (409 when taken) |
