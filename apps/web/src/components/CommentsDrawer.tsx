@@ -178,13 +178,21 @@ export function CommentsDrawer({
   const generalCount = comments.length - selectionCount;
   const mentionsMe = (c: ArtifactComment) => Boolean(meId && c.mentions?.some((m) => m.id === meId));
   const mentionCount = comments.filter(mentionsMe).length;
-  const visibleComments = comments.filter((c) => {
+  const matchesFilter = (c: ArtifactComment) => {
     const anchored = hasAnchor(c.anchor);
     if (filter === 'mentions') return mentionsMe(c);
     if (filter === 'selection') return anchored;
     if (filter === 'general') return !anchored;
     return true;
-  });
+  };
+  // Replies sit under their thread (the server allows one level); a thread shows when any of its comments match.
+  const visibleComments = comments
+    .filter((c) => !c.parentId)
+    .flatMap((root) => {
+      const replies = comments.filter((r) => r.parentId === root.id);
+      if (![root, ...replies].some(matchesFilter)) return [];
+      return [{ c: root, reply: false }, ...replies.map((c) => ({ c, reply: true }))];
+    });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,13 +277,13 @@ export function CommentsDrawer({
                 : 'No comments match this filter.'}
             </div>
           ) : (
-            visibleComments.map((c) => {
+            visibleComments.map(({ c, reply }) => {
               const anchored = hasAnchor(c.anchor);
               return (
                 <Card
                   key={c.id}
                   size="sm"
-                  className={cn(c.resolved && 'opacity-65')}
+                  className={cn(c.resolved && 'opacity-65', reply && 'ml-6')}
                 >
                   <CardContent className="flex flex-col gap-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -292,6 +300,7 @@ export function CommentsDrawer({
                           </Badge>
                         )}
                       </span>
+                      {!reply && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -307,9 +316,10 @@ export function CommentsDrawer({
                           <CircleIcon className="text-muted-foreground" />
                         )}
                       </Button>
+                      )}
                     </div>
 
-                    {anchored ? (
+                    {reply ? null : anchored ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <Button
                           type="button"
