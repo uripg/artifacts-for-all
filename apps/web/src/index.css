@@ -268,7 +268,6 @@ body,
   }
 }
 
-/* Toolbars marked data-chrome step aside while the pointer rests (useIdleChrome); moving it brings them back. */
 /* Phones: a studio toolbar is one row that scrolls sideways instead of wrapping into three or four rows. */
 /* Phones, short landscape screens and touch tablets: one row you swipe, so the toolbar never eats the pokki. */
 @media (max-width: 639px), (max-height: 500px), (pointer: coarse) and (max-width: 1279px) {
@@ -300,49 +299,6 @@ body,
 @media (max-height: 500px) {
   [data-u-comp='ribbon-header-menu'] {
     display: none;
-  }
-}
-
-/* Where it can hide, chrome floats over the pokki so showing it never moves the content. Its positioned parent
-   carries --chrome-top (the top bar's height) so studio toolbars sit under the page's top bar. */
-@media (hover: hover) and (pointer: fine) {
-  [data-chrome-pane] {
-    --chrome-top: 3.5rem;
-  }
-  /* A drawer keeps the chrome up, so make room for the top bar instead of covering the drawer's header. */
-  [data-chrome-pane='drawer'] {
-    --chrome-top: 0px;
-    padding-top: 3.5rem;
-  }
-  [data-chrome] {
-    position: absolute;
-    z-index: 30;
-    inset: var(--chrome-top, 0px) 0 auto 0;
-    transition: opacity 160ms ease-out, visibility 160ms;
-  }
-  /* Studios whose content scrolls from the top: the toolbar keeps its place in the layout, below the floating
-     top bar, so the first rows are never covered. In a scroll area it stays pinned while the content passes under. */
-  [data-chrome].chrome-flow {
-    position: sticky;
-    top: var(--chrome-top, 0px);
-    margin-top: var(--chrome-top, 0px);
-  }
-  [data-chrome='side'] {
-    right: auto;
-    bottom: 0;
-  }
-  [data-chrome='bottom'] {
-    top: auto;
-    bottom: 0;
-  }
-}
-[data-chrome-idle] [data-chrome] {
-  opacity: 0;
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-chrome] {
-    transition: none;
   }
 }
 

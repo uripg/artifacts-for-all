@@ -24,7 +24,6 @@ import {
   tokensJson,
 } from '@afa/shared';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
-import { useIdleChrome } from '../lib/useIdleChrome.js';
 import { useUndoHistory } from '../lib/history.js';
 
 // Undo covers every field of every type (view state aside), except doc and sheet: TipTap and
@@ -189,7 +188,6 @@ export function ArtifactPage({
   const [note, setNote] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<'none' | 'comments' | 'history' | 'ask'>('none');
   // Toolbars step aside while the pointer rests, unless a side panel is open.
-  const chromeIdle = useIdleChrome(!embed && drawer === 'none');
   const [mayAsk, setMayAsk] = useState(false);
   const [asks, setAsks] = useState<AskMessage[]>([]);
   const [lastAgentName, setLastAgentName] = useState<string | null>(null);
@@ -864,7 +862,6 @@ export function ArtifactPage({
 
   return (
     <div
-      data-chrome-idle={chromeIdle || undefined}
       className="relative flex h-dvh flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible"
     >
       {!embed && (
@@ -894,7 +891,6 @@ export function ArtifactPage({
       )}
       <div
         className="relative flex min-h-0 flex-1 overflow-hidden print:overflow-visible"
-        data-chrome-pane={embed ? undefined : drawer === 'none' ? '' : 'drawer'}
       >
         <main className="min-w-0 flex-1 print:overflow-visible">
           <PageRuntimeContext.Provider value={runtimeHost}>

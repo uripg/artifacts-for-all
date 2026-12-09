@@ -242,9 +242,8 @@ export function FormStudio({
 
   return (
     <div className="relative flex h-full flex-col bg-background text-foreground">
-      <ScrollArea className="min-h-0 flex-1">
-      {/* Header Toolbar: first in the scroll (chrome-flow), so it never covers the top of the form. */}
-      <div data-chrome className="afa-toolbar chrome-flow sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2">
+      {/* Header Toolbar */}
+      <div data-chrome className="afa-toolbar flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2">
         <div className="flex items-center gap-2">
           <Tabs
             value={tab}
@@ -313,6 +312,7 @@ export function FormStudio({
         )}
       </div>
 
+      <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
           {data.description && (
             <p className="text-sm text-muted-foreground">{data.description}</p>
