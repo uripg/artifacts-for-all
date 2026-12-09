@@ -320,6 +320,13 @@ body,
     inset: var(--chrome-top, 0px) 0 auto 0;
     transition: opacity 160ms ease-out, visibility 160ms;
   }
+  /* Studios whose content scrolls from the top: the toolbar keeps its place in the layout, below the floating
+     top bar, so the first rows are never covered. In a scroll area it stays pinned while the content passes under. */
+  [data-chrome].chrome-flow {
+    position: sticky;
+    top: var(--chrome-top, 0px);
+    margin-top: var(--chrome-top, 0px);
+  }
   [data-chrome='side'] {
     right: auto;
     bottom: 0;

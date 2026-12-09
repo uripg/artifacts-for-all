@@ -562,8 +562,9 @@ export function DashboardStudio({
 
   return (
     <div className="relative flex h-full flex-col bg-background text-foreground">
-      {/* Toolbar & Filters */}
-      <div data-chrome className="afa-toolbar flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-2.5">
+      <ScrollArea className="min-h-0 flex-1">
+      {/* Toolbar & Filters: first in the scroll (chrome-flow), so it never covers the top rows. */}
+      <div data-chrome className="afa-toolbar chrome-flow sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -659,7 +660,6 @@ export function DashboardStudio({
         </div>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex max-w-7xl flex-col gap-5 p-5">
           {data.subtitle && (
             <p className="text-xs text-muted-foreground">{data.subtitle}</p>

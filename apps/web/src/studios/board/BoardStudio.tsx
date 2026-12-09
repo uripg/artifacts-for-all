@@ -610,7 +610,7 @@ export function BoardStudio({
   return (
     <div className="relative flex h-full flex-col bg-background text-foreground">
       {/* Toolbar */}
-      <div data-chrome className="afa-toolbar flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2">
+      <div data-chrome className="afa-toolbar chrome-flow flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             value={[view]}
