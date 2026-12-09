@@ -559,6 +559,11 @@ export class ArtifactDO extends DurableObject<Env> {
     if (this.getMeta('storage_synced') !== '1') this.setMeta('card_synced', '');
     if (this.getMeta('card_synced') === '') this.syncCard();
     if (this.getMeta('edges_synced') === '') this.syncEdges(this.getCurrentState().data);
+    // Docs gained a search node per heading: index the ones saved before that, once.
+    if (this.getMeta('type') === 'doc' && this.getMeta('search_fmt') !== '3') {
+      this.setMeta('search_fmt', '3');
+      this.setMeta('search_dirty', '1');
+    }
     if (this.getMeta('search_dirty') === '1') this.indexSearch();
   }
 

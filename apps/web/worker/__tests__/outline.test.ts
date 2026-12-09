@@ -131,3 +131,19 @@ describe('card stats mirror', () => {
     expect(d1.db.prepare('SELECT summary, summary_version FROM pokkis WHERE id = ?').get(id)).toEqual({ summary: 'What it is', summary_version: 2 });
   });
 });
+
+describe('doc outline', () => {
+  it('lists headings with addresses instead of children', async () => {
+    const d1 = fakeD1(MIGRATIONS);
+    seedOwner(d1);
+    d1.db.prepare("INSERT INTO pokkis (id, owner_id, type, title, edit_secret, created_at, updated_at, require_sign_in, version, open_comments) VALUES (?, 'u1', 'doc', 'Spec', 's', 1, 1, 0, 4, 0)").run(ROOT);
+    const markdown = '# Spec\n\n## Goals\n\nA\n\n## Risks\n\nB';
+    const env = { DB: d1, ARTIFACT_DO: { idFromName: (n: string) => n, get: () => ({ fetch: async () => Response.json({ type: 'doc', title: 'Spec', version: 4, data: { markdown } }) }) } };
+    const { text } = await get(env, 'format=outline');
+    const lines = text.trim().split('\n');
+    expect(lines[0]).toContain(`outline ${ROOT} [doc] Spec`);
+    expect(lines[0]).toContain('3 sections · page 1/1');
+    expect(lines[2]).toMatch(/^  - Goals \{#heading-goals\} · ~\d+ tok$/);
+    expect((await get(env, 'format=outline&filter=risk')).text).toContain('1 section');
+  });
+});

@@ -64,6 +64,14 @@ export function applyTextPatch(
 ): { ok: true; text: string; count: number } | { ok: false; count: number; error: string } {
   if (!find) return { ok: false, count: 0, error: 'find must not be empty' };
   const count = text.split(find).length - 1;
+  // A doc's agent view prints {#heading-…} after each heading; an agent that copies a heading line
+  // keeps the address by mistake, so retry without it (and never write one into the doc).
+  // Long text also carries {#part-N} / {#heading-…-pN} markers on lines of their own.
+  const ADDR = /^\{#(?:part-\d+|heading-[^}\s]+-p\d+)\}\n|[ \t]*\{#heading-[^}\s]+\}/gm;
+  if (count === 0 && find.search(ADDR) >= 0) {
+    const clean = find.replace(ADDR, '');
+    if (clean) return applyTextPatch(text, clean, replace.replace(ADDR, ''), all);
+  }
   if (count === 0) return { ok: false, count, error: 'find text not found' };
   if (count > 1 && !all) {
     return { ok: false, count, error: `find text matches ${count} times; pass --all or a longer --find` };

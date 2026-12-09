@@ -91,7 +91,7 @@ Read with `pokki get <id>` (the header has the version), then edit with `--base 
 Climb only as far as the question needs; each step costs more tokens than the one before.
 
 1. `pokki get <id> --card`: one line (type, title, version, children, open comments, summary).
-2. `pokki get <id> --outline [--depth 2] [--filter "type=doc status=open"]`: the pokkis under a canvas, 50 per page.
+2. `pokki get <id> --outline [--depth 2] [--filter "type=doc status=open"]`: the pokkis under a canvas, 50 per page. On a doc: its headings as a table of contents, each with its `{#heading-…}` address and size (`--depth` is heading levels, `--filter "words"` matches heading text). Long text without headings is cut into `{#part-N}` parts of about 600 tokens, listed the same way.
 3. `pokki search [root] "<words>"`: ranked addresses with snippets, 10 by default.
 4. `pokki get <id> --path <address>` (or `pokki get <id>#<address>`): one part.
 5. `pokki get <id>`: the whole pokki.

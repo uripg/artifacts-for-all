@@ -71,8 +71,143 @@ export function fence(body: string, lang = ''): string {
   return `${f}${lang}\n${body.replace(/\n$/, '')}\n${f}`;
 }
 
+// Every Markdown heading outside a code fence, with a stable {#heading-<slug>} address made from its text
+// (repeats get -2, -3). Docs have no ids of their own, so this is what makes a long doc addressable:
+// pokki get --path, search sections, the outline and comments all use it.
+export interface DocHeading {
+  level: number;
+  text: string;
+  address: string;
+  line: number;
+}
+
+export function docHeadings(markdown: string): DocHeading[] {
+  const lines = markdown.trim().split('\n');
+  const fenceEnd = fenceEnds(lines);
+  const seen = new Map<string, number>();
+  const out: DocHeading[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (fenceEnd[i] !== undefined) {
+      i = fenceEnd[i]! - 1;
+      continue;
+    }
+    const m = lines[i]!.match(/^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/);
+    if (!m) continue;
+    const text = m[2]!.replace(/\s*\{#[^}\s]+\}/g, '').trim();
+    if (!text) continue;
+    const base =
+      text
+        .toLowerCase()
+        .replace(/[`*_~[\]()<>]/g, '')
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48)
+        .replace(/-+$/, '') || 'section';
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    out.push({ level: m[1]!.length, text, address: `heading-${n === 1 ? base : `${base}-${n}`}`, line: i });
+  }
+  return out;
+}
+
+// Long stretches of text without a heading (a whole headless doc, or one big section) are cut into parts at
+// paragraph boundaries, so they can be searched, outlined and read by address too: {#part-2} for text before
+// the first heading, {#heading-risks-p2} inside a section. The first part is the section itself.
+export interface DocPart {
+  address: string;
+  line: number; // the marker goes on its own line just above this one
+  level: number; // heading level of the section it sits in; 0 before the first heading
+  preview: string;
+}
+
+const PART_MIN_SECTION = 3600; // chars; shorter stretches are left whole
+const PART_TARGET = 2400; // chars per part, about 600 tokens
+const PART_MIN_TAIL = 1200; // never leave a sliver as the last part
+
+export function docParts(markdown: string, heads: DocHeading[] = docHeadings(markdown)): DocPart[] {
+  const lines = markdown.trim().split('\n');
+  const fenceEnd = fenceEnds(lines);
+  const parts: DocPart[] = [];
+  const bounds = [-1, ...heads.map((h) => h.line), lines.length];
+  for (let r = 0; r < bounds.length - 1; r++) {
+    const from = bounds[r]! + 1;
+    const to = bounds[r + 1]!;
+    const owner = r === 0 ? null : heads[r - 1]!;
+    const total = lines.slice(from, to).reduce((n, l) => n + l.length + 1, 0);
+    if (total <= PART_MIN_SECTION) continue;
+    let acc = 0;
+    let rest = total;
+    let n = 1;
+    for (let i = from; i < to; i++) {
+      const end = fenceEnd[i] !== undefined && /^`{3,}/.test(lines[i]!) ? fenceEnd[i]! : i + 1;
+      if (i > from && acc >= PART_TARGET && rest >= PART_MIN_TAIL && lines[i - 1]!.trim() === '' && lines[i]!.trim() !== '') {
+        n++;
+        parts.push({
+          address: owner ? `${owner.address}-p${n}` : `part-${n}`,
+          line: i,
+          level: owner ? owner.level : 0,
+          preview: lines[i]!.replace(/^\s*(#{1,6}|[-*>]|\d+\.)\s+/, '').trim().split(/\s+/).slice(0, 8).join(' '),
+        });
+        acc = 0;
+      }
+      for (let k = i; k < end; k++) {
+        acc += lines[k]!.length + 1;
+        rest -= lines[k]!.length + 1;
+      }
+      i = end - 1;
+    }
+  }
+  return parts;
+}
+
 function renderDoc(data: DocData): string {
-  return data.markdown.trim();
+  const lines = data.markdown.trim().split('\n');
+  const heads = docHeadings(data.markdown);
+  const markers = new Map(docParts(data.markdown, heads).map((p) => [p.line, p.address]));
+  const headAt = new Map(heads.map((h) => [h.line, h.address]));
+  return lines
+    .map((l, i) => {
+      const line = headAt.has(i) ? `${l.replace(/[ \t]+$/, '')} {#${headAt.get(i)}}` : l;
+      return markers.has(i) ? `{#${markers.get(i)}}\n${line}` : line;
+    })
+    .join('\n');
+}
+
+// pokki get <doc> --outline: its headings (and the parts of long stretches) as a table of contents, each with
+// the size of what --path returns.
+export function docOutline(markdown: string, opts: { depth?: number; filter?: string; page?: number; pageSize?: number } = {}): string[] {
+  const heads = docHeadings(markdown);
+  const lines = markdown.trim().split('\n');
+  const min = Math.min(...heads.map((h) => h.level), 6);
+  const depth = Math.min(6, Math.max(1, opts.depth ?? 6));
+  const words = (opts.filter ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  type Node = { line: number; level: number; text: string; address: string; part: boolean };
+  const nodes: Node[] = [
+    ...heads.map((h) => ({ line: h.line, level: h.level, text: h.text, address: h.address, part: false })),
+    ...docParts(markdown, heads).map((p) => ({ line: p.line, level: p.level + 1, text: `…${p.preview}`, address: p.address, part: true })),
+  ].sort((a, b) => a.line - b.line);
+  const rows = nodes
+    .map((n, i) => {
+      // A heading covers everything under it; a part runs to the next heading or part.
+      let end = lines.length;
+      for (let j = i + 1; j < nodes.length; j++) {
+        if (n.part ? true : !nodes[j]!.part && nodes[j]!.level <= n.level) {
+          end = nodes[j]!.line;
+          break;
+        }
+      }
+      return { n, tokens: Math.ceil(lines.slice(n.line, end).join('\n').length / 4) };
+    })
+    .filter(({ n }) => (n.part ? n.level : n.level) - min + 1 <= depth && words.every((w) => n.text.toLowerCase().includes(w)));
+  const size = opts.pageSize ?? 50;
+  const page = Math.max(1, opts.page ?? 1);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const shown = rows.slice((page - 1) * size, page * size);
+  return [
+    `${rows.length} section${rows.length === 1 ? '' : 's'} · page ${page}/${pages}`,
+    ...shown.map(({ n, tokens }) => `${'  '.repeat(Math.max(0, n.level - min))}- ${n.text} {#${n.address}} · ~${tokens.toLocaleString('en-US')} tok`),
+    ...(page < pages ? [`… ${rows.length - page * size} more. Next: --page ${page + 1}`] : []),
+  ];
 }
 
 const MAX_GRID_CELLS = 10_000;
@@ -604,7 +739,15 @@ export function agentViewSection(md: string, address: string): string | null {
   if (at <= titleAt) return null;
   const level = lines[at]!.match(/^(#+) /)?.[1]?.length;
   let end: number;
-  if (level) {
+  if (/^\{#[^}\s]+\}$/.test(lines[at]!)) {
+    // A part marker (on its own line): the part runs to the next heading or marker.
+    end = at + 1;
+    while (end < lines.length) {
+      const l = lines[end]!;
+      if (fenceEnd[end] === undefined && (/^#{1,6} /.test(l) || /^\{#[^}\s]+\}$/.test(l))) break;
+      end = fenceEnd[end] ?? end + 1;
+    }
+  } else if (level) {
     end = at + 1;
     while (end < lines.length) {
       const h = lines[end]!.match(/^(#+) /)?.[1]?.length;

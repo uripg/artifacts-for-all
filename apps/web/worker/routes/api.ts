@@ -35,6 +35,7 @@ import { opsPayloadError,
   PatchRequestSchema,
   OpsRequestSchema,
   toAgentMarkdown,
+  docOutline,
   flatLine,
   deriveSummary,
   cardSummary,
@@ -784,7 +785,7 @@ export async function renderAgentView(env: Env, request: Request, id: string): P
   // Rendered once per version and comment/response revision; sign-in-only pokkis are never cached.
   const cache = !access.gated && typeof caches !== 'undefined' ? caches.default : null;
   const cacheKey = new Request(
-    new URL(`/__agent-view/${id}@v${view.version}+${view.viewRev ?? 0}?files=${encodeURIComponent(files?.join(',') ?? '')}`, request.url),
+    new URL(`/__agent-view/a3/${id}@v${view.version}+${view.viewRev ?? 0}?files=${encodeURIComponent(files?.join(',') ?? '')}`, request.url),
   );
   // ?path=<pointer|address>: one part of the view (a pointer resolves to its element's address).
   const path = params.get('path');
@@ -927,9 +928,22 @@ export async function renderOutline(env: Env, request: Request, id: string): Pro
     return markdown(`${cardLine(root, n)}\n`);
   }
 
-  const depth = Math.min(5, Math.max(1, Number(params.get('depth')) || 1));
   const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
   const filter = params.get('filter') ?? '';
+  if (root.type === 'doc') {
+    // A doc has no child pokkis: its outline is its headings, each with the address and size of --path.
+    const stub = getArtifactStub(env, id);
+    const res = stub ? await forwardToDo(stub, '/get', 'GET', await withOwnerHeaders(env, request, id)) : null;
+    if (!res?.ok) return markdown('No such Pokki.\n', 404);
+    const md = ((await res.json()) as ArtifactView).data as { markdown?: string };
+    const depth = Number(params.get('depth')) || undefined;
+    const rows = docOutline(md?.markdown ?? '', { depth, filter, page, pageSize: OUTLINE_PAGE });
+    const next = rows.at(-1)?.startsWith('… ') ? [rows.pop()!.replace(/Next: .*/, `Next: pokki get ${id} --outline${depth ? ` --depth ${depth}` : ''} --page ${page + 1}${filter ? ` --filter "${flatLine(filter)}"` : ''}`)] : [];
+    const head = `outline ${cardLine(root)} · ${rows[0]}`;
+    const body = rows.slice(1);
+    return markdown(`${[head, ...(body.length ? body : [filter ? '(no heading matches the filter)' : '(no headings: read it whole, or edit with patch --find)']), ...next].join('\n')}\n`);
+  }
+  const depth = Math.min(5, Math.max(1, Number(params.get('depth')) || 1));
   const types = filter.match(/type=([\w,-]+)/)?.[1]?.split(',');
   const openOnly = /status=open/.test(filter);
 

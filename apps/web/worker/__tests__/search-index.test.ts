@@ -69,3 +69,36 @@ describe('search index', () => {
     await indexed.settle();
   });
 });
+
+describe('doc search sections', () => {
+  const doc = { markdown: '# Spec\n\nIntro words.\n\n## Renewals\n\nThe quokka vendor renews in March.\n\n## Owners\n\nAna.' };
+  const hits = (d1: ReturnType<typeof fakeD1>, q: string) =>
+    d1.db
+      .prepare(
+        `SELECT n.address FROM pokki_search JOIN search_nodes n ON n.rowid = pokki_search.rowid WHERE pokki_search MATCH ? ORDER BY rank`,
+      )
+      .all(q);
+
+  it('indexes one node per heading, so a hit names the section', async () => {
+    const d1 = fakeD1(MIGRATIONS);
+    const d = await makeDO('doc', doc, { DB: d1 }, undefined, { ownerId: 'u1' });
+    await d.settle();
+    expect(hits(d1, 'quokka')).toEqual([{ address: 'heading-renewals' }]);
+    expect(hits(d1, 'ana')).toEqual([{ address: 'heading-owners' }]);
+  });
+
+  it('re-indexes a doc saved before headings had addresses, once it is opened', async () => {
+    const d1 = fakeD1(MIGRATIONS);
+    const d = await makeDO('doc', doc, { DB: d1 }, undefined, { ownerId: 'u1' });
+    await d.settle();
+    // Back to how an old doc looked: one node, no format marker.
+    d1.db.prepare("DELETE FROM search_nodes WHERE address <> ''").run();
+    d1.db.prepare("UPDATE search_nodes SET body = 'Spec Intro words. The quokka vendor renews in March. Ana.'").run();
+    const sql = (d.instance as unknown as { sql: { exec: (q: string) => unknown } }).sql;
+    sql.exec('DELETE FROM search_hashes'); // an old doc's whole-text hash no longer matches anything
+    sql.exec("DELETE FROM meta WHERE key = 'search_fmt'");
+    await d.get();
+    await d.settle();
+    expect(hits(d1, 'quokka')).toEqual([{ address: 'heading-renewals' }]);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentViewInput, toAgentMarkdown } from '../index.js';
+import { type AgentViewInput, applyTextPatch, agentViewSection, docHeadings, docOutline, docParts, searchSections, toAgentMarkdown } from '../index.js';
 
 const ID = '3f2b8a52-1c4e-4d7a-9b1f-0a2c3d4e5f60';
 
@@ -104,8 +104,9 @@ describe('agent view: doc, sheet, slides, board', () => {
     });
   }
 
-  it('doc is the Markdown itself', () => {
-    expect(toAgentMarkdown(fixtures.doc)).toContain(docMd);
+  it('doc is the Markdown itself, with an address after each heading', () => {
+    const md = toAgentMarkdown(fixtures.doc);
+    expect(md).toContain(docMd.replace('# Launch plan', '# Launch plan {#heading-launch-plan}'));
   });
 
   it('sheet: used range as a table with A1 refs and formulas next to values', () => {
@@ -348,5 +349,101 @@ describe('agent view: sections', () => {
     expect(pointerToAddress(fixtures.board.data, '/cards/c2/title')).toBe('{#card-c2}');
     expect(pointerToAddress(fixtures.board.data, '/cards/1')).toBe('{#card-c2}');
     expect(pointerToAddress(fixtures.board.data, '/defaultView')).toBeNull();
+  });
+});
+
+describe('doc headings are addressable', () => {
+  const md = '# Plan\n\nIntro.\n\n## Risks\n\nA.\n\n### Vendors\n\nB.\n\n## Risks\n\nC.\n\n```sh\n# not a heading\n```\n\n## Ünïcode & *emphasis*\n\nD.';
+
+  it('slugs headings, numbers repeats and skips code fences', () => {
+    expect(docHeadings(md).map((h) => [h.level, h.address])).toEqual([
+      [1, 'heading-plan'],
+      [2, 'heading-risks'],
+      [3, 'heading-vendors'],
+      [2, 'heading-risks-2'],
+      [2, 'heading-ünïcode-emphasis'],
+    ]);
+  });
+
+  it('reads one section by address, with its sub-sections', () => {
+    const view = toAgentMarkdown({ id: ID, type: 'doc', title: 'Plan', version: 1, data: { markdown: md, json: {} } });
+    const part = agentViewSection(view, 'heading-risks')!;
+    expect(part).toContain('## Risks {#heading-risks}');
+    expect(part).toContain('### Vendors');
+    expect(part).not.toContain('C.');
+    expect(agentViewSection(view, 'heading-risks-2')).toContain('C.');
+  });
+
+  it('indexes one search section per heading', () => {
+    const view = toAgentMarkdown({ id: ID, type: 'doc', title: 'Plan', version: 1, data: { markdown: md, json: {} } });
+    const body = view.split('\n---\n')[1]!;
+    const sections = searchSections(body);
+    expect(sections.map((s) => s.address)).toContain('heading-vendors');
+    expect(sections.find((s) => s.address === 'heading-vendors')!.text).toContain('B.');
+  });
+
+  it('outlines headings with their address and size, filtered and paged', () => {
+    const out = docOutline(md);
+    expect(out[0]).toBe('5 sections · page 1/1');
+    expect(out[1]).toMatch(/^- Plan \{#heading-plan\} · ~\d+ tok$/);
+    expect(out[3]).toMatch(/^    - Vendors \{#heading-vendors\}/);
+    expect(docOutline(md, { depth: 2 }).join('\n')).not.toContain('Vendors');
+    expect(docOutline(md, { filter: 'vend' })[0]).toBe('1 section · page 1/1');
+    const long = Array.from({ length: 120 }, (_, i) => `## S${i}\n\nx`).join('\n\n');
+    const p2 = docOutline(long, { page: 2 });
+    expect(p2[0]).toBe('120 sections · page 2/3');
+    expect(p2.at(-1)).toBe('… 20 more. Next: --page 3');
+  });
+
+  it('a patch survives a copied heading address', () => {
+    const r = applyTextPatch('## Risks\n\nA.', '## Risks {#heading-risks}', '## Dangers {#heading-risks}');
+    expect(r).toMatchObject({ ok: true, text: '## Dangers\n\nA.' });
+    expect(applyTextPatch('## Risks', '## Nope {#heading-x}', 'y').ok).toBe(false);
+  });
+});
+
+describe('long text without headings is split into parts', () => {
+  const para = (i: number) => `Paragraph ${i} ${'lorem ipsum dolor sit amet '.repeat(20)}`.trim();
+  const headless = Array.from({ length: 30 }, (_, i) => para(i)).join('\n\n');
+  const view = (markdown: string) => toAgentMarkdown({ id: ID, type: 'doc', title: 'Notes', version: 1, data: { markdown, json: {} } });
+
+  it('adds markers at paragraph boundaries, about 600 tokens apart, and leaves short text alone', () => {
+    const parts = docParts(headless);
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts[0]!.address).toBe('part-2');
+    expect(parts[0]!.preview).toMatch(/^Paragraph \d+ lorem/);
+    expect(view(headless)).toContain('\n\n{#part-2}\nParagraph ');
+    expect(docParts('# A\n\nshort\n\nalso short')).toEqual([]);
+  });
+
+  it('parts inside a heading are named after it, and fences are never split', () => {
+    const md = '## Plan\n\n' + headless + '\n\n```\n' + 'x\n\ny\n'.repeat(900) + '```\n\ntail paragraph ' + 'z '.repeat(700);
+    const parts = docParts(md);
+    expect(parts[0]!.address).toBe('heading-plan-p2');
+    const lines = md.split('\n');
+    for (const p of parts) expect(lines[p.line]!.startsWith('x') || lines[p.line] === 'y').toBe(false);
+  });
+
+  it('reads one part by address, up to the next marker or heading', () => {
+    const v = view(headless + '\n\n## After\n\nend');
+    const part = agentViewSection(v, 'part-2')!;
+    expect(part).toContain('{#part-2}');
+    expect(part).toContain('Paragraph');
+    expect(part).not.toContain('{#part-3}');
+    expect(part).not.toContain('## After');
+    expect(part.length).toBeLessThan(headless.length / 2);
+  });
+
+  it('shows parts in the outline and indexes them for search', () => {
+    const rows = docOutline(headless);
+    expect(rows[0]).toMatch(/^\d+ sections · page 1\/1$/);
+    expect(rows[1]).toMatch(/^- …Paragraph \d+ lorem ipsum dolor sit amet lorem \{#part-2\} · ~\d+ tok$/);
+    const body = view(headless).split('\n---\n')[1]!;
+    expect(searchSections(body).map((s) => s.address)).toContain('part-3');
+  });
+
+  it('a patch that spans a marker still lands', () => {
+    const md = 'one\n\ntwo';
+    expect(applyTextPatch(md, 'one\n\n{#part-2}\ntwo', 'one\n\n{#part-2}\n2')).toMatchObject({ ok: true, text: 'one\n\n2' });
   });
 });
