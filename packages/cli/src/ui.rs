@@ -255,6 +255,24 @@ fn money(cents: f64) -> String {
 }
 
 /// toLocaleString('en-US'): thousands commas, up to 3 decimals.
+/// A plan cap as the account lines print it (no digit grouping): null is unlimited.
+pub fn cap_plain(v: &Value) -> String {
+    if v.is_null() {
+        "unlimited".into()
+    } else {
+        js::string(v)
+    }
+}
+
+/// A plan cap: null is unlimited.
+pub fn cap(v: &Value) -> String {
+    if v.is_null() {
+        "unlimited".into()
+    } else {
+        num(js::f(v))
+    }
+}
+
 pub fn num(n: f64) -> String {
     if !n.is_finite() {
         return if n.is_nan() {
@@ -566,7 +584,7 @@ pub fn list_screen(items: &[Value], usage: &Value, now: f64) -> String {
         format!(
             " · {} of {} pokkis on {}",
             js::string(&usage["activeArtifacts"]),
-            num(js::f(&usage["limits"]["maxArtifacts"])),
+            cap(&usage["limits"]["maxArtifacts"]),
             js::string(&usage["limits"]["name"])
         )
     } else {
@@ -646,12 +664,16 @@ pub fn usage_screen(name: &str, tier: &str, usage: &Value, plans: &Value) -> Str
             }
         ),
         String::new(),
-        meter_row(
-            "pokkis",
-            active,
-            max_art,
-            &format!("{} / {}", num(active), num(max_art)),
-        ),
+        if l["maxArtifacts"].is_null() {
+            row("pokkis", &format!("{} · unlimited", num(active)))
+        } else {
+            meter_row(
+                "pokkis",
+                active,
+                max_art,
+                &format!("{} / {}", num(active), num(max_art)),
+            )
+        },
         meter_row(
             "storage",
             js::f(&usage["storageBytes"]),
@@ -712,7 +734,7 @@ pub fn usage_screen(name: &str, tier: &str, usage: &Value, plans: &Value) -> Str
                 m(&format!(
                     "{} gives {} pokkis, {} and {} uploads{p}.",
                     js::string(&next["name"]),
-                    num(js::f(&next["maxArtifacts"])),
+                    cap(&next["maxArtifacts"]),
                     bytes(js::f(&next["maxStorageBytes"])),
                     bytes(js::f(&next["maxUploadBytes"]))
                 ))

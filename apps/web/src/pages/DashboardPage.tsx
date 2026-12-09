@@ -371,13 +371,17 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
         </header>
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3.5">
-          <Tile label="POKKIS" big={`${usage.activeArtifacts} / ${limits.maxArtifacts}`}>
-            <DotMeter
-              total={pokkiDots}
-              value={(usage.activeArtifacts / limits.maxArtifacts) * pokkiDots}
-              warn={usage.activeArtifacts >= limits.maxArtifacts}
-              label={`${usage.activeArtifacts} of ${limits.maxArtifacts} Pokkis used`}
-            />
+          <Tile label="POKKIS" big={limits.maxArtifacts === null ? `${usage.activeArtifacts}` : `${usage.activeArtifacts} / ${limits.maxArtifacts}`}>
+            {limits.maxArtifacts === null ? (
+              <span className="font-mono text-[12px] text-muted-foreground">unlimited</span>
+            ) : (
+              <DotMeter
+                total={pokkiDots}
+                value={(usage.activeArtifacts / limits.maxArtifacts) * pokkiDots}
+                warn={usage.activeArtifacts >= limits.maxArtifacts}
+                label={`${usage.activeArtifacts} of ${limits.maxArtifacts} Pokkis used`}
+              />
+            )}
           </Tile>
           <Tile label="STORAGE" big={formatBytesShort(usage.storageBytes)}>
             <DotMeter

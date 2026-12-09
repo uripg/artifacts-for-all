@@ -440,7 +440,7 @@ export function PlanCard({
   const kept = plan.retentionDays ? `kept ${plan.retentionDays} days` : 'kept for good';
   const perSeat = plan.team ? ' per seat' : '';
   const summary = [
-    `${plan.maxArtifacts.toLocaleString()} Pokkis${perSeat}`,
+    `${plan.maxArtifacts === null ? 'Unlimited' : plan.maxArtifacts.toLocaleString()} Pokkis${perSeat}`,
     `${formatBytesShort(plan.maxStorageBytes)} storage${perSeat}`,
     `${formatBytesShort(plan.maxUploadBytes)} uploads`,
     kept,
@@ -489,7 +489,7 @@ export function PlanCard({
           </p>
         ) : (
         <ul className="flex flex-col gap-2 text-[14px] text-muted-foreground">
-          <PlanRow k={`Active Pokkis${perSeat}`} v={plan.maxArtifacts.toLocaleString()} />
+          <PlanRow k={`Active Pokkis${perSeat}`} v={plan.maxArtifacts === null ? 'Unlimited' : plan.maxArtifacts.toLocaleString()} />
           <PlanRow k="Kept for" v={plan.retentionDays ? `${plan.retentionDays} days` : 'For good'} />
           <PlanRow k={`Storage${perSeat}`} v={formatBytesShort(plan.maxStorageBytes)} />
           <PlanRow k="Max upload" v={formatBytesShort(plan.maxUploadBytes)} />

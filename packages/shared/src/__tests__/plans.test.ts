@@ -35,6 +35,16 @@ describe('plan catalog from Polar products', () => {
     expect(warnings).toEqual([expect.stringContaining('bad (Broken) skipped: pokki_max_pokkis')]);
   });
 
+  it("'unlimited' removes the pokki cap, a number caps it again, a missing key skips the product", () => {
+    const free = (m: Record<string, unknown>) => ({ ...products[2]!, metadata: { ...products[2]!.metadata, ...m } }) as PolarProductLike;
+    expect(catalogFromProducts([free({ pokki_max_pokkis: 'unlimited' })])[0]!.maxArtifacts).toBeNull();
+    expect(catalogFromProducts([free({ pokki_max_pokkis: 50 })])[0]!.maxArtifacts).toBe(50);
+    const { pokki_max_pokkis: _gone, ...rest } = products[2]!.metadata as Record<string, unknown>;
+    expect(catalogFromProducts([{ ...products[2]!, metadata: rest }])).toEqual([]);
+    const team = { ...products[3]!, metadata: { ...products[3]!.metadata, pokki_max_pokkis: 'unlimited' } } as PolarProductLike;
+    expect(teamLimits({ plans: catalogFromProducts([products[2]!, team]), unclaimed: null, fetchedAt: 0 }, 3).maxArtifacts).toBeNull();
+  });
+
   it('reads seat prices in both Polar API shapes (2026-10 seat_tiers, 2027-01 tiers)', () => {
     const team2610 = { ...products[3]!, prices: [{ amount_type: 'seat_based', seat_tiers: { tiers: [{ min_seats: 1, max_seats: null, price_per_seat: 18000 }] } }] } as PolarProductLike;
     const plans = catalogFromProducts([products[2]!, team2610]);

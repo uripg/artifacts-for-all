@@ -7,7 +7,7 @@ import { z } from 'zod';
 export interface PlanLimits {
   tier: string;
   name: string;
-  maxArtifacts: number; // top-level pokkis (D-01)
+  maxArtifacts: number | null; // top-level pokkis (D-01); null: unlimited
   maxChildrenPerPokki: number; // fair-use ceiling under one top-level pokki (D-01)
   maxStorageBytes: number;
   maxUploadBytes: number;
@@ -64,7 +64,7 @@ const MetaSchema = z.object({
   pokki_name: z.string().trim().min(1).max(40).optional(),
   pokki_order: z.coerce.number().int().optional(),
   pokki_highlight: z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]).optional(),
-  pokki_max_pokkis: count,
+  pokki_max_pokkis: z.union([z.literal('unlimited').transform(() => null), count]), // 'unlimited' is explicit; a missing key skips the product
   pokki_storage_mb: count,
   pokki_upload_mb: count,
   pokki_max_children: count,
@@ -201,7 +201,7 @@ export function teamLimits(catalog: PlanCatalog, seats: number): PlanLimits {
   return {
     tier: per.tier,
     name: per.name,
-    maxArtifacts: per.maxArtifacts * seats,
+    maxArtifacts: per.maxArtifacts === null ? null : per.maxArtifacts * seats,
     maxChildrenPerPokki: per.maxChildrenPerPokki,
     maxStorageBytes: per.maxStorageBytes * seats,
     maxUploadBytes: per.maxUploadBytes,

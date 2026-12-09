@@ -474,7 +474,7 @@ async fn login(cfg: &mut Config, args: &[String]) -> Result<()> {
             "  Plan: {} ({}/{} active Pokkis · {ttl})",
             js::string(&u["plan"]).to_uppercase(),
             js::string(&u["activeArtifacts"]),
-            js::string(&l["maxArtifacts"])
+            ui::cap_plain(&l["maxArtifacts"])
         );
     }
     println!("  Saved credentials to {}\n", get_config_path());
@@ -554,7 +554,7 @@ async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
     let line = format!(
         "{who} · {}/{} pokkis · {}/{} · max upload {} · {retention} · AI {}/{} credits this month",
         js::string(&usage["activeArtifacts"]),
-        js::string(&l["maxArtifacts"]),
+        ui::cap_plain(&l["maxArtifacts"]),
         format_bytes(js::f(&usage["storageBytes"])),
         format_bytes(js::f(&l["maxStorageBytes"])),
         format_bytes(js::f(&l["maxUploadBytes"])),

@@ -666,7 +666,7 @@ apiRouter.post('/artifacts', async (c) => {
   }
   const usage = workspaceId ? await getWorkspaceUsage(c.env, workspaceId) : await getUserUsage(c.env, auth.user);
   if (!usage) return c.json({ error: 'No such workspace' }, 404);
-  if (usage.activeArtifacts >= usage.limits.maxArtifacts) {
+  if (usage.limits.maxArtifacts !== null && usage.activeArtifacts >= usage.limits.maxArtifacts) {
     return c.json(
       {
         error: `Plan limit reached (${usage.activeArtifacts}/${usage.limits.maxArtifacts} Pokkis on ${usage.limits.name}). Upgrade at ${appOrigin}/pricing.`,
@@ -1274,10 +1274,10 @@ apiRouter.put('/artifacts/:id/workspace', async (c) => {
     return c.json({ error: 'You need editor access to that workspace' }, 403);
   }
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
-  if (usage.activeArtifacts >= usage.limits.maxArtifacts || usage.storageBytes + Number(row.storage_bytes) > usage.limits.maxStorageBytes) {
+  if ((usage.limits.maxArtifacts !== null && usage.activeArtifacts >= usage.limits.maxArtifacts) || usage.storageBytes + Number(row.storage_bytes) > usage.limits.maxStorageBytes) {
     return c.json(
       {
-        error: `Not enough room on ${usage.limits.name} (${usage.activeArtifacts}/${usage.limits.maxArtifacts} Pokkis). Upgrade at ${appOrigin}/pricing.`,
+        error: `Not enough room on ${usage.limits.name}${usage.limits.maxArtifacts === null ? '' : ` (${usage.activeArtifacts}/${usage.limits.maxArtifacts} Pokkis)`}. Upgrade at ${appOrigin}/pricing.`,
         code: 'QUOTA_EXCEEDED',
         upgradeUrl: `${appOrigin}/pricing`,
       },
