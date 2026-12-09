@@ -14,7 +14,7 @@
     "cli:test": "cargo test --quiet --manifest-path packages/cli/Cargo.toml && pnpm cli:build && node packages/cli/parity/run.mjs --rust packages/cli/target/release/pokki",
     "docs:dev": "pnpm --filter @afa/docs dev",
     "docs:build": "pnpm --filter @afa/docs build",
-    "docs:deploy": "pnpm --filter @afa/docs deploy"
+    "docs:deploy": "pnpm --filter @afa/docs run deploy"
   },
   "devDependencies": {
     "typescript": "^5.8.2"
