@@ -25,7 +25,8 @@ Plus **types**: named starting points. Save any pokki as a private type of your 
 
 ```bash
 curl -fsSL https://pokki.me/install.sh | sh   # Windows: irm https://pokki.me/install.ps1 | iex
-pokki login               # browser sign-in (Google, GitHub or Cloudflare)
+pokki create doc --title "Hello"   # works without an account
+pokki login               # optional: browser sign-in (Google, GitHub or Cloudflare); keeps your pokkis
 pokki skill               # full agent reference (SKILL.md)
 ```
 
