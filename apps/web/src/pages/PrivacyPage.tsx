@@ -68,6 +68,15 @@ export function PrivacyPage({ theme, onToggleTheme, onNavigate }: PrivacyPagePro
               </ul>
             </section>
           ))}
+          <section className="flex flex-col gap-3">
+            <h2 className="text-[22px] font-semibold">Contact</h2>
+            <p className="text-[15px] leading-[23px] text-muted-foreground">
+              Questions about privacy:{' '}
+              <a className="underline" href="mailto:pokki@kedalen.dev">
+                pokki@kedalen.dev
+              </a>
+            </p>
+          </section>
         </main>
       </div>
     </div>
