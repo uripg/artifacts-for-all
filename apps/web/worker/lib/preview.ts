@@ -5,7 +5,7 @@ import type { ArtifactType } from '@afa/shared';
 // shortcut: an app's or html node's real page is not rendered (needs a browser); a wireframe of its text stands in.
 
 /** Bump when a drawing changes, so cached thumbnails are drawn again. */
-export const PREVIEW_REV = '2';
+export const PREVIEW_REV = '3';
 
 const W = 640;
 const H = 400;
@@ -208,10 +208,16 @@ const tagText = (html: string, re: RegExp, max: number) =>
     .slice(0, max);
 const decodeEntities = (s: string) =>
   s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+// An app may bring its own thumbnail: <meta name="pokki:thumbnail" content="data:image/jpeg;base64,…">.
+// Only a base64 raster data URI gets through, so nothing in it can run or load anything.
+const THUMB = /<meta name="pokki:thumbnail" content="(data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})"/;
 function app(d: Any): string {
   const files = arr(d.files);
   const entry = files.find((f) => f.path === d.entryFile) ?? files[0];
-  const html = String(entry?.content ?? '')
+  const source = String(entry?.content ?? '');
+  const thumb = THUMB.exec(source)?.[1];
+  if (thumb) return frame('<image href="' + thumb + '" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>');
+  const html = source
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '');
   const heads = tagText(html, /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi, 4);

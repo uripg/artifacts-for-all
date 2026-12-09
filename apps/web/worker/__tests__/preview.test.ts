@@ -32,6 +32,13 @@ describe('renderPreviewSvg', () => {
     expect(ds).not.toContain('onload');
   });
 
+  it('uses an app\'s own thumbnail only when it is a base64 raster image', () => {
+    const app = (content: string) => renderPreviewSvg('app', { entryFile: 'index.html', files: [{ path: 'index.html', content: '<meta name="pokki:thumbnail" content="' + content + '"><h1>Hi</h1>' }] });
+    expect(app('data:image/jpeg;base64,aGVsbG8=')).toContain('<image href="data:image/jpeg;base64,aGVsbG8="');
+    for (const bad of ['https://evil.test/x.png', 'data:image/svg+xml;base64,PHN2Zz4=']) expect(app(bad)).not.toContain('<image');
+    expect(app('data:image/png;base64,aA" onload="alert(1)')).not.toContain('onload');
+  });
+
   it('reads a doc saved only as editor JSON', () => {
     const json = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'From JSON' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'body line' }] }] };
     const svg = renderPreviewSvg('doc', { markdown: '', json });

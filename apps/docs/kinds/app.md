@@ -27,6 +27,16 @@ pokki patch <id> --range index.html:L12-L30 --replace "<h1>New</h1>" --base 7
 
 `language` is `html css js json md`. `defaultViewport` is `desktop tablet mobile`.
 
+## Thumbnail
+
+Cards (dashboard, Explore) draw a sketch of the page's headings and buttons. To show your own picture instead, put a 640×400 image in the entry file's `<head>`:
+
+```html
+<meta name="pokki:thumbnail" content="data:image/jpeg;base64,…">
+```
+
+PNG, JPEG or WebP as a base64 data URI only.
+
 ## Sandbox
 
 The page runs on `sandbox.pokki.me` inside an `<iframe sandbox>` **without** `allow-same-origin`, under a strict CSP. Sign-in-only pokkis render with short-lived HMAC render tokens. Never put secrets in the files.
