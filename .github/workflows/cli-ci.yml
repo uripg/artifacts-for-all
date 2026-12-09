@@ -2,9 +2,9 @@ name: cli-ci
 
 on:
   push:
-    paths: ['packages/cli/**', 'packages/shared/**', '.github/workflows/cli-ci.yml']
+    paths: ['packages/cli/**', 'packages/shared/**', 'skills/**', '.github/workflows/cli-ci.yml']
   pull_request:
-    paths: ['packages/cli/**', 'packages/shared/**', '.github/workflows/cli-ci.yml']
+    paths: ['packages/cli/**', 'packages/shared/**', 'skills/**', '.github/workflows/cli-ci.yml']
 
 permissions:
   contents: read

@@ -20,7 +20,11 @@ use crate::http::{
 use crate::poll::{device_poll_step, PollStep};
 use crate::{js, ui, CliError, Ctx, Result};
 
-const SKILL: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/SKILL.md"));
+// One file: the skill agents install from skills/ is the text `pokki skill` prints.
+const SKILL: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../skills/artifacts-for-all/SKILL.md"
+));
 
 pub async fn run(
     ctx: &mut Ctx,
@@ -483,7 +487,12 @@ async fn login(cfg: &mut Config, args: &[String]) -> Result<()> {
 
 async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
     let flags = parse_flags(args).flags;
-    require_auth_token(cfg)?;
+    if cfg.access_token.is_none() {
+        // True with guests on or off: `create` decides, this only says what login is for.
+        return Err(CliError::new(
+            "Not signed in. Run \u{60}pokki login\u{60} to link your Pokki account; where guests are allowed, \u{60}pokki create\u{60} works without one.",
+        ));
+    }
     let screen = ui::styled() && !has(&flags, "json");
     // The plan catalog (prices, the next plan up) only matters to the styled screen.
     let plans_url = format!("{}/api/v1/billing/plans", cfg.url);

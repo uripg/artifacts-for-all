@@ -4,7 +4,7 @@
     ""
   ],
   "stderr": [
-    "Error: Not signed in. Run `pokki login` first to link your Pokki account.",
+    "Error: Not signed in. Run `pokki login` to link your Pokki account; where guests are allowed, `pokki create` works without one.",
     ""
   ],
   "requests": [],
