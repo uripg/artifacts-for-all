@@ -8,7 +8,7 @@ Paste this into your project's `AGENTS.md`, `CLAUDE.md` or equivalent so any cod
 Use the `pokki` CLI when a deliverable is visual, interactive, or for a person to review and edit: a PRD/RFC (doc), prototype (app), dashboard, deck (slides), board, form, design system, or a canvas of several.
 
 - Install: `curl -fsSL https://pokki.me/install.sh | sh`; sign in with `pokki login` (without it pokkis are unclaimed and expire in about a day: tell the user).
-- Full reference: `pokki skill`. Docs: https://docs.pokki.me/llms.txt
+- Full reference: `pokki skill --print` (`pokki skill` installs it as a skill). Docs: https://docs.pokki.me/llms.txt
 - Create: `pokki create <canvas|doc|sheet|slides|app|dashboard|review|board|form|design-system> --title "..." [--file path]`; give the user the link.
 - Read cheaply: `pokki get <id> --card`, `--outline`, `pokki search "<words>"`, `pokki get <id> --path <address>`; whole page last.
 - Edit small, with `--base <version>`: `pokki patch <id> --find "..." --replace "..."`, `pokki set`, `pokki edit --ops`. Do not resend whole pages.

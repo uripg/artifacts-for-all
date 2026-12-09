@@ -20,11 +20,41 @@ use crate::http::{
 use crate::poll::{device_poll_step, PollStep};
 use crate::{js, ui, CliError, Ctx, Result};
 
-// One file: the skill agents install from skills/ is the text `pokki skill` prints.
+// One file: the skill `pokki skill` installs from the repo is the text `pokki skill --print` prints.
 const SKILL: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../skills/artifacts-for-all/SKILL.md"
 ));
+
+const SKILL_REPO: &str = "uripg/artifacts-for-all";
+
+/// Installs the skill with the skills CLI (skills.sh); extra flags go to `skills add`. `--print` writes it to stdout.
+fn skill(args: &[String]) -> Result<()> {
+    if args.iter().any(|a| a == "--print") {
+        println!("{SKILL}");
+        return Ok(());
+    }
+    // npx is npx.cmd on Windows, which Command cannot start directly.
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "npx"]);
+        c
+    } else {
+        std::process::Command::new("npx")
+    };
+    cmd.args(["-y", "skills", "add", SKILL_REPO]);
+    // No terminal (an agent, or the install script): no questions, install for every agent found, user-wide.
+    if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        cmd.args(["-g", "-y"]);
+    }
+    cmd.args(args);
+    match cmd.status() {
+        Ok(s) if s.success() => Ok(()),
+        _ => Err(CliError::new(format!(
+            "Could not install the Pokki skill: this needs Node.js (npx). Install Node from https://nodejs.org, then run:\n  npx skills add {SKILL_REPO}\nOr read it without installing: pokki skill --print"
+        ))),
+    }
+}
 
 pub async fn run(
     ctx: &mut Ctx,
@@ -40,7 +70,7 @@ pub async fn run(
         .chain(rest.iter().cloned())
         .collect();
     match cmd {
-        "skill" => println!("{SKILL}"),
+        "skill" => skill(&all)?,
         "config" => config(cfg, subcmd, rest)?,
         "login" => login(cfg, &all).await?,
         "logout" => {

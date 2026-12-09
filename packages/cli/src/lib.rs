@@ -30,7 +30,7 @@ Usage:
   pokki usage [--json]
   pokki list [--all | --workspace <id|name|personal>] [--json]   (the workspace in use here; --all for every one)
   pokki upgrade   (open plans and pricing)
-  pokki skill
+  pokki skill [--print]   (install the agent skill with npx skills; --print writes it to stdout instead)
   pokki create <canvas|doc|sheet|slides|app|dashboard|review|board|form|design-system> --title <title> [--file <jsonOrMdPath>] [--summary "one line"] [--workspace <id|name|personal>] [--design <dsId>] [--json]
   pokki create design-system --title <title> [--tokens ./tokens.css]   (typed tokens, components, guidelines)
   pokki create --from <type> [--title <title>] [--json]   (start from a saved type)

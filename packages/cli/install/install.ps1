@@ -1,6 +1,7 @@
 # Installs the pokki CLI on Windows:  irm https://pokki.me/install.ps1 | iex
 # Env: POKKI_VERSION (default: latest), POKKI_INSTALL_DIR (default: %LOCALAPPDATA%\pokki\bin),
-#      POKKI_INSTALL_URL (default: https://pokki.me), POKKI_SKIP_VERIFY=1 (skip the checksum check).
+#      POKKI_INSTALL_URL (default: https://pokki.me), POKKI_SKIP_VERIFY=1 (skip the checksum check),
+#      POKKI_SKIP_SKILL=1 (do not install the agent skill).
 & {
   $ErrorActionPreference = 'Stop'
   # The progress bar makes Invoke-WebRequest many times slower on Windows PowerShell 5.
@@ -42,6 +43,12 @@
     [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $dir) | Where-Object { $_ }) -join ';'), 'User')
     $env:Path = "$env:Path;$dir"
     Write-Host "Added $dir to your user PATH; new terminals will find pokki."
+  }
+  # The agent skill, through skills.sh; without Node the command says how to set it up, and the install still succeeds.
+  if ($env:POKKI_SKIP_SKILL -ne '1') {
+    Write-Host ''
+    Write-Host 'Installing the Pokki skill for your coding agents (npx skills add)...'
+    try { $null | & (Join-Path $dir 'pokki.exe') skill } catch { Write-Warning $_ }
   }
   Write-Host ''
   Write-Host 'Next, make a page (no account needed): pokki create doc --title "Hello"'

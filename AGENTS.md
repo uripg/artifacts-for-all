@@ -13,7 +13,7 @@ Pokki: open-source live pages for any coding agent (MIT). A pnpm monorepo:
 | `apps/web/src/` | The SPA: pages, components, editors per kind, home page motion scenes (`motion/`) |
 | `packages/shared/` | Zod schemas and types shared by worker, web and tests (`src/types.ts`), agent-view renderer |
 | `packages/cli/` | The `pokki` CLI, Rust (installed from https://pokki.me/install.sh) |
-| `skills/artifacts-for-all/SKILL.md` | The agent reference `pokki skill` prints |
+| `skills/artifacts-for-all/SKILL.md` | The agent skill `pokki skill` installs (from skills.sh) and `pokki skill --print` prints |
 | `apps/docs/` | User and agent documentation: Markdown pages built with VitePress, published at https://docs.pokki.me (pokki.me/docs redirects there) |
 | `scripts/` | Benchmarks (`bench-tokens.mjs`, `bench-scale.mjs`) |
 

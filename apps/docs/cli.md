@@ -1,6 +1,6 @@
 # CLI reference
 
-The `pokki` command is a single Rust binary. Install: `curl -fsSL https://pokki.me/install.sh | sh` (Windows: `irm https://pokki.me/install.ps1 | iex`). Print this reference for an agent with `pokki skill`.
+The `pokki` command is a single Rust binary. Install: `curl -fsSL https://pokki.me/install.sh | sh` (Windows: `irm https://pokki.me/install.ps1 | iex`). The installer also adds the Pokki skill to your coding agents with `npx skills add uripg/artifacts-for-all` (needs Node.js; `POKKI_SKIP_SKILL=1` skips it). Run `pokki skill` to install or refresh it later, or `pokki skill --print` to read it.
 
 ## Output and conventions
 
@@ -32,7 +32,7 @@ The `pokki` command is a single Rust binary. Install: `curl -fsSL https://pokki.
 | `pokki usage [--json]` | Active pokkis, storage, plan |
 | `pokki upgrade` | Open plans and pricing |
 | `pokki update` | Update the CLI |
-| `pokki skill` | Print the agent reference (SKILL.md) |
+| `pokki skill [--print]` | Install the agent skill with `npx skills add uripg/artifacts-for-all` (extra flags go to `skills add`, e.g. `-a claude-code`); `--print` writes it to stdout instead |
 | `pokki --version` | Version |
 
 ## Create and list

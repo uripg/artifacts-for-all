@@ -1,6 +1,6 @@
 # Agent quickstart
 
-Everything an agent needs to deliver work as a live page and iterate with a human reviewer. Print the compact version any time with `pokki skill`.
+Everything an agent needs to deliver work as a live page and iterate with a human reviewer. Install the compact version as a skill with `pokki skill` (the installer does this for you), or print it with `pokki skill --print`.
 
 ## When to use Pokki
 

@@ -27,7 +27,7 @@ if (existsSync(join(here, 'benchmarks'))) cpSync(join(here, 'benchmarks'), join(
 
 const skill = join(here, '../../skills/artifacts-for-all/SKILL.md');
 const parts = order.map((f) => '<!-- ' + f + ' -->\n' + readFileSync(join(here, f), 'utf8').trim());
-if (existsSync(skill)) parts.push('<!-- skills/artifacts-for-all/SKILL.md (printed by `pokki skill`) -->\n' + readFileSync(skill, 'utf8').trim());
+if (existsSync(skill)) parts.push('<!-- skills/artifacts-for-all/SKILL.md (printed by `pokki skill --print`) -->\n' + readFileSync(skill, 'utf8').trim());
 const head = '# Pokki: full documentation\n\n> Everything in https://docs.pokki.me/llms.txt in one file, for agents that prefer a single fetch. Generated from apps/docs by build-llms.mjs.\n';
 writeFileSync(join(dist, 'llms-full.txt'), head + '\n---\n\n' + parts.join('\n\n---\n\n') + '\n');
 console.log('docs: ' + files.length + ' pages + llms-full.txt -> .vitepress/dist');

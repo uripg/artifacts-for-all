@@ -49,7 +49,8 @@ add(
   S('help-noargs', []),
   S('help-flag', ['--help']),
   S('help-h', ['-h']),
-  S('skill', ['skill']),
+  S('skill', ['skill', '--print']),
+  S('skill-no-npx', ['skill'], { env: { PATH: '/nonexistent' } }),
   S('unknown-command', ['frobnicate']),
 );
 

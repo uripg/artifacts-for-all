@@ -27,7 +27,7 @@ Plus **types**: named starting points. Save any pokki as a private type of your 
 curl -fsSL https://pokki.me/install.sh | sh   # Windows: irm https://pokki.me/install.ps1 | iex
 pokki create doc --title "Hello"   # works without an account
 pokki login               # optional: browser sign-in (Google, GitHub or Cloudflare); keeps your pokkis
-pokki skill               # full agent reference (SKILL.md)
+pokki skill               # install the agent skill (npx skills add uripg/artifacts-for-all); --print to read it
 ```
 
 The review loop:

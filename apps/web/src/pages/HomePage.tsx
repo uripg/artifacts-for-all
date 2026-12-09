@@ -259,8 +259,8 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
 
         <section id="cli" className="flex scroll-mt-8 flex-wrap items-center gap-10">
           <SectionHead label="CLI" title="One CLI for terminals & AI agents" className="min-w-0 flex-[1_1_380px]">
-            Link your account once with pokki login, then run any command with --json or print pokki skill for agent
-            instructions.
+            Link your account once with pokki login, then run any command with --json or run pokki skill to install the
+            agent skill.
           </SectionHead>
           <div className={cn(INK_CARD, 'min-w-0 flex-[1_1_480px] p-6 font-mono text-[14px] leading-[26px]')}>
             <div className="mb-3.5 flex items-center justify-between">

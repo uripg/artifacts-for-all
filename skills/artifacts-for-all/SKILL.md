@@ -14,6 +14,7 @@ curl -fsSL https://pokki.me/install.sh | sh   # Windows: irm https://pokki.me/in
 pokki create doc --title "Hello"   # works without an account
 pokki login            # optional: opens a browser; the user signs in and keeps their pokkis
 pokki usage            # active pokkis, storage and plan, with the limits that apply
+pokki skill            # install or refresh this skill (the installer already ran it)
 ```
 
 No sign-in needed to start: without `pokki login`, `pokki create` makes an **unclaimed** pokki that expires (about a day) and prints a line on stderr saying so. Relay that line to the human: `pokki login` claims every unclaimed pokki for their account, and they then keep its plan's retention.

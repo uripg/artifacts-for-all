@@ -28,5 +28,6 @@ pokki comments <id> --unresolved --json
 Print the bundled agent skill reference anytime:
 
 ```bash
-pokki skill
+pokki skill           # installs the skill: npx skills add uripg/artifacts-for-all
+pokki skill --print   # or just read it
 ```

@@ -40,7 +40,7 @@ Why the numbers look this way:
 
 ### One-time cost
 
-Claude's guide (required before the first publish of a session) is 3,191 tokens; `pokki skill` is 4,159 (CLI 0.4.1, re-measured 2026-12-09), about 30% more. Neither is counted above.
+Claude's guide (required before the first publish of a session) is 3,191 tokens; `pokki skill --print` is 4,159 (CLI 0.4.1, re-measured 2026-12-09), about 30% more. Neither is counted above.
 
 ## Results: a page of 1,000 sections
 

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs the pokki CLI:  curl -fsSL https://pokki.me/install.sh | sh
 # Env: POKKI_VERSION (default: latest), POKKI_INSTALL_DIR (default: ~/.local/bin),
-#      POKKI_INSTALL_URL (default: https://pokki.me), POKKI_SKIP_VERIFY=1 (skip the checksum check).
+#      POKKI_INSTALL_URL (default: https://pokki.me), POKKI_SKIP_VERIFY=1 (skip the checksum check),
+#      POKKI_SKIP_SKILL=1 (do not install the agent skill).
 set -eu
 
 base="${POKKI_INSTALL_URL:-https://pokki.me}"
@@ -82,6 +83,12 @@ case ":$PATH:" in
     cmd="$dir/pokki"
     ;;
 esac
+# The agent skill, through skills.sh; without Node the command says how to set it up, and the install still succeeds.
+if [ "${POKKI_SKIP_SKILL:-}" != 1 ]; then
+  echo
+  echo "Installing the Pokki skill for your coding agents (npx skills add)..."
+  "$dir/pokki" skill </dev/null || true
+fi
 echo
 echo "Next, make a page (no account needed): $cmd create doc --title \"Hello\""
 echo "To keep your pages, sign in: $cmd login"
