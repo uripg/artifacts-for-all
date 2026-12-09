@@ -20,12 +20,32 @@ No sign-in needed to start: without `pokki login`, `pokki create` makes an **unc
 
 All commands accept `--json` for structured JSON output.
 
-No terminal (claude.ai, Claude desktop)? Add `https://pokki.me/mcp` as a custom connector. Its tools (`create`, `get`, `edit`, `patch`, `comments`, `listen`, `say`) take the same arguments as the commands below and answer the same way.
+No terminal (claude.ai, Claude desktop)? Add `https://pokki.me/mcp` as a custom connector. Its tools (`create`, `get`, `edit`, `patch`, `comments`, `listen`, `say`, `explore`, `remix`, `listing`) take the same arguments as the commands below and answer the same way.
+
+## When to use it
+
+- **Publish without asking** when the work is for other people (a write-up for a team, a deck, a prototype to review) or is made to be looked at or used rather than read as text. Pokkis start private by link.
+- **Offer in one line** when it might be passed along but nobody said so.
+- **Stay in the terminal** for a quick answer, for anything that belongs in the codebase (README, config, code), and when the user named a file format.
+- After you publish, say in one sentence what it is and give the link. The pokki is the delivery: do not paste its content into the chat as well.
+
+| The user wants | Kind |
+| --- | --- |
+| A write-up: PRD, RFC, report, notes | `doc` (Markdown) |
+| Figures for people to check: KPIs, metrics | `dashboard` |
+| A deck or a pitch | `slides` |
+| A UI prototype, a tool, a game, a landing page | `app` (HTML/CSS/JS files) |
+| Boxes and arrows, or several pokkis side by side | `canvas` |
+| Rows and formulas | `sheet` |
+| Tasks, a sprint, a roadmap | `board` |
+| A poll, an intake form, a sign-off | `form` |
+| A change explained before the diff is read | `review` |
+| Colors, type and components other pokkis wear | `design-system` |
 
 ## The loop
 
 1. **Start**: `pokki types` lists starting points. Building UI? Reuse the project's design system (see Design System).
-2. **Create**: `pokki create <type> --title "…" [--file …]`. Give the user the view URL; the edit URL only if they should edit.
+2. **Create**: `pokki create <type> --title "…" [--file …]`. Give the user the view URL; the edit URL only if they should edit. `--file` takes Markdown for a doc and JSON for the rest (see Data shapes).
 3. **Read**: `pokki get <id>`, cheapest step first (see the ladder).
 4. **Listen**: `pokki watch <id> --json` streams comments and edits; without a long-running process, `pokki comments <id> --unresolved`.
 5. **Act on feedback**: `pokki set`, `pokki edit --ops` or `pokki patch`, with `--base <version>` (see Small edits); `pokki patch <id> --range index.html:L12-L30 --replace … --base <version>` replaces the source lines a comment points at.
@@ -46,11 +66,14 @@ No terminal (claude.ai, Claude desktop)? Add `https://pokki.me/mcp` as a custom 
   `pokki get <id> [--json] [--files a.html,b.css]` (agent view as Markdown; `--files` limits which app files are printed)
   `pokki push <id> --file <jsonOrMdPath> [--title "<title>"]`
   `pokki delete <id> --yes` (ask the user before you pass `--yes`; without it the command refuses outside a terminal; `rotate` and `access --revoke` work the same way)
+- **Patch text**:
   `pokki patch <id> --find "<exact text>" --replace "<text>" [--all] [--file <appFile>]` (small edit to a doc's markdown or an app file without resending it; fails on 0 matches, or 2+ without `--all`; write `--find="--color-primary: #2f5bea;"` when the text starts with `--`)
   `pokki patch <id> --find … --replace … --suggest` (doc pokkis: propose the change instead of writing it; an editor accepts or rejects it in the doc, and accepting records a version under your name)
+- **Follow changes**:
   `pokki comments --all [--unresolved]` (comments across every pokki you own)
   `pokki watch <id> [--json]` (stream new comments and edits as they happen; leave it running while a human reviews)
   `pokki webhook set <id> --url <https-url>` (owner: POST signed `comment.created` / `pokki.updated` / `ask.created` events to your endpoint; `ask.created` lets a CI job or cloud agent answer an Ask with `pokki say` when no `pokki listen` is running)
+- **Sharing and Explore**:
   `pokki access <id> --require-sign-in on --grant <email> --role editor` (owner: only signed-in people with a granted, verified email can open it; no email is sent)
   `pokki access <id> --explore public|workspace|off --description "<one line>"` (list it on Explore for everyone or for its workspace; **ask the user before `public`**: it shows their name and handle)
   `pokki explore ["<words>"] [--by <handle>] [--kind <kind>] [--popular] [--featured] [--workspace <id>]` (listed pokkis, one line each) · `pokki remix <id>` (your own copy of a listed one) · `pokki handle [<name>]` (show or claim the user's @handle)
@@ -78,6 +101,25 @@ No terminal (claude.ai, Claude desktop)? Add `https://pokki.me/mcp` as a custom 
 - **Human Review Loop**:
   `pokki comments <id> [--unresolved] [--json]`
   `pokki reply <id> <commentId> --body "<response>" [--resolve]`
+
+## Data shapes
+
+Smallest valid `--file` per kind; ids are yours to choose and become the `{#…}` addresses. Every field: `https://docs.pokki.me/kinds/<kind>.md`.
+
+- `slides`: `{"theme":"dark","slides":[{"id":"s1","title":"Q1","elements":[{"id":"e1","kind":"bullets","items":["a","b"],"x":8,"y":30,"w":84,"h":40}]}]}` (x, y, w, h are percent of the slide; kinds `text bullets image video code table shape`; or give a slide an `html` string)
+- `dashboard`: `{"datasets":[{"id":"d1","name":"Revenue","columns":["week","mrr"],"rows":[{"week":"W49","mrr":12400}]}],"widgets":[{"id":"w1","kind":"kpi","title":"MRR","value":"$12.4k","delta":"+2.5%","trend":"up","source":"Stripe, as of 2026-12-08"},{"id":"w2","kind":"chart","title":"MRR by week","chartType":"line","datasetId":"d1","xKey":"week","yKeys":["mrr"],"span":3,"source":"billing.invoices"}]}` (kinds `kpi chart table markdown`; `span` 1 to 4; give every widget a `source`)
+- `board`: `{"columns":[{"id":"todo","title":"To do"}],"cards":[{"id":"c1","columnId":"todo","title":"Fix login","priority":"high"}]}`
+- `form`: `{"mode":"poll","fields":[{"id":"date","kind":"single_choice","label":"Launch date","required":true,"options":["Sept 12","Sept 19"]}]}` (kinds `single_choice multi_choice text textarea rating boolean`)
+- `sheet`: `{"sheets":[{"id":"s1","name":"Budget","cells":{"A1":{"v":"Item"},"B2":{"v":4200},"B3":{"f":"=SUM(B2:B2)"}}}]}`
+- `review`: `{"summary":"…","files":[{"path":"src/auth.ts","status":"modified","oldContent":"…","newContent":"…"}],"steps":[{"id":"t1","title":"Start here","body":"…","filePath":"src/auth.ts","lineStart":1,"lineEnd":1}]}`
+
+## Make it look right
+
+For HTML you write (an `app`, an HTML slide, a canvas HTML node):
+
+- Use the design system's tokens when the project has one (see Design System); otherwise define 4 to 6 color tokens in `:root` and style everything through them, for light and dark.
+- It must read at phone width (about 400px): rows wrap or stack, and only tables and code scroll sideways.
+- Real content, never lorem ipsum. The first screen is complete on load: no empty shell, nothing hidden until a scroll or a click.
 
 ## Workspaces
 
@@ -182,6 +224,4 @@ Plans, prices and limits come from the billing catalog. `pokki usage` prints the
 
 - Pokkis are private by link. Never post a link publicly unless the user asks.
 - Sensitive work: suggest `pokki access <id> --require-sign-in on --grant <email> --role viewer|commenter|editor`.
-- Dashboard widgets: set `"source"` on every widget (where the numbers come from, and as of when).
-- `app` pokkis can call `pokki.use()` for shared KV, the viewer's name and a realtime room. See Page Runtime above.
 - Never print or commit write tokens or edit secrets. The CLI stores them in `~/.config/pokki/config.json`.
