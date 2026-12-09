@@ -5,7 +5,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use reqwest::header::HeaderMap;
 use serde_json::{json, Map, Value};
 
-use crate::config::{cache_user, get_config_path, home, save_config, Config};
+use crate::config::{
+    cache_user, get_config_path, home, resolve_workspace, save_config, write_project_workspace,
+    Config, WorkspaceChoice, WorkspaceSource, PROJECT_FILE,
+};
 use crate::flags::{
     cli_version, emit, format_bytes, has, parse_flags, positional_id, read_stdin, str_flag,
     write_stdout,
@@ -55,6 +58,7 @@ pub async fn run(
         }
         "whoami" | "usage" => whoami(cfg, &all).await?,
         "list" => list(cfg, &all).await?,
+        "workspace" => workspace(cfg, &all).await?,
         "upgrade" => {
             let tier = subcmd.filter(|s| !s.starts_with("--")).unwrap_or("");
             let q = if tier.is_empty() {
@@ -564,14 +568,165 @@ async fn whoami(cfg: &mut Config, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// A workspace of yours by id, name, or a unique start of either: (id, name).
+async fn find_workspace(cfg: &mut Config, q: &str) -> Result<(String, String)> {
+    let res = account_get(cfg, "/workspaces").await?;
+    let items = res.data["workspaces"].as_array().cloned().unwrap_or_default();
+    let lower = q.to_lowercase();
+    let mut hits: Vec<&Value> = items
+        .iter()
+        .filter(|w| js::string(&w["id"]) == q || js::string(&w["name"]).to_lowercase() == lower)
+        .collect();
+    if hits.is_empty() {
+        // A unique start of the name ("side" for "Side project"), or of the id from 4 characters.
+        hits = items
+            .iter()
+            .filter(|w| js::string(&w["name"]).to_lowercase().starts_with(&lower) || (q.len() >= 4 && js::string(&w["id"]).starts_with(q)))
+            .collect();
+    }
+    let names = || items.iter().map(|w| js::string(&w["name"])).collect::<Vec<_>>().join(", ");
+    match hits.as_slice() {
+        [w] => Ok((js::string(&w["id"]), js::string(&w["name"]))),
+        [] => Err(CliError::new(format!(
+            "No workspace \"{q}\" among yours ({}). Run `pokki workspace list`.",
+            if items.is_empty() { "none yet".to_string() } else { names() }
+        ))),
+        _ => Err(CliError::new(format!("\"{q}\" matches more than one workspace; use its id (pokki workspace list)."))),
+    }
+}
+
+/// A workspace id is a UUID; anything else typed by hand is a name (or the start of one) to look up.
+fn is_workspace_id(s: &str) -> bool {
+    s.len() == 36
+        && s.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
+}
+
+/// The workspace id a choice stands for (none: personal). --workspace and POKKI_WORKSPACE may give a name.
+pub async fn workspace_id(cfg: &mut Config, w: &WorkspaceChoice) -> Result<Option<String>> {
+    let Some(id) = &w.id else {
+        return Ok(None);
+    };
+    if matches!(w.source, WorkspaceSource::Flag | WorkspaceSource::Env) && !is_workspace_id(id) {
+        return Ok(Some(find_workspace(cfg, id).await?.0));
+    }
+    Ok(Some(id.clone()))
+}
+
+/// pokki workspace [show | list | use <id|name|personal> [--global] | unset [--global]]:
+/// where new pokkis go. Nearest wins: --workspace, POKKI_WORKSPACE, a .pokki.json here or above, the global default.
+async fn workspace(cfg: &mut Config, args: &[String]) -> Result<()> {
+    let parsed = parse_flags(args);
+    let flags = parsed.flags;
+    let cwd = std::env::current_dir()?;
+    let global = has(&flags, "global");
+    match parsed.positionals.first().map(String::as_str) {
+        None | Some("show") => {
+            let w = resolve_workspace(cfg, None, &cwd)?;
+            let source = match &w.source {
+                WorkspaceSource::Flag => "flag",
+                WorkspaceSource::Env => "env",
+                WorkspaceSource::Project(_) => "project",
+                WorkspaceSource::Global => "global",
+                WorkspaceSource::Unset => "none",
+            };
+            let data = json!({ "workspace": w.id, "name": w.name, "source": source, "from": w.source_text() });
+            let line = if w.source == WorkspaceSource::Unset {
+                "personal (no workspace set; `pokki workspace use <name>` sets one)".to_string()
+            } else {
+                format!("{} from {}", w.label(), w.source_text())
+            };
+            emit(&flags, &data, &line);
+        }
+        Some("list") => {
+            let res = account_get(cfg, "/workspaces").await?;
+            let current = resolve_workspace(cfg, None, &cwd)?.id;
+            if has(&flags, "json") {
+                emit(&flags, &res.data, "");
+                return Ok(());
+            }
+            let mark = |on: bool| if on { "*" } else { " " };
+            println!("{} personal", mark(current.is_none()));
+            for w in res.data["workspaces"].as_array().map_or(&[][..], |a| a.as_slice()) {
+                let id = js::string(&w["id"]);
+                println!("{} {id}  {}  ({})", mark(current.as_deref() == Some(id.as_str())), js::string(&w["name"]), js::string(&w["role"]));
+            }
+        }
+        Some("use") => {
+            let q = parsed
+                .positionals
+                .get(1)
+                .ok_or("Usage: pokki workspace use <id|name|personal> [--global]")?;
+            let personal = q.eq_ignore_ascii_case("personal");
+            let found = if personal { None } else { Some(find_workspace(cfg, q).await?) };
+            let label = found.as_ref().map_or("personal".to_string(), |(_, n)| n.clone());
+            if global {
+                cfg.workspace = found.as_ref().map(|(id, _)| id.clone());
+                cfg.workspace_name = found.map(|(_, n)| n);
+                save_config(cfg)?;
+                println!("New pokkis go to {label} by default ({}); a {PROJECT_FILE} in a folder overrides it there.", get_config_path());
+            } else {
+                let value = match &found {
+                    Some((id, n)) => (id.as_str(), Some(n.as_str())),
+                    None => ("personal", None),
+                };
+                let path = write_project_workspace(&cwd, Some(value))?;
+                println!("Pokkis made in {} and below go to {label} ({})", cwd.display(), path.display());
+            }
+        }
+        Some("unset") => {
+            if global {
+                cfg.workspace = None;
+                cfg.workspace_name = None;
+                save_config(cfg)?;
+                println!("No default workspace; new pokkis are personal unless a {PROJECT_FILE} says otherwise.");
+            } else {
+                write_project_workspace(&cwd, None)?;
+                println!("This folder no longer names a workspace; it follows the folder above or the global default.");
+            }
+        }
+        Some(other) => {
+            return Err(CliError::new(format!(
+                "Unknown workspace subcommand: {other} (show, list, use, unset)"
+            )))
+        }
+    }
+    Ok(())
+}
+
 async fn list(cfg: &mut Config, args: &[String]) -> Result<()> {
     let flags = parse_flags(args).flags;
-    let res = account_get(cfg, "/me/pokkis").await?;
+    // The workspace in use here (or --workspace) unless --all; with nothing configured, everything as before.
+    if has(&flags, "all") && has(&flags, "workspace") {
+        return Err(CliError::new("Use --all or --workspace, not both."));
+    }
+    let scope = if has(&flags, "all") {
+        None
+    } else {
+        let w = resolve_workspace(cfg, str_flag(&flags, "workspace"), &std::env::current_dir()?)?;
+        if w.source == WorkspaceSource::Unset {
+            None
+        } else {
+            Some((workspace_id(cfg, &w).await?, w))
+        }
+    };
+    let path = match &scope {
+        None => "/me/pokkis".to_string(),
+        Some((None, _)) => "/me/pokkis?workspace=personal".to_string(),
+        Some((Some(id), _)) => format!("/me/pokkis?workspace={id}"),
+    };
+    let res = account_get(cfg, &path).await?;
     if has(&flags, "json") {
         emit(&flags, &res.data, "");
         return Ok(());
     }
     let items: &[Value] = res.data["pokkis"].as_array().map_or(&[], |a| a.as_slice());
+    if let Some((_, w)) = scope.as_ref().filter(|_| items.is_empty()) {
+        println!("No pokkis in {}. `pokki list --all` shows every workspace.", w.label());
+        return Ok(());
+    }
+    if let Some((_, w)) = scope.as_ref().filter(|(_, w)| w.source != WorkspaceSource::Flag) {
+        eprintln!("workspace: {} (from {}); --all lists every workspace", w.label(), w.source_text());
+    }
     let now = now_ms();
     if ui::styled() {
         println!("{}", ui::list_screen(items, &res.data["usage"], now));

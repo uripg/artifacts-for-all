@@ -9,10 +9,14 @@
   ],
   "requests": [
     [
+      "GET /api/v1/workspaces",
+      "  authorization: Bearer tok_valid"
+    ],
+    [
       "POST /api/v1/artifacts",
       "  authorization: Bearer tok_valid",
       "  content-type: application/json",
-      "  body: {\"author\":\"Uri Tester\",\"data\":{\"sheets\":[{\"cells\":{\"A1\":{\"v\":1}},\"id\":\"s1\",\"name\":\"Sheet 1\"}]},\"summary\":\"one line\",\"title\":\"Budget\",\"type\":\"sheet\",\"workspaceId\":\"ws_1\"}"
+      "  body: {\"author\":\"Uri Tester\",\"data\":{\"sheets\":[{\"cells\":{\"A1\":{\"v\":1}},\"id\":\"s1\",\"name\":\"Sheet 1\"}]},\"summary\":\"one line\",\"title\":\"Budget\",\"type\":\"sheet\",\"workspaceId\":\"ws_work0001\"}"
     ]
   ],
   "files": [

@@ -1,6 +1,8 @@
-//! ~/.config/pokki/config.json (or POKKI_CONFIG_PATH): the sign-in, the cached user and saved write tokens.
+//! ~/.config/pokki/config.json (or POKKI_CONFIG_PATH): the sign-in, the cached user and saved write tokens,
+//! plus the default workspace. A `.pokki.json` in a folder (or any folder above it) points that tree elsewhere.
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
@@ -21,6 +23,10 @@ pub struct Config {
     pub guest: bool,
     /// A guest token whose claim failed at login: the next `pokki login` retries it.
     pub unclaimed_token: Option<String>,
+    /// The default workspace id (`pokki workspace use <ws> --global`); none means personal.
+    pub workspace: Option<String>,
+    /// Its name, kept only to show it.
+    pub workspace_name: Option<String>,
     /// The accessToken read from the file, written back when POKKI_TOKEN is the one in use.
     file_access_token: Option<Value>,
 }
@@ -92,6 +98,8 @@ pub fn load_config() -> Config {
         },
         guest: stored.get("guest") == Some(&Value::Bool(true)),
         unclaimed_token: s(stored.get("unclaimedToken")),
+        workspace: s(stored.get("workspace")),
+        workspace_name: s(stored.get("workspaceName")),
         file_access_token: stored.remove("accessToken"),
     }
 }
@@ -121,6 +129,12 @@ pub fn save_config(cfg: &Config) -> Result<()> {
     }
     if let Some(u) = &cfg.user {
         out.insert("user".into(), u.clone());
+    }
+    if let Some(w) = &cfg.workspace {
+        out.insert("workspace".into(), Value::String(w.clone()));
+        if let Some(n) = &cfg.workspace_name {
+            out.insert("workspaceName".into(), Value::String(n.clone()));
+        }
     }
     out.insert("tokens".into(), Value::Object(cfg.tokens.clone()));
     let mut opts = std::fs::OpenOptions::new();
@@ -157,4 +171,121 @@ pub fn cache_user(cfg: &mut Config, user: Option<&Value>, plan: Option<&str>) {
         }
     }
     cfg.user = Some(Value::Object(u));
+}
+
+/// The file that points a folder tree at a workspace: `{ "workspace": "<id or personal>", "name": "Acme" }`.
+pub const PROJECT_FILE: &str = ".pokki.json";
+
+/// Where the workspace in use came from, nearest first.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorkspaceSource {
+    Flag,
+    Env,
+    Project(PathBuf),
+    Global,
+    Unset,
+}
+
+/// The workspace new pokkis go to: `id` is none for personal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkspaceChoice {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub source: WorkspaceSource,
+}
+
+impl WorkspaceChoice {
+    pub fn label(&self) -> String {
+        match (&self.name, &self.id) {
+            (Some(n), _) => n.clone(),
+            (None, Some(id)) => id.clone(),
+            _ => "personal".into(),
+        }
+    }
+
+    /// "--workspace", "POKKI_WORKSPACE", the file's path, or the global config.
+    pub fn source_text(&self) -> String {
+        match &self.source {
+            WorkspaceSource::Flag => "--workspace".into(),
+            WorkspaceSource::Env => "POKKI_WORKSPACE".into(),
+            WorkspaceSource::Project(p) => p.display().to_string(),
+            WorkspaceSource::Global => get_config_path(),
+            WorkspaceSource::Unset => "nothing configured".into(),
+        }
+    }
+}
+
+fn choice(value: &str, name: Option<String>, source: WorkspaceSource) -> WorkspaceChoice {
+    let personal = value.eq_ignore_ascii_case("personal");
+    WorkspaceChoice {
+        id: (!personal).then(|| value.to_string()),
+        name: if personal { None } else { name },
+        source,
+    }
+}
+
+/// The nearest `.pokki.json` that names a workspace, looking in `start` and then every folder above it.
+pub fn find_project_file(start: &Path) -> Result<Option<(PathBuf, Map<String, Value>)>> {
+    for dir in start.ancestors() {
+        let path = dir.join(PROJECT_FILE);
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        // A broken file must not quietly send pokkis to the wrong workspace.
+        let Ok(Value::Object(o)) = serde_json::from_str::<Value>(&raw) else {
+            return Err(CliError::new(format!(
+                "{} is not a JSON object like {{\"workspace\": \"<id>\"}}",
+                path.display()
+            )));
+        };
+        if o.get("workspace").and_then(Value::as_str).is_some_and(|w| !w.is_empty()) {
+            return Ok(Some((path, o)));
+        }
+    }
+    Ok(None)
+}
+
+/// --workspace, then POKKI_WORKSPACE, then the nearest .pokki.json, then the global default, else personal.
+pub fn resolve_workspace(cfg: &Config, flag: Option<&str>, start: &Path) -> Result<WorkspaceChoice> {
+    if let Some(f) = flag.filter(|f| !f.is_empty()) {
+        return Ok(choice(f, None, WorkspaceSource::Flag));
+    }
+    if let Some(e) = env("POKKI_WORKSPACE") {
+        return Ok(choice(&e, None, WorkspaceSource::Env));
+    }
+    if let Some((path, o)) = find_project_file(start)? {
+        let id = o.get("workspace").and_then(Value::as_str).unwrap_or_default();
+        let name = o.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_string);
+        return Ok(choice(id, name, WorkspaceSource::Project(path)));
+    }
+    if let Some(g) = &cfg.workspace {
+        return Ok(choice(g, cfg.workspace_name.clone(), WorkspaceSource::Global));
+    }
+    Ok(WorkspaceChoice { id: None, name: None, source: WorkspaceSource::Unset })
+}
+
+/// Sets (or, with none, removes) the workspace in `dir/.pokki.json`, keeping any other keys; an emptied file is deleted.
+pub fn write_project_workspace(dir: &Path, value: Option<(&str, Option<&str>)>) -> Result<PathBuf> {
+    let path = dir.join(PROJECT_FILE);
+    let mut o = match std::fs::read_to_string(&path) {
+        Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+            Ok(Value::Object(o)) => o,
+            _ => return Err(CliError::new(format!("{} is not a JSON object; fix or delete it first", path.display()))),
+        },
+        Err(_) => Map::new(),
+    };
+    o.remove("workspace");
+    o.remove("name");
+    if let Some((id, name)) = value {
+        o.insert("workspace".into(), Value::String(id.into()));
+        if let Some(n) = name {
+            o.insert("name".into(), Value::String(n.into()));
+        }
+    }
+    if o.is_empty() {
+        let _ = std::fs::remove_file(&path);
+    } else {
+        std::fs::write(&path, format!("{}\n", js::stringify(&Value::Object(o), 2)))?;
+    }
+    Ok(path)
 }

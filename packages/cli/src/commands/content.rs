@@ -5,7 +5,8 @@ use reqwest::multipart::{Form, Part};
 use serde_json::{json, Map, Value};
 
 use crate::commands::account::start_guest;
-use crate::config::{get_config_path, home, save_config};
+use crate::commands::account::workspace_id;
+use crate::config::{get_config_path, home, resolve_workspace, save_config, WorkspaceSource};
 use crate::flags::{
     base_version, comment_line, emit, format_bytes, guess_mime_type, has, node_fs_error, num_flag,
     ok_line, parse_flags, parse_ops, read_file, read_out, read_stdin, str_flag, Flags,
@@ -488,12 +489,18 @@ async fn create(ctx: &mut Ctx, subcmd: Option<&str>, flags: &Flags) -> Result<()
     let title = str_flag(flags, "title")
         .filter(|t| !t.is_empty())
         .map_or(default_title, str::to_string);
+    // --workspace, POKKI_WORKSPACE, the nearest .pokki.json, then the global default; none is personal.
+    let ws = resolve_workspace(&ctx.cfg, str_flag(flags, "workspace"), &std::env::current_dir()?)?;
+    let ws_id = workspace_id(&mut ctx.cfg, &ws).await?;
+    if ws.id.is_some() && ws.source != WorkspaceSource::Flag {
+        eprintln!("workspace: {} (from {})", ws.label(), ws.source_text());
+    }
     let body = obj(vec![
         ("type", s(Some(&kind))),
         ("title", s(Some(&title))),
         ("data", data),
         ("summary", s(str_flag(flags, "summary"))),
-        ("workspaceId", s(str_flag(flags, "workspace"))),
+        ("workspaceId", s(ws_id.as_deref())),
         ("author", s(Some(&author(ctx, "pokki-cli")))),
     ]);
     let req = client()

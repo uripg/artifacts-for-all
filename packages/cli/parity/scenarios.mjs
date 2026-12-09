@@ -124,6 +124,29 @@ add(
   S('upgrade-flag-only', ['upgrade', '--json'], { browser: true }),
 );
 
+// --- workspace ---------------------------------------------------------------------------------
+add(
+  S('workspace-show-none', ['workspace']),
+  S('workspace-show-global', ['workspace'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+  S('workspace-show-project', ['workspace', '--json'], { files: { ...FILES, '.pokki.json': '{"workspace":"ws_side0002","name":"Side project"}' } }),
+  S('workspace-list', ['workspace', 'list'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+  S('workspace-use-project', ['workspace', 'use', 'acme']),
+  S('workspace-use-global', ['workspace', 'use', 'side', '--global']),
+  S('workspace-use-personal', ['workspace', 'use', 'personal'], { files: { ...FILES, '.pokki.json': '{"workspace":"ws_work0001","keep":1}' } }),
+  S('workspace-use-unknown', ['workspace', 'use', 'nope']),
+  S('workspace-unset', ['workspace', 'unset'], { files: { ...FILES, '.pokki.json': '{"workspace":"ws_work0001"}' } }),
+  S('workspace-unset-global', ['workspace', 'unset', '--global'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+  S('workspace-bad-sub', ['workspace', 'frobnicate']),
+  // pokki list: the workspace in use, unless --all; nothing configured lists everything.
+  S('list-ws-global', ['list'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+  S('list-ws-project-personal', ['list'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' }, files: { ...FILES, '.pokki.json': '{"workspace":"personal"}' } }),
+  S('list-ws-flag-name', ['list', '--workspace', 'side']),
+  S('list-ws-all', ['list', '--all'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+  S('list-ws-all-and-flag', ['list', '--all', '--workspace', 'acme']),
+  S('list-ws-empty', ['list'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' }, mock: { noPokkis: true } }),
+  S('list-ws-json', ['list', '--json'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+);
+
 // --- create -------------------------------------------------------------------------------------
 for (const t of ['canvas', 'doc', 'sheet', 'slides', 'app', 'dashboard', 'review', 'board', 'form', 'design-system']) {
   add(S('create-' + t, ['create', t, '--title', 'My ' + t]));
@@ -132,8 +155,14 @@ add(
   S('create-default-title', ['create', 'doc']),
   S('create-doc-file-md', ['create', 'doc', '--title', 'From md', '--file', 'doc.md']),
   S('create-doc-file-json', ['create', 'doc', '--file', 'data.json']),
-  S('create-sheet-file', ['create', 'sheet', '--title', 'Budget', '--file', 'sheet.json', '--summary', 'one line', '--workspace', 'ws_1']),
+  S('create-sheet-file', ['create', 'sheet', '--title', 'Budget', '--file', 'sheet.json', '--summary', 'one line', '--workspace', 'acme']),
   S('create-ds-tokens', ['create', 'design-system', '--title', 'Brand', '--tokens', 'tokens.css']),
+  // Where new pokkis go: --workspace, then the nearest .pokki.json (here or above), then the global default.
+  S('create-ws-global', ['create', 'doc', '--title', 'G'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' } }),
+  S('create-ws-project-file', ['create', 'doc', '--title', 'P'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' }, files: { ...FILES, '.pokki.json': '{"workspace":"ws_side0002","name":"Side project"}' } }),
+  S('create-ws-project-personal', ['create', 'doc', '--title', 'Me'], { config: { ...SIGNED, workspace: 'ws_work0001', workspaceName: 'Acme' }, files: { ...FILES, '.pokki.json': '{"workspace":"personal"}' } }),
+  S('create-ws-flag-beats-file', ['create', 'doc', '--title', 'F', '--workspace', 'acme'], { files: { ...FILES, '.pokki.json': '{"workspace":"ws_side0002"}' } }),
+  S('create-ws-broken-file', ['create', 'doc', '--title', 'B'], { files: { ...FILES, '.pokki.json': '{nope' } }),
   S('create-tokens-wrong-type', ['create', 'doc', '--tokens', 'tokens.css']),
   S('create-bad-type', ['create', 'spreadsheet', '--title', 'x']),
   S('create-json', ['create', 'doc', '--title', 'J', '--json']),

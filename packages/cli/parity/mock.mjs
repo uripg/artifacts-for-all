@@ -152,6 +152,10 @@ export async function startMock() {
       return [200, signed ? { user: USER, usage: usageOf(o.plan ?? 'pro'), providers: { github: true } } : { user: null, usage: null, providers: { github: true } }];
     }
     if (m === 'GET' && p === '/api/v1/billing/plans') return [200, { plans: PLANS }];
+    if (m === 'GET' && p === '/api/v1/workspaces') {
+      if (!signed) return [401, { error: 'Sign in required.' }];
+      return [200, { workspaces: [{ id: 'ws_work0001', name: 'Acme', seats: 3, role: 'owner' }, { id: 'ws_side0002', name: 'Side project', seats: 1, role: 'editor' }] }];
+    }
     if (m === 'GET' && p === '/api/v1/me/pokkis') {
       const hour = Math.ceil(Date.now() / HOUR) * HOUR; // same value in both runs, and still "3d" left
       if (guest) return [200, { pokkis: [{ id: IDS.DOC, type: 'doc', title: 'Spec', url: origin() + '/p/' + IDS.DOC, editUrl: origin() + '/p/' + IDS.DOC + '#edit=sec', storageBytes: 512, expiresAt: hour + 20 * HOUR, createdAt: T0, updatedAt: T0 }], usage: GUEST_USAGE }];
