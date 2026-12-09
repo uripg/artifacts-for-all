@@ -490,7 +490,11 @@ async fn create(ctx: &mut Ctx, subcmd: Option<&str>, flags: &Flags) -> Result<()
         .filter(|t| !t.is_empty())
         .map_or(default_title, str::to_string);
     // --workspace, POKKI_WORKSPACE, the nearest .pokki.json, then the global default; none is personal.
-    let ws = resolve_workspace(&ctx.cfg, str_flag(flags, "workspace"), &std::env::current_dir()?)?;
+    let ws = resolve_workspace(
+        &ctx.cfg,
+        str_flag(flags, "workspace"),
+        &std::env::current_dir()?,
+    )?;
     let ws_id = workspace_id(&mut ctx.cfg, &ws).await?;
     if ws.id.is_some() && ws.source != WorkspaceSource::Flag {
         eprintln!("workspace: {} (from {})", ws.label(), ws.source_text());

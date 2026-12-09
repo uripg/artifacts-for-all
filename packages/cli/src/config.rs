@@ -238,7 +238,10 @@ pub fn find_project_file(start: &Path) -> Result<Option<(PathBuf, Map<String, Va
                 path.display()
             )));
         };
-        if o.get("workspace").and_then(Value::as_str).is_some_and(|w| !w.is_empty()) {
+        if o.get("workspace")
+            .and_then(Value::as_str)
+            .is_some_and(|w| !w.is_empty())
+        {
             return Ok(Some((path, o)));
         }
     }
@@ -246,7 +249,11 @@ pub fn find_project_file(start: &Path) -> Result<Option<(PathBuf, Map<String, Va
 }
 
 /// --workspace, then POKKI_WORKSPACE, then the nearest .pokki.json, then the global default, else personal.
-pub fn resolve_workspace(cfg: &Config, flag: Option<&str>, start: &Path) -> Result<WorkspaceChoice> {
+pub fn resolve_workspace(
+    cfg: &Config,
+    flag: Option<&str>,
+    start: &Path,
+) -> Result<WorkspaceChoice> {
     if let Some(f) = flag.filter(|f| !f.is_empty()) {
         return Ok(choice(f, None, WorkspaceSource::Flag));
     }
@@ -254,14 +261,29 @@ pub fn resolve_workspace(cfg: &Config, flag: Option<&str>, start: &Path) -> Resu
         return Ok(choice(&e, None, WorkspaceSource::Env));
     }
     if let Some((path, o)) = find_project_file(start)? {
-        let id = o.get("workspace").and_then(Value::as_str).unwrap_or_default();
-        let name = o.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_string);
+        let id = o
+            .get("workspace")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let name = o
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string);
         return Ok(choice(id, name, WorkspaceSource::Project(path)));
     }
     if let Some(g) = &cfg.workspace {
-        return Ok(choice(g, cfg.workspace_name.clone(), WorkspaceSource::Global));
+        return Ok(choice(
+            g,
+            cfg.workspace_name.clone(),
+            WorkspaceSource::Global,
+        ));
     }
-    Ok(WorkspaceChoice { id: None, name: None, source: WorkspaceSource::Unset })
+    Ok(WorkspaceChoice {
+        id: None,
+        name: None,
+        source: WorkspaceSource::Unset,
+    })
 }
 
 /// Sets (or, with none, removes) the workspace in `dir/.pokki.json`, keeping any other keys; an emptied file is deleted.
@@ -270,7 +292,12 @@ pub fn write_project_workspace(dir: &Path, value: Option<(&str, Option<&str>)>) 
     let mut o = match std::fs::read_to_string(&path) {
         Ok(raw) => match serde_json::from_str::<Value>(&raw) {
             Ok(Value::Object(o)) => o,
-            _ => return Err(CliError::new(format!("{} is not a JSON object; fix or delete it first", path.display()))),
+            _ => {
+                return Err(CliError::new(format!(
+                    "{} is not a JSON object; fix or delete it first",
+                    path.display()
+                )))
+            }
         },
         Err(_) => Map::new(),
     };

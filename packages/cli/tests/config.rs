@@ -99,13 +99,21 @@ fn config_round_trip_keeps_the_env_token_out_of_the_file() {
 #[test]
 fn the_nearest_pokki_json_names_the_workspace() {
     let root = std::env::temp_dir().join(format!("pokki-ws-{}", std::process::id()));
-    let (work, acme, deep) = (root.join("work"), root.join("work/acme"), root.join("work/acme/deep"));
+    let (work, acme, deep) = (
+        root.join("work"),
+        root.join("work/acme"),
+        root.join("work/acme/deep"),
+    );
     let (notes, personal) = (root.join("work/notes"), root.join("personal"));
     for d in [&deep, &notes, &personal] {
         std::fs::create_dir_all(d).unwrap();
     }
     std::fs::write(work.join(".pokki.json"), r#"{"workspace":"ws_work"}"#).unwrap();
-    std::fs::write(acme.join(".pokki.json"), r#"{"workspace":"ws_acme","name":"Acme"}"#).unwrap();
+    std::fs::write(
+        acme.join(".pokki.json"),
+        r#"{"workspace":"ws_acme","name":"Acme"}"#,
+    )
+    .unwrap();
     // A file that names no workspace is skipped; the search goes on upward.
     std::fs::write(notes.join(".pokki.json"), r#"{"other":1}"#).unwrap();
     let mut cfg = Config::default();
@@ -115,19 +123,33 @@ fn the_nearest_pokki_json_names_the_workspace() {
 
     // The closest file wins, from the folder itself or any folder below it.
     let w = at(&deep);
-    assert_eq!((w.id.as_deref(), w.name.as_deref()), (Some("ws_acme"), Some("Acme")));
+    assert_eq!(
+        (w.id.as_deref(), w.name.as_deref()),
+        (Some("ws_acme"), Some("Acme"))
+    );
     assert_eq!(w.source, WorkspaceSource::Project(acme.join(".pokki.json")));
     assert_eq!(at(&work).id.as_deref(), Some("ws_work"));
     assert_eq!(at(&notes).id.as_deref(), Some("ws_work"));
     // Outside any marked folder the global default applies.
     let g = at(&personal);
-    assert_eq!((g.id.as_deref(), g.source), (Some("ws_global"), WorkspaceSource::Global));
+    assert_eq!(
+        (g.id.as_deref(), g.source),
+        (Some("ws_global"), WorkspaceSource::Global)
+    );
     // --workspace beats the file and POKKI_WORKSPACE sits between the flag and the file.
-    assert_eq!(resolve_workspace(&cfg, Some("ws_flag"), &deep).unwrap().source, WorkspaceSource::Flag);
+    assert_eq!(
+        resolve_workspace(&cfg, Some("ws_flag"), &deep)
+            .unwrap()
+            .source,
+        WorkspaceSource::Flag
+    );
     std::env::set_var("POKKI_WORKSPACE", "ws_env");
     let e = at(&deep);
     std::env::remove_var("POKKI_WORKSPACE");
-    assert_eq!((e.id.as_deref(), e.source), (Some("ws_env"), WorkspaceSource::Env));
+    assert_eq!(
+        (e.id.as_deref(), e.source),
+        (Some("ws_env"), WorkspaceSource::Env)
+    );
 
     // "personal" (any case) means no workspace, even under a global default.
     write_project_workspace(&personal, Some(("Personal", None))).unwrap();
@@ -136,9 +158,15 @@ fn the_nearest_pokki_json_names_the_workspace() {
     // Writing keeps other keys; removing the last key deletes the file.
     std::fs::write(deep.join(".pokki.json"), r#"{"keep":true}"#).unwrap();
     write_project_workspace(&deep, Some(("ws_x", Some("X")))).unwrap();
-    assert_eq!(std::fs::read_to_string(deep.join(".pokki.json")).unwrap(), "{\n  \"keep\": true,\n  \"workspace\": \"ws_x\",\n  \"name\": \"X\"\n}\n");
+    assert_eq!(
+        std::fs::read_to_string(deep.join(".pokki.json")).unwrap(),
+        "{\n  \"keep\": true,\n  \"workspace\": \"ws_x\",\n  \"name\": \"X\"\n}\n"
+    );
     write_project_workspace(&deep, None).unwrap();
-    assert_eq!(std::fs::read_to_string(deep.join(".pokki.json")).unwrap(), "{\n  \"keep\": true\n}\n");
+    assert_eq!(
+        std::fs::read_to_string(deep.join(".pokki.json")).unwrap(),
+        "{\n  \"keep\": true\n}\n"
+    );
     write_project_workspace(&personal, None).unwrap();
     assert!(!personal.join(".pokki.json").exists());
 
