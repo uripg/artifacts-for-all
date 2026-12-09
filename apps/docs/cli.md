@@ -48,7 +48,7 @@ pokki types save <name> --from <id> [--description "<text>"]
 pokki types rm <name>
 ```
 
-Kinds: `canvas doc sheet slides app dashboard review board form design-system`. `--file` takes Markdown for `doc` and JSON for the rest: see [Kinds](./kinds/README.md). `--summary` is the one line shown on dashboard cards and in the agent view header.
+Kinds: `canvas doc sheet slides app dashboard review board form design-system`. `--file` takes Markdown for `doc` and JSON for the rest: see [Kinds](./kinds/index.md). `--summary` is the one line shown on dashboard cards and in the agent view header.
 
 `pokki list` shows the pokkis of the workspace in use here; `--all` shows every workspace you can see.
 

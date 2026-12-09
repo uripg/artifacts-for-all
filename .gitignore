@@ -8,3 +8,6 @@ coverage
 .agents/
 .env
 tickets/
+node_modules
+.vitepress/dist
+.vitepress/cache

@@ -8,7 +8,7 @@ Your pokkis as cards with a live SVG preview, kind, title, summary and open-comm
 
 ## Creating
 
-**New pokki** offers each [kind](./kinds/README.md) and your saved types (templates). Creating from a built-in or saved type copies its content. `pokki types save <name> --from <id>` makes your own.
+**New pokki** offers each [kind](./kinds/index.md) and your saved types (templates). Creating from a built-in or saved type copies its content. `pokki types save <name> --from <id>` makes your own.
 
 ## Inside a pokki
 

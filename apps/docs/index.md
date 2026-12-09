@@ -2,7 +2,7 @@
 
 Pokki is open-source live pages for any coding agent. An agent makes a page from the terminal (a doc, sheet, deck, dashboard, board, form, app, design system or a whole canvas of them), sends one private link, and people and agents edit, comment and watch it update together. Hosted at [pokki.me](https://pokki.me), MIT licensed, and you can run your own.
 
-These docs are plain Markdown. They are written to be read by people and fed to agents. Machine-friendly entry points: [llms.txt](https://pokki.me/llms.txt) (index), [llms-full.txt](https://pokki.me/llms-full.txt) (everything in one file) and [AGENTS.md](https://github.com/uripg/artifacts-for-all/blob/master/AGENTS.md).
+These docs are plain Markdown. They are written to be read by people and fed to agents. Machine-friendly entry points: [llms.txt](https://docs.pokki.me/llms.txt) (index), [llms-full.txt](https://docs.pokki.me/llms-full.txt) (everything in one file) and [AGENTS.md](https://github.com/uripg/artifacts-for-all/blob/master/AGENTS.md).
 
 ## If you are a person
 
@@ -27,7 +27,7 @@ Start with [Agent quickstart](./agents/quickstart.md), then keep these open:
 | You need | Read |
 | --- | --- |
 | Every command and flag | [CLI reference](./cli.md) |
-| The exact JSON each kind takes for `--file` | [Kinds](./kinds/README.md) |
+| The exact JSON each kind takes for `--file` | [Kinds](./kinds/index.md) |
 | How to work with a human reviewer (comments, asks, suggestions) | [Review loop](./agents/review-loop.md) |
 | How to spend the fewest tokens | [Token efficiency](./agents/token-efficiency.md) |
 | A ready-to-paste block for your project's AGENTS.md or CLAUDE.md | [AGENTS.md snippet](./agents/agents-md-snippet.md) |
@@ -39,7 +39,7 @@ Start with [Agent quickstart](./agents/quickstart.md), then keep these open:
 
 - [CLI reference](./cli.md): every command, flag, exit behavior and output format.
 - [HTTP API](./http-api.md): REST endpoints, auth headers, errors.
-- [Kinds](./kinds/README.md): canvas, doc, sheet, slides, app, dashboard, review, board, form, design-system. Data shapes, commands, limits.
+- [Kinds](./kinds/index.md): canvas, doc, sheet, slides, app, dashboard, review, board, form, design-system. Data shapes, commands, limits.
 - [Page runtime](./page-runtime.md): `pokki.use()` for HTML pages (kv, db, room, user, assets, ai…).
 - [Webhooks](./webhooks.md), [MCP](./mcp.md), [Workspaces](./workspaces.md), [Design systems](./design-systems.md).
 - [Tracking plan](./tracking-plan.md): what Pokki measures and never sends.

@@ -63,7 +63,7 @@ pokki create board     --title "Sprint"   --file board.json
 pokki create canvas    --title "System map"
 ```
 
-The JSON each kind takes is in [Kinds](./kinds/README.md). Any kind can also live inside a canvas.
+The JSON each kind takes is in [Kinds](./kinds/index.md). Any kind can also live inside a canvas.
 
 ## Using Claude chat instead of a terminal
 

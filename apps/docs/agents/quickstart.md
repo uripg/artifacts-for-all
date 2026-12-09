@@ -40,7 +40,7 @@ Details: [Review loop](./review-loop.md).
 | Tokens for a project's UI | `design-system` | `tokens.css` |
 | Architecture, a map, many pieces | `canvas` | shapes, nodes, nested pokkis |
 
-Exact JSON for each: [Kinds](../kinds/README.md).
+Exact JSON for each: [Kinds](../kinds/index.md).
 
 ## Cost discipline
 

@@ -29,7 +29,7 @@ Answer (201):
   "writeToken": "pk_…", "editSecret": "…", "expiresAt": null, "artifact": { "…": "…" } }
 ```
 
-Create body: `type`, `title` (1 to 200), `data?` (shape by kind: [Kinds](./kinds/README.md)), `author?`, `message?`, `summary?` (one line, up to 200), `workspaceId?`.
+Create body: `type`, `title` (1 to 200), `data?` (shape by kind: [Kinds](./kinds/index.md)), `author?`, `message?`, `summary?` (one line, up to 200), `workspaceId?`.
 
 | Route | Does |
 | --- | --- |
