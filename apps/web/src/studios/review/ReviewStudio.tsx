@@ -47,7 +47,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
+import { CodeText } from '@/components/code/CodeText';
+import { resolveLang } from '@/lib/code/languages';
+
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   ContextMenu,
@@ -55,6 +58,9 @@ import {
   SelectionActionBar,
   SelectionActionButton,
 } from '../../components/ContextMenu.js';
+
+
+const langOf = (f: { path: string; language?: string }) => (resolveLang(f.path) === 'text' ? f.language : f.path);
 
 interface ReviewStudioProps {
   data: ReviewData;
@@ -556,8 +562,8 @@ export function ReviewStudio({
                             onClick={(e) => handleLineClick(targetNum, line.text, e.shiftKey)}
                             className={cn(
                               'flex cursor-pointer items-stretch px-2 py-0.5 transition-colors hover:bg-muted/60',
-                              line.kind === 'add' && 'bg-cta/20 text-foreground dark:bg-cta/10 dark:text-cta',
-                              line.kind === 'remove' && 'bg-destructive/10 text-destructive',
+                              line.kind === 'add' && 'bg-cta/20 dark:bg-cta/10',
+                              line.kind === 'remove' && 'bg-destructive/10',
                               isSelected && 'bg-primary/15 ring-1 ring-inset ring-primary/50',
                             )}
                           >
@@ -567,11 +573,11 @@ export function ReviewStudio({
                             <span className="w-9 shrink-0 select-none pr-2 text-right text-[11px] text-muted-foreground">
                               {line.newNum ?? ''}
                             </span>
-                            <span className="w-4 shrink-0 select-none text-center opacity-70">
+                            <span className={cn('w-4 shrink-0 select-none text-center', line.kind === 'add' && 'text-foreground dark:text-cta', line.kind === 'remove' && 'text-destructive', line.kind === 'context' && 'opacity-70')}>
                               {line.kind === 'add' ? '+' : line.kind === 'remove' ? '-' : ' '}
                             </span>
                             <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all">
-                              {line.text || ' '}
+                              <CodeText code={line.text || ' '} lang={langOf(activeFile)} />
                             </pre>
                           </div>
                         );
@@ -598,28 +604,27 @@ export function ReviewStudio({
                             <div
                               className={cn(
                                 'flex items-stretch px-2 py-0.5',
-                                line.kind === 'remove' && 'bg-destructive/10 text-destructive',
+                                line.kind === 'remove' && 'bg-destructive/10',
                               )}
                             >
                               <span className="w-8 shrink-0 select-none pr-2 text-right text-[11px] text-muted-foreground">
                                 {line.oldNum ?? ''}
                               </span>
                               <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all">
-                                {line.kind === 'add' ? '' : line.text}
+                                {line.kind === 'add' ? '' : <CodeText code={line.text} lang={langOf(activeFile)} />}
                               </pre>
                             </div>
                             <div
                               className={cn(
                                 'flex items-stretch px-2 py-0.5',
-                                line.kind === 'add' &&
-                                  'bg-cta/20 text-foreground dark:bg-cta/10 dark:text-cta',
+                                line.kind === 'add' && 'bg-cta/20 dark:bg-cta/10',
                               )}
                             >
                               <span className="w-8 shrink-0 select-none pr-2 text-right text-[11px] text-muted-foreground">
                                 {line.newNum ?? ''}
                               </span>
                               <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all">
-                                {line.kind === 'remove' ? '' : line.text}
+                                {line.kind === 'remove' ? '' : <CodeText code={line.text} lang={langOf(activeFile)} />}
                               </pre>
                             </div>
                           </div>
@@ -652,21 +657,11 @@ export function ReviewStudio({
             <div className="grid gap-3 sm:grid-cols-2">
               <Field>
                 <FieldLabel>Old content</FieldLabel>
-                <Textarea
-                  rows={8}
-                  value={draftOld}
-                  onChange={(e) => setDraftOld(e.target.value)}
-                  className="font-mono text-xs"
-                />
+                <CodeEditor lang={draftFilePath} ariaLabel="Old content" value={draftOld} onChange={setDraftOld} className="h-48" />
               </Field>
               <Field>
                 <FieldLabel>New content</FieldLabel>
-                <Textarea
-                  rows={8}
-                  value={draftNew}
-                  onChange={(e) => setDraftNew(e.target.value)}
-                  className="font-mono text-xs"
-                />
+                <CodeEditor lang={draftFilePath} ariaLabel="New content" value={draftNew} onChange={setDraftNew} className="h-48" />
               </Field>
             </div>
           </div>

@@ -22,7 +22,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
+import { CodeText } from '@/components/code/CodeText';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { getDesignConsumers } from '../../lib/api.js';
 
@@ -306,9 +307,9 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
                 )}
                 {canEdit && (
                   <div className="grid gap-3 md:grid-cols-2">
-                    <Textarea aria-label="HTML" value={component.html} onChange={(e) => updateComponent(component.id, { html: e.target.value })} className="min-h-32 font-mono text-[12px]" />
-                    <Textarea aria-label="CSS" value={component.css ?? ''} onChange={(e) => updateComponent(component.id, { css: e.target.value })} className="min-h-32 font-mono text-[12px]" />
-                    <Textarea aria-label="Guidance" placeholder="When to use, do / don't (Markdown)" value={component.guidance ?? ''} onChange={(e) => updateComponent(component.id, { guidance: e.target.value })} className="min-h-24 text-[13px] md:col-span-2" />
+                    <CodeEditor lang="html" ariaLabel="HTML" value={component.html} onChange={(html) => updateComponent(component.id, { html })} className="h-48" />
+                    <CodeEditor lang="css" ariaLabel="CSS" value={component.css ?? ''} onChange={(css) => updateComponent(component.id, { css })} className="h-48" />
+                    <CodeEditor lang="md" ariaLabel="Guidance" placeholder="When to use, do / don't (Markdown)" value={component.guidance ?? ''} onChange={(guidance) => updateComponent(component.id, { guidance })} className="h-32 md:col-span-2" />
                   </div>
                 )}
               </>
@@ -317,7 +318,7 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
             {section.kind === 'guidelines' && (
               <div className="grid gap-4 md:grid-cols-2">
                 {canEdit && (
-                  <Textarea aria-label="Guidelines" value={data.guidelines} onChange={(e) => onChange({ ...data, guidelines: e.target.value })} className="min-h-[60vh] font-mono text-[12px]" />
+                  <CodeEditor lang="md" ariaLabel="Guidelines" value={data.guidelines} onChange={(guidelines) => onChange({ ...data, guidelines })} className="h-[60dvh]" />
                 )}
                 <div className={cn('prose prose-sm max-w-none dark:prose-invert', !canEdit && 'md:col-span-2')}>
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{data.guidelines || '_No guidelines yet._'}</ReactMarkdown>
@@ -363,7 +364,7 @@ export function DesignSystemStudio({ artifactId, data, canEdit, jumpAnchor, onCh
             </Button>
           </div>
           <ScrollArea className="min-h-0 flex-1">
-            <pre className="whitespace-pre-wrap p-3 font-mono text-[11px] leading-relaxed">{exportText}</pre>
+            <pre className="whitespace-pre-wrap p-3 font-mono text-[11px] leading-relaxed"><CodeText code={exportText} lang={exportTab === 'css' ? 'css' : exportTab === 'json' ? 'json' : 'js'} /></pre>
           </ScrollArea>
         </div>
       </div>

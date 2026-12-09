@@ -24,6 +24,7 @@ import {
 import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CodeText } from '@/components/code/CodeText';
 import { DotIcon } from '@/components/brand/dots';
 import { getArtifact } from '../../../lib/api.js';
 
@@ -208,7 +209,7 @@ function renderAppPreview(app: AppData) {
         ))}
       </div>
       <pre className="min-h-0 flex-1 overflow-hidden rounded-[6px] border border-border bg-secondary p-2.5 font-mono text-[10.5px] leading-relaxed text-card-foreground/85">
-        {snippet}
+        <CodeText code={snippet} lang={entry?.path} />
       </pre>
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
         <span className="font-mono">Entry: {app.entryFile}</span>

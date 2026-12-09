@@ -56,6 +56,8 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
+import { CodeText } from '@/components/code/CodeText';
 import { Toggle } from '@/components/ui/toggle';
 import {
   ContextMenu,
@@ -577,23 +579,26 @@ function SlideStage({
 
             {el.kind === 'code' &&
               (editing && onChangeSlide ? (
-                <textarea
+                <CodeEditor
                   autoFocus
+                  lang={el.language}
+                  ariaLabel="Slide code"
+                  toolbar={false} // a slide box is too short to spare a row; Shift+Alt+F still formats
                   value={el.code}
-                  onChange={(e) =>
+                  onChange={(code) =>
                     onChangeSlide({
                       ...slide,
                       elements: slide.elements.map((it) =>
-                        it.id === el.id && it.kind === 'code' ? { ...it, code: e.target.value } : it,
+                        it.id === el.id && it.kind === 'code' ? { ...it, code } : it,
                       ),
                     })
                   }
                   onBlur={() => setEditingElId(null)}
-                  className="h-full w-full resize-none rounded-lg bg-code p-3 font-mono text-xs text-code-foreground outline-none"
+                  className="syn-dark h-full w-full rounded-lg bg-code text-white/90"
                 />
               ) : (
-                <pre className="h-full w-full overflow-auto rounded-lg border border-white/10 bg-code p-3 font-mono text-xs text-code-foreground">
-                  <code>{el.code}</code>
+                <pre className="syn-dark h-full w-full overflow-auto rounded-lg border border-white/10 bg-code p-3 font-mono text-xs text-white/90">
+                  <code><CodeText code={el.code} lang={el.language} /></code>
                 </pre>
               ))}
 

@@ -61,7 +61,7 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -1796,7 +1796,7 @@ function CanvasInner({
         }}
       >
         {editingHtmlNode && (
-          <DialogContent className="flex h-[80vh] max-w-4xl flex-col gap-3 sm:max-w-4xl">
+          <DialogContent className="flex h-[80dvh] max-w-4xl flex-col gap-3 sm:max-w-4xl">
             <DialogHeader>
               <DialogTitle className="sr-only">Edit HTML Node Source</DialogTitle>
               <Input
@@ -1807,12 +1807,12 @@ function CanvasInner({
                 className="max-w-sm font-semibold"
               />
             </DialogHeader>
-            <Textarea
+            <CodeEditor
+              lang="html"
+              ariaLabel="HTML source"
               value={editingHtmlNode.html}
-              onChange={(e) =>
-                setEditingHtmlNode({ ...editingHtmlNode, html: e.target.value })
-              }
-              className="min-h-0 flex-1 font-mono text-xs"
+              onChange={(html) => setEditingHtmlNode({ ...editingHtmlNode, html })}
+              className="min-h-0 flex-1"
             />
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditingHtmlNode(null)}>

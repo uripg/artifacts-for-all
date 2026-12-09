@@ -50,7 +50,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   ContextMenu,
@@ -483,7 +483,7 @@ export function AppStudio({
       {/* Main Split Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {viewMode !== 'preview' && (
-          <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-muted/20">
+          <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-muted/20 max-sm:w-32">
             <div className="flex items-center justify-between border-b border-border px-3 py-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Files ({data.files.length})
@@ -544,12 +544,14 @@ export function AppStudio({
                 {activeFile.language}
               </Badge>
             </div>
-            <Textarea
+            <CodeEditor
+              bare
+              lang={activeFile.path}
+              ariaLabel={activeFile.path}
               value={activeFile.content}
               readOnly={!canEdit}
-              onChange={(e) => handleFileEdit(e.target.value)}
-              spellCheck={false}
-              className="min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent p-3 font-mono text-xs leading-relaxed shadow-none focus-visible:ring-0"
+              onChange={handleFileEdit}
+              className="min-h-0 flex-1"
             />
           </div>
         )}
@@ -716,12 +718,7 @@ export function AppStudio({
             </Field>
             <Field>
               <FieldLabel>JSON state</FieldLabel>
-              <Textarea
-                rows={4}
-                value={newPresetJson}
-                onChange={(e) => setNewPresetJson(e.target.value)}
-                className="font-mono text-xs"
-              />
+              <CodeEditor lang="json" ariaLabel="JSON state" value={newPresetJson} onChange={setNewPresetJson} className="h-40" />
             </Field>
           </div>
           <DialogFooter>

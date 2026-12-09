@@ -62,7 +62,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
 import { fetchLiveDataset } from '../../lib/api.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -960,12 +960,7 @@ export function DashboardStudio({
               Edit structured datasets consumed by charts and tables.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            rows={14}
-            value={editingDatasetJson}
-            onChange={(e) => setEditingDatasetJson(e.target.value)}
-            className="font-mono text-xs"
-          />
+          <CodeEditor lang="json" ariaLabel="Datasets JSON" value={editingDatasetJson} onChange={setEditingDatasetJson} className="h-[50dvh]" />
           <DialogFooter>
             <Button variant="outline" onClick={() => setDatasetsOpen(false)}>
               Cancel

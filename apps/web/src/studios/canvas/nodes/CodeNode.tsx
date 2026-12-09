@@ -4,7 +4,8 @@ import { CheckIcon, CopyIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { CodeEditor } from '@/components/code/CodeEditor';
+import { CodeText } from '@/components/code/CodeText';
 
 export interface CodeNodeData extends Record<string, unknown> {
   nodeId: string;
@@ -108,16 +109,18 @@ export function CodeNode({ data, selected }: NodeProps) {
 
       <div className={cn('flex-1 overflow-auto p-3', editing && 'nodrag nowheel')}>
         {editing ? (
-          <Textarea
+          <CodeEditor
             autoFocus
+            bare
+            lang={d.language}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
             onBlur={commit}
-            className="h-full min-h-full w-full resize-none rounded-none border-0 bg-transparent p-0 font-mono text-xs text-foreground shadow-none focus-visible:ring-0"
+            className="h-full min-h-full w-full"
           />
         ) : (
           <pre className="font-mono text-xs leading-relaxed text-foreground">
-            <code>{d.code}</code>
+            <code><CodeText code={d.code} lang={d.language} /></code>
           </pre>
         )}
       </div>

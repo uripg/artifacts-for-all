@@ -338,3 +338,38 @@ body,
     transition: none;
   }
 }
+
+/* Syntax colours for CodeMirror, lezer (tok-*) and highlight.js (hljs-*) alike. .syn-dark pins the dark palette on surfaces that are dark in both themes. */
+:root {
+  --syn-keyword: #b34100;
+  --syn-string: #1a7f37;
+  --syn-number: #6f42c1;
+  --syn-comment: #6e7681;
+  --syn-property: #0550ae;
+  --syn-type: #953800;
+  --syn-punct: #55595f;
+  --syn-link: #0550ae;
+}
+.dark,
+.syn-dark,
+.ProseMirror pre {
+  --syn-keyword: #e4f222;
+  --syn-string: #8fe3a1;
+  --syn-number: #c9a6ff;
+  --syn-comment: #7d838d;
+  --syn-property: #9ec9ff;
+  --syn-type: #ff9d6e;
+  --syn-punct: #9aa0a8;
+  --syn-link: #7cc4ff;
+}
+.tok-keyword, .hljs-keyword, .hljs-doctag, .hljs-selector-tag { color: var(--syn-keyword); }
+.tok-string, .tok-string2, .tok-inserted, .hljs-string, .hljs-regexp, .hljs-addition { color: var(--syn-string); }
+.tok-number, .tok-atom, .tok-bool, .tok-literal, .hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: var(--syn-number); }
+.tok-comment, .hljs-comment, .hljs-quote { color: var(--syn-comment); font-style: italic; }
+.tok-propertyName, .tok-labelName, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-title, .hljs-section { color: var(--syn-property); }
+.tok-typeName, .tok-className, .tok-namespace, .tok-macroName, .tok-deleted, .hljs-type, .hljs-built_in, .hljs-name, .hljs-selector-class, .hljs-selector-id, .hljs-deletion { color: var(--syn-type); }
+.tok-operator, .tok-punctuation, .tok-meta, .hljs-meta, .hljs-operator, .hljs-punctuation { color: var(--syn-punct); }
+.tok-link, .tok-url, .hljs-link { color: var(--syn-link); text-decoration: underline; }
+.tok-heading, .tok-strong, .hljs-strong { font-weight: 700; }
+.tok-heading { color: var(--syn-keyword); }
+.tok-emphasis, .hljs-emphasis { font-style: italic; }
