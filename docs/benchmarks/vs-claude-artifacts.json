@@ -704,46 +704,50 @@
    "note": "doc has no section addresses; search returns the doc, not the section"
   },
   "pokkiSingleDocAfterHeadingAddresses": {
-   "env": "local dev server, 2026-12-09",
+   "env": "production pokki.me, 2026-12-09",
    "card": {
-    "tokens": 54,
-    "ms": 131
+    "tokens": 57,
+    "ms": 487
    },
    "outline": {
-    "tokens": 1178,
-    "ms": 161
-   },
-   "outline_filter": {
-    "tokens": 89,
-    "ms": 119
-   },
-   "outline_depth": {
-    "tokens": 87,
-    "ms": 125
+    "tokens": 1181,
+    "ms": 774
    },
    "search_invoice": {
-    "tokens": 402,
-    "ms": 119
+    "tokens": 432,
+    "ms": 375
    },
    "search_quokka": {
-    "tokens": 56,
-    "ms": 97
+    "tokens": 59,
+    "ms": 386
    },
    "path": {
-    "tokens": 232,
-    "ms": 191
+    "tokens": 235,
+    "ms": 796
    },
-   "patch": {
+   "edit": {
     "tokens": 51,
-    "ms": 151
+    "ms": 640
    },
    "since": {
-    "tokens": 345,
-    "ms": 139
+    "tokens": 348,
+    "ms": 703
    },
    "bounded": {
-    "tokens": 4021,
-    "ms": 148
+    "tokens": 4024,
+    "ms": 724
+   },
+   "h_outline": {
+    "tokens": 1184,
+    "ms": 663
+   },
+   "h_search": {
+    "tokens": 55,
+    "ms": 379
+   },
+   "h_path": {
+    "tokens": 702,
+    "ms": 595
    }
   }
  }

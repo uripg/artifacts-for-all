@@ -39,7 +39,7 @@ Token cost ~ (command + output bytes) / 4, measured on a local dev server on 202
 
 A doc is mostly its own Markdown either way, so reading it barely shrinks; structured kinds (boards, sheets, slides) shrink by 40% or more in the agent view.
 
-**Long docs are navigable too.** Every heading has an automatic `{#heading-<slug>}` address, so `--outline` gives a table of contents with sizes, `search <id> "words"` names the section, and `--path heading-<slug>` reads just that. On a 1,000-section doc (about 126,700 tokens whole): outline page 1,178, search then path 56 + 232, read cut at the budget 4,021 (local server, 2026-12-09). A long doc with no headings at all gets automatic `{#part-N}` markers every ~600 tokens: on a 34,000-token headless doc, outline 1,182, search 53, one part 700.
+**Long docs are navigable too.** Every heading has an automatic `{#heading-<slug>}` address, so `--outline` gives a table of contents with sizes, `search <id> "words"` names the section, and `--path heading-<slug>` reads just that. On a 1,000-section doc (about 126,700 tokens whole): outline page 1,181, search then path 59 + 235, read cut at the budget 4,024 (production, 2026-12-09). A long doc with no headings at all gets automatic `{#part-N}` markers every ~600 tokens: on a 34,000-token headless doc, outline 1,184, search 55, one part 702.
 
 ## A canvas 1,000 pages deep
 

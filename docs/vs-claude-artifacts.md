@@ -46,19 +46,21 @@ Claude's guide (required before the first publish of a session) is 3,191 tokens;
 
 Same text on both sides: 1,000 sections (title, a one-line summary on every fourth, 60 words), one mention of a "quokka vendor renewal" and about twenty of "invoice disputes".
 
-| Question | Claude artifacts | Pokki, one doc† | Pokki, canvas of 1,000 pokkis* |
+| Question | Claude artifacts | Pokki, one doc | Pokki, canvas of 1,000 pokkis* |
 | --- | ---: | ---: | ---: |
-| What is this? | 653 (first 12 lines) | 54 (`--card`) | 46 |
-| What is in here? (first page) | 3,562 (first 100 lines) | 1,178 (`--outline`, 50 headings) | 2,029 (outline page) |
-| Where are "invoice disputes" mentioned? | 142,268 (all six reads) | 402 (ten section addresses) | 497 |
-| When does the quokka vendor renew? | 25,136 if the first read lands on it; up to 142,268 | 288 (search 56, then `--path` 232) | 85 |
-| What changed since my last visit? | 142,268 (no diff; re-read it) | 345 (`get --since`) | 112 |
+| What is this? | 653 (first 12 lines) | 57 (`--card`) | 46 |
+| What is in here? (first page) | 3,562 (first 100 lines) | 1,181 (`--outline`, 50 headings) | 2,029 (outline page) |
+| Where are "invoice disputes" mentioned? | 142,268 (all six reads) | 432 (ten section addresses) | 497 |
+| When does the quokka vendor renew? | 25,136 if the first read lands on it; up to 142,268 | 294 (search 59, then `--path` 235) | 85 |
+| What changed since my last visit? | 142,268 (no diff; re-read it) | 348 (`get --since`) | 112 |
 | Edit one sentence | 298 | 51 | n/a |
-| Read the whole thing | 142,268 in six reads of about 25,000 each | 126,720 (or 4,021 cut at the budget) | 4,150 (bounded; links only) |
+| Read the whole thing | 142,268 in six reads of about 25,000 each | 126,720 (or 4,024 cut at the budget) | 4,150 (bounded; links only) |
 
-†Pokki's single-doc column was first measured on production before docs had section addresses (card 57, budgeted read 4,077, search 58 pointing at the whole doc, the quokka sentence not found). It was then re-measured on a local dev server after headings became addressable automatically, which is what the column shows; production gets it with the next deploy.
+The single-doc column was measured on production on 2026-12-09, after headings became addressable automatically. An earlier run, before that change, could not find the quokka sentence and returned the whole doc for the invoice search.
 
 \*The canvas column is from `scripts/bench-scale.mjs` on a local dev server on 2026-12-08: 5 real docs plus 995 synthetic ones, since production plans cap how many pokkis exist. Its questions match; its content does not.
+
+A doc with **no headings at all** (400 paragraphs, about 34,000 tokens) is split into automatic `{#part-N}` parts: outline page 1,184, search 55, read the matching part 702, measured on production the same day.
 
 What this says:
 
