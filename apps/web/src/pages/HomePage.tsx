@@ -16,7 +16,7 @@ import {
 } from '@/components/brand/site';
 import { KINDS } from '../lib/kinds.js';
 import { createBillingCheckout, createBillingPortal, getMe, listPlans } from '../lib/api.js';
-import { getRecentArtifacts } from '../lib/storage.js';
+import { getRecentArtifacts, getSignedInHint } from '../lib/storage.js';
 
 interface HomePageProps {
   theme: 'dark' | 'light';
@@ -45,6 +45,8 @@ const STEPS = [
 
 export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: HomePageProps) {
   const [user, setUser] = useState<UserProfile | null>(null);
+  // null until /me answers and nothing was remembered: the nav button waits (invisible) so no wrong state ever shows.
+  const [signedIn, setSignedIn] = useState<boolean | null>(getSignedInHint);
   const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('month');
   const [checkoutBusyTier, setCheckoutBusyTier] = useState<string | null>(null);
   const [plans, setPlans] = useState<CatalogPlan[] | null>(null);
@@ -57,7 +59,12 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
   const { copied, copy } = useCopy();
 
   useEffect(() => {
-    void getMe().then((me) => setUser(me.user));
+    void getMe()
+      .then((me) => {
+        setUser(me.user);
+        setSignedIn(!!me.user);
+      })
+      .catch(() => setSignedIn((s) => s ?? false));
     if (initialSection === 'pricing') {
       setTimeout(() => document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' }), 150);
     }
@@ -113,10 +120,15 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             <a href="#cli" className="hidden px-1 hover:text-muted-foreground md:inline">CLI</a>
             <a href="/pricing" onClick={(e) => { e.preventDefault(); onNavigate('/pricing'); }} className="hidden px-1 hover:text-muted-foreground md:inline">Pricing</a>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-            {user ? (
+            {signedIn ? (
               <Button size="lg" onClick={() => onNavigate('/dashboard')}>Dashboard</Button>
             ) : (
-              <Button size="lg" variant="outline" className="border-2 border-foreground" onClick={() => onNavigate('/sign-in')}>
+              <Button
+                size="lg"
+                variant="outline"
+                className={cn('border-2 border-foreground', signedIn === null && 'invisible')}
+                onClick={() => onNavigate('/sign-in')}
+              >
                 Sign in
               </Button>
             )}

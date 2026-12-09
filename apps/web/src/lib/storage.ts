@@ -23,6 +23,18 @@ export function setStoredTheme(theme: 'dark' | 'light'): void {
   document.documentElement.classList.toggle('dark', theme === 'dark');
 }
 
+const SIGNED_IN_KEY = 'afa:signed-in';
+
+/** Last known sign-in state (a bare flag), so a page can paint the right nav before /me answers; null = never seen. */
+export function getSignedInHint(): boolean | null {
+  const val = localStorage.getItem(SIGNED_IN_KEY);
+  return val === null ? null : val === '1';
+}
+
+export function setSignedInHint(signedIn: boolean): void {
+  localStorage.setItem(SIGNED_IN_KEY, signedIn ? '1' : '0');
+}
+
 export function getStoredFactoryKey(): string {
   return localStorage.getItem(API_KEY_STORAGE) || '';
 }

@@ -19,6 +19,7 @@ import type {
   Suggestion,
 } from '@afa/shared';
 import { authClient, oauthPost, oauthSignInSocial } from './authClient.js';
+import { setSignedInHint } from './storage.js';
 
 function authHeaders(opts?: {
   editSecret?: string | null;
@@ -41,7 +42,9 @@ export async function getMe(): Promise<AuthMeResponse> {
   if (!res.ok) {
     return { user: null, usage: null, providers: { google: false, github: false, cloudflare: false, polar: false } };
   }
-  return (await res.json()) as AuthMeResponse;
+  const me = (await res.json()) as AuthMeResponse;
+  setSignedInHint(!!me.user);
+  return me;
 }
 
 export async function signInWith(
@@ -57,6 +60,7 @@ export async function signInWith(
 
 export async function logout(): Promise<void> {
   await authClient.signOut();
+  setSignedInHint(false);
 }
 
 export async function listMyPokkis(): Promise<{
