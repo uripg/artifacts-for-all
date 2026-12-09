@@ -18,7 +18,8 @@ The public summary is the `/privacy` page (`apps/web/src/pages/PrivacyPage.tsx`)
   raw user or pokki ids, edit secrets, write tokens, OAuth codes, IP addresses, request headers,
   bodies or query strings.
 - **Identity.** Signed-in actions use `u_` + the first 32 hex characters of SHA-256(user id). Anonymous calls use
-  `distinct_id: "anonymous"` with `$process_person_profile: false`.
+  `distinct_id: "anonymous"` with `$process_person_profile: false`. A guest has its own hashed id; when
+  `pokki login` claims its pokkis, a `$create_alias` event merges it into the account, so one person is counted once.
 - **Local dev sends no analytics** (`POSTHOG_KEY=` in `.dev.vars`, localhost skipped); Sentry tags it
   `development`.
 
@@ -32,6 +33,7 @@ callers, `anonymous`), `plan` when signed in, and `$geoip_disable: true`.
 | `signed_up` | A new account is created | |
 | `signed_in` | A session starts (web sign-in, CLI approval) | |
 | `cli_linked` | `pokki login` approved in the browser | |
+| `$create_alias` | An account claims a guest's pokkis; merges the two people | `alias` (the guest's hashed id) |
 | `cli_token_revoked` | A CLI token is revoked from the dashboard | |
 | `mcp_app_registered` | An MCP client registers (DCR) | |
 | `mcp_consent_decided` | Approve or Deny on the consent page | `accepted` |

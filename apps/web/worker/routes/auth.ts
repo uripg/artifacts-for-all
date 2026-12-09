@@ -13,6 +13,7 @@ import { setPokkiRetention } from '../lib/teamBilling.js';
 import { randomHumanCode, randomToken, sha256Hex } from '../lib/crypto.js';
 import { resolveAppOrigin } from '../lib/origin.js';
 import { rateLimit } from '../lib/rateLimit.js';
+import { analyticsId, capture } from '../lib/analytics.js';
 
 export const authRouter = new Hono<{ Bindings: Env }>();
 
@@ -154,6 +155,8 @@ authRouter.post('/claim', async (c) => {
     c.env.DB.prepare('DELETE FROM cli_tokens WHERE user_id = ?').bind(guest.id),
     c.env.DB.prepare('DELETE FROM user WHERE id = ?').bind(guest.id),
   ]);
+  // One person in PostHog: the guest's events join the account's. The guest id goes in `alias`, the slot that must never have been identified.
+  await capture(c.env, undefined, '$create_alias', await analyticsId(auth.user.id), { alias: await analyticsId(guest.id) });
   return c.json({ claimed: Number(row?.n ?? 0) });
 });
 

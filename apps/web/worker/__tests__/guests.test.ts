@@ -143,6 +143,30 @@ describe('unclaimed guests', () => {
     expect(row).toEqual(results[0]!.json.claimed ? { owner_id: 'u2', expires_at: null } : { owner_id: 'u1', expires_at: expect.any(Number) });
   });
 
+  it('claim merges the guest into the account in PostHog once, by hashed ids only', async () => {
+    const { analyticsId } = await import('../lib/analytics.js');
+    const base = await setup();
+    const env = { ...base.env, POSTHOG_KEY: 'phc_test' };
+    const guest = await newGuest(env);
+    await call(apiRouter, env, 'POST', '/artifacts', { token: guest.token, body: { type: 'doc', title: 'a' } });
+    const sent: Array<{ event: string; distinct_id: string; properties: Record<string, unknown> }> = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response('{}');
+    });
+    const claim = (token: string, guestToken = guest.token) => call(authRouter, env, 'POST', '/claim', { token, body: { guestToken } });
+    const results = await Promise.all([claim(base.tokens.u2), claim(base.tokens.u1)]);
+    await claim(base.tokens.u1); // repeat: the guest is gone
+    await claim(base.tokens.u1, 'pk_nope');
+
+    const aliases = sent.filter((e) => e.event === '$create_alias');
+    expect(results.map((r) => r.json.claimed).sort()).toEqual([0, 1]);
+    expect(aliases).toHaveLength(1);
+    expect(aliases[0]!.distinct_id).toBe(await analyticsId(results[0]!.json.claimed ? 'u2' : 'u1'));
+    expect(aliases[0]!.properties.alias).toBe(await analyticsId(guest.user.id));
+    expect(JSON.stringify(aliases)).not.toContain(guest.user.id);
+  });
+
   it('guests cannot buy, hold workspaces, approve devices or use AI', async () => {
     const { env, d1, tokens } = await setup(GUEST_META, { AI: { run: vi.fn(async () => ({ response: 'hi' })) } });
     const guest = await newGuest(env);
