@@ -4,7 +4,7 @@ import { resolveAuthUserCached } from './access.js';
 import { sha256Hex } from './crypto.js';
 import { isLocalHost } from './origin.js';
 
-// Product analytics, sent from the server to PostHog (EU). See docs/tracking-plan.md.
+// Product analytics, sent from the server to PostHog (EU). See apps/docs/tracking-plan.md.
 // Privacy rules: events carry no content, titles, names, emails, IPs, pokki ids or secrets.
 // People are keyed by a hash of their internal id; visitors who are not signed in are not profiled.
 export const POSTHOG_HOST = 'https://eu.i.posthog.com';

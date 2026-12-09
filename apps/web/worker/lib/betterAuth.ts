@@ -285,7 +285,7 @@ export function createBetterAuth(env: Env, request?: Request) {
         : {}),
     },
     plugins,
-    // Product analytics (docs/tracking-plan.md): only a hash of the id, never the profile.
+    // Product analytics (apps/docs/tracking-plan.md): only a hash of the id, never the profile.
     databaseHooks: {
       user: { create: { after: async (user) => void (await capture(env, undefined, 'signed_up', await analyticsId(user.id))) } },
       session: { create: { after: async (session) => void (await capture(env, undefined, 'signed_in', await analyticsId(session.userId))) } },

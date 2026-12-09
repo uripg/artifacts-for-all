@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/react';
 import type { PostHog } from 'posthog-js';
 
 // Errors to Sentry (pokkigroup/pokki-frontend) and product analytics to PostHog (EU), as in
-// docs/tracking-plan.md. Both are public keys. No cookies, no session replay, no content.
+// apps/docs/tracking-plan.md. Both are public keys. No cookies, no session replay, no content.
 const SENTRY_DSN = 'https://6dd13bd6db953b8b6017f5b089d395cf@o4510493984817152.ingest.de.sentry.io/4512564754841680';
 const POSTHOG_KEY = 'phc_ChGc6ngAVR7MnWZHJjsTLYU9YTL7LMr3ia2zrmjBM37Y';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;

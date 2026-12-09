@@ -440,7 +440,7 @@ function parseByteRange(
 }
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
-apiRouter.use('*', trackApi); // product events, docs/tracking-plan.md
+apiRouter.use('*', trackApi); // product events, apps/docs/tracking-plan.md
 
 // Sign-in-only pokkis: every /artifacts/:id route needs a signed-in owner or grant.
 const accessGate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {

@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { DotIcon, DotMeter, PokkiLogo, PokkiWordmark } from '@/components/brand/dots';
 import {
   CodeChip,
+  InstallChip,
   ThemeToggle,
   daysLeft,
   formatBytesShort,
@@ -631,7 +632,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             ) : (
               <div className="flex flex-col items-start gap-3 px-4 pb-5">
                 <p className="text-[14px] text-muted-foreground">No devices linked yet. Run this in a terminal:</p>
-                <CodeChip>curl -fsSL https://pokki.me/install.sh | sh</CodeChip>
+                <InstallChip />
               </div>
             )}
           </div>

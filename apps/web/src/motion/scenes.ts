@@ -2,7 +2,7 @@ import type { SceneSpec } from './engine';
 
 // Five product scenes, 16:9, laid out in cqw (1cqw = 1% of the stage width, so the stage is 100 x 56.25).
 // Pokki figures are measured (scripts/bench-tokens.mjs, scripts/bench-scale.mjs; tokens ~ bytes / 4).
-// Claude artifact figures were measured the same way through the artifact tools on 2026-12-09 (docs/vs-claude-artifacts.md).
+// Claude artifact figures were measured the same way through the artifact tools on 2026-12-09 (apps/docs/vs-claude-artifacts.md).
 const P = (x: number, y: number, w: number, h?: number) => 'left:' + x + 'cqw;top:' + y + 'cqw;width:' + w + 'cqw;' + (h === undefined ? '' : 'height:' + h + 'cqw;');
 const A = (st: string, inner = '', cls = '', attrs = '') => '<div class="a ' + cls + '" style="' + st + '" ' + attrs + '>' + inner + '</div>';
 const win = (st: string, title: string, body: string, attrs = '') =>

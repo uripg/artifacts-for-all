@@ -28,7 +28,7 @@ function app() {
 const call = (path: string, init: RequestInit & { user?: string } = {}, host = 'https://pokki.me', env: { POSTHOG_KEY?: string } = { POSTHOG_KEY: 'phc_test' }) =>
   app().request(`${host}${path}`, { method: 'POST', ...init, headers: { 'content-type': 'application/json', ...(init.user ? { 'x-test-user': init.user } : {}) } }, env);
 
-describe('server product events (docs/tracking-plan.md)', () => {
+describe('server product events (apps/docs/tracking-plan.md)', () => {
   it('maps API calls to events with labels only: no ids, content or names', async () => {
     await call('/api/v1/artifacts', { user: 'u-ana', body: JSON.stringify({ type: 'doc', title: 'Secret plan', data: { markdown: 'private' } }) });
     await call(`/api/v1/artifacts/${ID}/patch`, { user: 'u-ana', body: '{}' });

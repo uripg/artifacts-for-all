@@ -58,7 +58,7 @@
     "APP_ORIGIN": "https://pokki.me",
     "SANDBOX_ORIGIN": "https://sandbox.pokki.me",
     "POLAR_SERVER": "production",
-    // Public keys (docs/tracking-plan.md). PostHog EU project; Sentry pokkigroup/pokki-app.
+    // Public keys (apps/docs/tracking-plan.md). PostHog EU project; Sentry pokkigroup/pokki-app.
     "POSTHOG_KEY": "phc_ChGc6ngAVR7MnWZHJjsTLYU9YTL7LMr3ia2zrmjBM37Y",
     "SENTRY_DSN": "https://f6659f3154b26d348092df666243e416@o4510493984817152.ingest.de.sentry.io/4512380242886736"
   },

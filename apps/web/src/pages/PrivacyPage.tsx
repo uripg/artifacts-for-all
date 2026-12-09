@@ -7,7 +7,7 @@ interface PrivacyPageProps {
   onNavigate: (path: string) => void;
 }
 
-// What Pokki measures and why (docs/tracking-plan.md). Keep it in step with that file.
+// What Pokki measures and why (apps/docs/tracking-plan.md). Keep it in step with that file.
 const SECTIONS: Array<[string, string[]]> = [
   [
     'What we never collect',

@@ -3,6 +3,7 @@ import { MoonIcon, SunIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/observability';
+import { INSTALL, OS_LABEL, OS_LIST, useInstallOs, type Os } from '@/lib/install';
 
 /** Signal's ink card: black on light, raised surface on dark. */
 export const INK_CARD = 'rounded-3xl bg-[#08090a] text-[#f2f3f5] dark:border dark:border-border dark:bg-card';
@@ -42,6 +43,41 @@ export function CodeChip({ children, className }: { children: ReactNode; classNa
     <code className={cn('inline-block rounded-xl bg-code px-3.5 py-2.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere] text-code-foreground', className)}>
       {children}
     </code>
+  );
+}
+
+/** macOS / Linux / Windows switch for the install command; `ink` is for the always-dark terminal card. */
+export function OsPicker({ os, onChange, ink, className }: { os: Os; onChange: (os: Os) => void; ink?: boolean; className?: string }) {
+  return (
+    <div role="group" aria-label="Operating system" className={cn('inline-flex gap-0.5 font-sans text-[12px] font-semibold', className)}>
+      {OS_LIST.map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={o === os}
+          onClick={() => onChange(o)}
+          className={cn(
+            'rounded-full px-2.5 py-1',
+            ink
+              ? o === os ? 'bg-[#2a2d33] text-white' : 'text-[#b4b8bf] hover:text-white'
+              : o === os ? 'bg-foreground/10 text-foreground' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {OS_LABEL[o]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The install command with an OS switch, starting on the visitor's OS. */
+export function InstallChip() {
+  const [os, setOs] = useInstallOs();
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <OsPicker os={os} onChange={setOs} />
+      <CodeChip>{INSTALL[os]}</CodeChip>
+    </div>
   );
 }
 

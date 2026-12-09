@@ -37,6 +37,14 @@ app.use('*', async (c, next) => {
   return next();
 });
 
+// The docs live at docs.pokki.me (apps/docs); old links and machine entry points keep working.
+const DOCS_ORIGIN = 'https://docs.pokki.me';
+app.on(['GET', 'HEAD'], ['/docs', '/docs/*', '/llms.txt', '/llms-full.txt'], (c) => {
+  const path = new URL(c.req.url).pathname;
+  const rest = path.startsWith('/docs') ? path.slice('/docs'.length).replace(/README\.md$/, 'index.md') : path;
+  return c.redirect(DOCS_ORIGIN + (rest || '/'), 301);
+});
+
 app.use('/api/v1/*', cors());
 app.use('/api/auth/*', async (c, next) => {
   const mw = cors({
@@ -79,7 +87,7 @@ app.get('/health', (c) => {
   });
 });
 
-// Product events (docs/tracking-plan.md); apiRouter registers the same middleware for /api/v1/*.
+// Product events (apps/docs/tracking-plan.md); apiRouter registers the same middleware for /api/v1/*.
 app.use('/api/auth/*', trackApi);
 app.use('/api/v1/auth/*', trackApi);
 app.use('/api/v1/billing/*', trackApi);

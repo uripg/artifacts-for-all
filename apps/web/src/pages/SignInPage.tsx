@@ -3,7 +3,7 @@ import { AlertCircleIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { PokkiWordmark } from '@/components/brand/dots';
 import { ProviderButtons, type Provider } from '@/components/brand/providers';
-import { CodeChip, ThemeToggle } from '@/components/brand/site';
+import { InstallChip, ThemeToggle } from '@/components/brand/site';
 import { getMe, hasOAuthRequest, oauthContinue, signInWith, type AuthMeResponse } from '../lib/api.js';
 
 
@@ -123,7 +123,7 @@ export function SignInPage({ theme, onToggleTheme, onNavigate }: SignInPageProps
             <span className="flex-1 border-t-[3px] border-dotted border-border" />
           </div>
           <div className="flex flex-col gap-2">
-            <CodeChip>curl -fsSL https://pokki.me/install.sh | sh</CodeChip>
+            <InstallChip />
             <span className="text-[13px] leading-5 text-muted-foreground">The CLI opens this page to link your account.</span>
           </div>
         </div>

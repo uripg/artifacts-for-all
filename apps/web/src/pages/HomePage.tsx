@@ -9,12 +9,14 @@ import {
   INK_CARD,
   INK_CHIP,
   INK_MUTED,
+  OsPicker,
   SectionHead,
   ThemeToggle,
   formatBytesShort,
   useCopy,
 } from '@/components/brand/site';
 import { MotionStage } from '@/components/MotionStage';
+import { INSTALL, useInstallOs } from '../lib/install.js';
 import { KINDS } from '../lib/kinds.js';
 import { createBillingCheckout, createBillingPortal, getMe, listPlans } from '../lib/api.js';
 import { getRecentArtifacts, getSignedInHint } from '../lib/storage.js';
@@ -25,8 +27,6 @@ interface HomePageProps {
   onToggleTheme: () => void;
   onNavigate: (path: string) => void;
 }
-
-const INSTALL = 'curl -fsSL https://pokki.me/install.sh | sh';
 
 const WHY = [
   {
@@ -68,7 +68,7 @@ const WHY = [
 ];
 
 const STEPS = [
-  { n: '01', title: 'Install once', code: INSTALL, text: 'For you, or for agents like Claude Code, Codex and Cursor.' },
+  { n: '01', title: 'Install once', code: '', text: 'For you, or for agents like Claude Code, Codex and Cursor.' },
   {
     n: '02',
     title: 'Your agent makes a Pokki',
@@ -97,6 +97,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
   const [recents] = useState(() => getRecentArtifacts());
   const { copied, copy } = useCopy();
+  const [os, setOs] = useInstallOs();
 
   useEffect(() => {
     void getMe()
@@ -192,9 +193,10 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             </p>
             <div className="flex max-w-full flex-wrap gap-3">
               <Button size="xl" onClick={startCreate}>Create a Pokki</Button>
-              <div className="flex h-[52px] min-w-0 max-w-full items-center gap-3 rounded-full bg-background py-0 pr-2 pl-5 font-mono text-[14px] dark:bg-secondary">
-                <span className="min-w-0 truncate">curl -fsSL https://pokki.me/install.sh | sh</span>
-                <Button size="sm" variant="paper" onClick={() => void copy('hero', INSTALL)}>
+              <div className="flex min-h-[52px] min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[26px] bg-background py-1.5 pr-2 pl-5 font-mono text-[14px] dark:bg-secondary">
+                <span className="min-w-0 truncate">{INSTALL[os]}</span>
+                <OsPicker os={os} onChange={setOs} />
+                <Button size="sm" variant="paper" onClick={() => void copy('hero', INSTALL[os])}>
                   {copied === 'hero' ? 'Copied' : 'Copy'}
                 </Button>
               </div>
@@ -218,7 +220,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
           ))}
           <p className="font-mono text-[12px] leading-5 text-muted-foreground">
             Both sides measured on 2026-12-09: the call plus its answer, tokens ≈ bytes ÷ 4, median of 5 runs. The canvas of 1,000
-            children ran on a local dev server. Method and limits: docs/vs-claude-artifacts.md. Wall-clock time is about the same.
+            children ran on a local dev server. Method and limits: docs.pokki.me/vs-claude-artifacts. Wall-clock time is about the same.
           </p>
         </section>
 
@@ -231,7 +233,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               <div key={s.n} className={cn(INK_CARD, 'flex min-w-0 flex-col gap-3 p-6')}>
                 <div className="font-display text-[32px] font-black text-cta">{s.n}</div>
                 <div className="text-[18px] font-semibold">{s.title}</div>
-                <code className={cn('rounded-xl px-3 py-2.5 font-mono text-[13px] leading-5 break-all', INK_CHIP)}>{s.code}</code>
+                <code className={cn('rounded-xl px-3 py-2.5 font-mono text-[13px] leading-5 break-all', INK_CHIP)}>{s.n === '01' ? INSTALL[os] : s.code}</code>
                 <p className={cn('text-[14px] leading-[21px]', INK_MUTED)}>{s.text}</p>
               </div>
             ))}
@@ -254,7 +256,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
         </section>
 
         <section id="cli" className="flex scroll-mt-8 flex-wrap items-center gap-10">
-          <SectionHead label="CLI" title="One npm CLI for terminals & AI agents" className="min-w-0 flex-[1_1_380px]">
+          <SectionHead label="CLI" title="One CLI for terminals & AI agents" className="min-w-0 flex-[1_1_380px]">
             Link your account once with pokki login, then run any command with --json or print pokki skill for agent
             instructions.
           </SectionHead>
@@ -265,9 +267,10 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
                 <span className="size-[9px] rounded-full bg-[#3a3d44]" />
                 <span className="size-[9px] rounded-full bg-warn-dot" />
               </div>
+              <OsPicker os={os} onChange={setOs} ink />
               <button
                 type="button"
-                onClick={() => void copy('cli', INSTALL)}
+                onClick={() => void copy('cli', INSTALL[os])}
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[12px] font-semibold text-[#b4b8bf] hover:text-white"
               >
                 {copied === 'cli' ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
@@ -275,7 +278,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               </button>
             </div>
             <div className="overflow-x-auto whitespace-nowrap">
-              <div><span className="text-cta">$</span> curl -fsSL https://pokki.me/install.sh | sh</div>
+              <div><span className="text-cta">{os === 'windows' ? '>' : '$'}</span> {INSTALL[os]}</div>
               <div><span className="text-cta">$</span> pokki login</div>
               <div><span className="text-cta">$</span> pokki create doc --title "Q3 Launch PRD"</div>
               <div className={INK_MUTED}>→ pokki.me/p/&lt;uuid&gt;</div>

@@ -27,7 +27,7 @@ export interface Env {
   AI_MODEL?: string;
   // Enables one-off maintenance routes (/api/v1/internal/*); unset in normal operation.
   ADMIN_TOKEN?: string;
-  // Observability (docs/tracking-plan.md). Public keys, set as vars; empty in .dev.vars turns PostHog off locally.
+  // Observability (apps/docs/tracking-plan.md). Public keys, set as vars; empty in .dev.vars turns PostHog off locally.
   POSTHOG_KEY?: string;
   SENTRY_DSN?: string;
   SENTRY_ENVIRONMENT?: string;
