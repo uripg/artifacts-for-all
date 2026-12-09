@@ -407,14 +407,19 @@ export class ArtifactDO extends DurableObject<Env> {
     const summary = this.getMeta('summary') || null;
     const summaryVersion = summary ? Number(this.getMeta('summary_version') || version) : null;
     const derived = deriveSummary(this.getMeta('type') as ArtifactType, this.getCurrentState().data) || null;
-    const key = JSON.stringify([version, open, title, summary, summaryVersion, derived]);
+    // What the dashboard calls storage: the saved content plus uploaded files (it used to be uploads only, so a doc read 0 KB).
+    const bytes =
+      Number(this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) AS n FROM state_json').toArray()[0]?.n ?? 0) +
+      Number(this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size_bytes), 0) AS n FROM assets').toArray()[0]?.n ?? 0);
+    const key = JSON.stringify([version, open, title, summary, summaryVersion, derived, bytes]);
     if (this.getMeta('card_synced') === key) return;
     this.setMeta('card_synced', key);
+    this.setMeta('storage_synced', '1');
     this.ctx.waitUntil(
       this.env.DB.prepare(
-        'UPDATE pokkis SET title = ?, version = ?, open_comments = ?, summary = ?, summary_version = ?, derived_summary = ? WHERE id = ?',
+        'UPDATE pokkis SET title = ?, version = ?, open_comments = ?, summary = ?, summary_version = ?, derived_summary = ?, storage_bytes = ? WHERE id = ?',
       )
-        .bind(title, version, open, summary, summaryVersion, derived, id)
+        .bind(title, version, open, summary, summaryVersion, derived, bytes, id)
         .run()
         .catch((err: unknown) => {
           this.setMeta('card_synced', '');
@@ -550,6 +555,8 @@ export class ArtifactDO extends DurableObject<Env> {
 
   // A failed D1 mirror leaves its marker dirty; reads and connections retry it, not only the next change.
   private retryDirtySyncs(): void {
+    // Pokkis made before storage counted content recompute it once, the next time they are opened.
+    if (this.getMeta('storage_synced') !== '1') this.setMeta('card_synced', '');
     if (this.getMeta('card_synced') === '') this.syncCard();
     if (this.getMeta('edges_synced') === '') this.syncEdges(this.getCurrentState().data);
     if (this.getMeta('search_dirty') === '1') this.indexSearch();
@@ -935,9 +942,7 @@ export class ArtifactDO extends DurableObject<Env> {
     }
 
     const assetRows = this.sql.exec<{ r2_key: string }>('SELECT r2_key FROM assets').toArray();
-    if (assetRows.length > 0) {
-      await this.env.MEDIA_BUCKET.delete(assetRows.map((r) => r.r2_key));
-    }
+    await this.env.MEDIA_BUCKET.delete([...assetRows.map((r) => r.r2_key), `previews/${id}.svg`]);
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.close(1000, 'Pokki expired');
@@ -2387,10 +2392,7 @@ export class ArtifactDO extends DurableObject<Env> {
       }
       await this.ctx.storage.deleteAlarm();
       const assetRows = this.sql.exec<{ r2_key: string }>('SELECT r2_key FROM assets').toArray();
-      if (assetRows.length > 0) {
-        const keys = assetRows.map((r) => r.r2_key);
-        await this.env.MEDIA_BUCKET.delete(keys);
-      }
+      await this.env.MEDIA_BUCKET.delete([...assetRows.map((r) => r.r2_key), `previews/${this.getMeta('id')}.svg`]);
       for (const ws of this.ctx.getWebSockets()) {
         try {
           ws.close(1000, 'Artifact deleted');

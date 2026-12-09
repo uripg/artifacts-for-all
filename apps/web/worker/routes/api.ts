@@ -84,6 +84,7 @@ const trustedHeaders = new WeakSet<Headers>();
 import { randomToken, sha256Hex, timingSafeEqualHex } from '../lib/crypto.js';
 import { rateLimit } from '../lib/rateLimit.js';
 import { resolveAppOrigin } from '../lib/origin.js';
+import { PREVIEW_REV, renderPreviewSvg } from '../lib/preview.js';
 
 function isAllowedMimeType(mime: string): boolean {
   const normalized = mime.split(';')[0].trim().toLowerCase();
@@ -479,13 +480,17 @@ apiRouter.get('/me/pokkis', async (c) => {
   }
   const now = Date.now();
   const appOrigin = resolveAppOrigin(c.req.raw, c.env);
+  // ?workspace=personal or a workspace id: only the pokkis made there (the CLI's default scope).
+  const scope = c.req.query('workspace');
+  if (scope !== undefined && scope !== 'personal' && !isValidUuid(scope)) return c.json({ error: 'workspace is personal or a workspace id' }, 400);
   const rows = await c.env.DB.prepare(
-    `SELECT id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at
+    `SELECT id, type, title, edit_secret, storage_bytes, expires_at, created_at, updated_at, version, workspace_id
      FROM pokkis
      WHERE owner_id = ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
+       ${scope === 'personal' ? 'AND workspace_id IS NULL' : scope ? 'AND workspace_id = ?3' : ''}
      ORDER BY updated_at DESC`,
   )
-    .bind(auth.user.id, now)
+    .bind(auth.user.id, now, ...(scope && scope !== 'personal' ? [scope] : []))
     .all<{
       id: string;
       type: ArtifactType;
@@ -495,6 +500,8 @@ apiRouter.get('/me/pokkis', async (c) => {
       expires_at: number | null;
       created_at: number;
       updated_at: number;
+      version: number;
+      workspace_id: string | null;
     }>();
 
   const usage = await getUserUsage(c.env, auth.user);
@@ -510,9 +517,43 @@ apiRouter.get('/me/pokkis', async (c) => {
       expiresAt: row.expires_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      version: row.version,
+      workspaceId: row.workspace_id,
     };
   });
   return c.json({ pokkis, usage });
+});
+
+// The dashboard thumbnail of a pokki: its saved data drawn as an SVG, kept in R2 per version so that
+// opening the dashboard does not wake every Durable Object. Same access rules as the pokki (accessGate).
+apiRouter.get('/artifacts/:id/preview.svg', async (c) => {
+  const id = c.req.param('id');
+  const stub = getArtifactStub(c.env, id);
+  const row = stub && c.env.DB
+    ? await c.env.DB.prepare('SELECT version FROM pokkis WHERE id = ? AND deleted_at IS NULL').bind(id).first<{ version: number }>()
+    : null;
+  if (!stub || !row) return c.text('Not found', 404);
+  const etag = `"${PREVIEW_REV}-${row.version}"`;
+  // The dashboard asks for ?v=<version>: that URL never changes content, so the browser keeps it.
+  const headers: Record<string, string> = {
+    'Content-Type': 'image/svg+xml; charset=utf-8',
+    'Cache-Control': c.req.query('v') ? 'private, max-age=31536000, immutable' : 'private, no-cache',
+    ETag: etag,
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (c.req.header('If-None-Match') === etag) return new Response(null, { status: 304, headers });
+  const key = `previews/${id}.svg`;
+  const hit = await c.env.MEDIA_BUCKET.get(key);
+  if (hit && hit.customMetadata?.tag === etag) return new Response(hit.body, { headers });
+  const res = await forwardToDo(stub, '/get', 'GET', await withOwnerHeaders(c.env, c.req.raw, id));
+  if (!res.ok) return c.text('Not found', res.status === 404 ? 404 : 502);
+  const view = (await res.json()) as ArtifactView;
+  const svg = renderPreviewSvg(view.type, view.data);
+  // Tagged with the version the data really is, which can be newer than D1's copy for a moment.
+  const tag = `"${PREVIEW_REV}-${view.version}"`;
+  c.executionCtx.waitUntil(c.env.MEDIA_BUCKET.put(key, svg, { customMetadata: { tag } }).catch((err: unknown) => console.error('preview put failed', err)));
+  return new Response(svg, { headers: { ...headers, ETag: tag } });
 });
 
 // Pokki types: built-ins from code plus the caller's private types.

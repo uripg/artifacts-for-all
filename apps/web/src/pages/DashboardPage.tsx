@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAppHotkeys, useHotkey } from '@tanstack/react-hotkeys';
 import type { AccountUsage, ArtifactType, CatalogPlan, CliTokenSummary, OwnedPokkiSummary, UserProfile } from '@afa/shared';
-import { AlertCircleIcon, CopyIcon, Trash2Icon } from 'lucide-react';
+import { AlertCircleIcon, CopyIcon, LayoutGridIcon, ListIcon, Trash2Icon } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -53,6 +53,7 @@ import {
   revokeCliToken,
 } from '../lib/api.js';
 import { setEditSecretForArtifact, upsertRecentArtifact } from '../lib/storage.js';
+import { PokkiCard } from '../components/PokkiCard.js';
 import { PlanCard } from './HomePage.js';
 import { WorkspaceView } from './WorkspaceView.js';
 
@@ -89,6 +90,12 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
   // "/" jumps to search (T-052); typing "/" in a field still types it.
   useHotkey(useAppHotkeys()['nav.search'], () => document.getElementById('pokki-search')?.focus());
   const [sort, setSort] = useState<SortKey>('updated');
+  // Tiles with thumbnails, like a file browser, unless the table was picked last time.
+  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('afa:dashboard-view') === 'list' ? 'list' : 'grid'));
+  const pickView = (v: 'grid' | 'list') => {
+    setView(v);
+    localStorage.setItem('afa:dashboard-view', v);
+  };
   const [newOpen, setNewOpen] = useState(false);
   const [toDelete, setToDelete] = useState<OwnedPokkiSummary | null>(null);
   const [busyTier, setBusyTier] = useState<string | null>(null);
@@ -456,8 +463,40 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                     <option value="expires">Expires soonest</option>
                     <option value="size">Largest</option>
                   </select>
+                  <div role="group" aria-label="View" className="flex gap-1">
+                    <Button variant={view === 'grid' ? 'default' : 'outline'} size="icon" aria-pressed={view === 'grid'} aria-label="Grid view" onClick={() => pickView('grid')}>
+                      <LayoutGridIcon />
+                    </Button>
+                    <Button variant={view === 'list' ? 'default' : 'outline'} size="icon" aria-pressed={view === 'list'} aria-label="List view" onClick={() => pickView('list')}>
+                      <ListIcon />
+                    </Button>
+                  </div>
                 </div>
               </div>
+              {view === 'grid' ? (
+                shown.length === 0 ? (
+                  <p className="rounded-[22px] border border-border bg-card p-8 text-center text-[14px] text-muted-foreground">
+                    No Pokkis match. Try another kind or search.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-4 gap-y-6">
+                    {shown.map((p) => {
+                      const d = daysLeft(p.expiresAt);
+                      return (
+                        <PokkiCard
+                          key={p.id}
+                          pokki={p}
+                          expiryWarn={d !== null && d <= EXPIRY_WARN_DAYS}
+                          copied={copied === p.id}
+                          onOpen={() => openPokki(p)}
+                          onCopy={() => void copy(p.id, p.url)}
+                          onDelete={() => setToDelete(p)}
+                        />
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
               <div className="overflow-x-auto rounded-[22px] border border-border bg-card px-2 pt-4 pb-1">
                 {/* Phones keep the title, the age and the actions; kind, expiry and size need a wider screen. */}
                 <table className="w-full border-collapse sm:min-w-[900px]">
@@ -545,6 +584,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
                   </tbody>
                 </table>
               </div>
+              )}
             </>
           )}
         </section>

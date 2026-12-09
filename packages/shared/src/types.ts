@@ -1519,6 +1519,8 @@ export interface OwnedPokkiSummary {
   expiresAt: number | null;
   createdAt: number;
   updatedAt: number;
+  // The saved version, which names the dashboard thumbnail (/artifacts/:id/preview.svg?v=).
+  version: number;
 }
 
 export interface CliTokenSummary {

@@ -26,13 +26,15 @@ function d1For(id: string, plan: string) {
 
 describe('delete, expiry and init', () => {
   it('delete empties every content table, is idempotent, and a deleted pokki cannot be initialised again', async () => {
-    const d = await makeDO('doc', { markdown: 'hello world' });
+    const deleted: string[] = [];
+    const d = await makeDO('doc', { markdown: 'hello world' }, { MEDIA_BUCKET: { delete: async (keys: string[]) => void deleted.push(...keys) } });
     await d.write('/suggestions', { find: 'hello', replace: 'hi' });
     await d.write('/comments', { body: 'hey @Ana', mentions: [{ id: 'u2', name: 'Ana' }] });
     await d.write('/db/notes', { data: { a: 1 } });
     for (const t of ['suggestions', 'comment_mentions', 'db_rows']) expect(count(d, t)).toBe(1);
 
     expect((await d.write('/delete', {})).status).toBe(200);
+    expect(deleted).toContain(`previews/${d.id}.svg`); // the dashboard thumbnail goes with the pokki
     for (const t of ['state_json', 'versions', 'comments', 'comment_mentions', 'suggestions', 'db_rows', 'kv', 'asks']) {
       expect(count(d, t)).toBe(0);
     }
@@ -43,6 +45,16 @@ describe('delete, expiry and init', () => {
     });
     expect(again.status).toBe(409);
     expect((await d.call('/get')).status).toBe(404);
+  });
+
+  it('mirrors the size of the saved content into the pokki row, so storage is not 0 for a doc without uploads', async () => {
+    const id = crypto.randomUUID();
+    const d1 = d1For(id, 'free');
+    const d = await makeDO('doc', { markdown: 'x'.repeat(5000) }, { DB: d1, MEDIA_BUCKET: { delete: async () => {} } }, id, { ownerId: 'u1' });
+    await d.call('/get');
+    await new Promise((r) => setTimeout(r, 0)); // the D1 write runs in waitUntil
+    const row = d1.db.prepare('SELECT storage_bytes FROM pokkis WHERE id = ?').get(id) as { storage_bytes: number };
+    expect(row.storage_bytes).toBeGreaterThanOrEqual(5000);
   });
 
   it('expiry marks D1 deleted (and drops grants and design links) before wiping; a D1 failure leaves the DO to retry', async () => {
