@@ -2,7 +2,7 @@
   "exit": 0,
   "stdout": [
     "\r",
-    "  \u001b[38;5;190m● ● ● ●  \u001b[0m      \u001b[1mpokki\u001b[0m \u001b[38;5;247m0.3.1\u001b[0m\r",
+    "  \u001b[38;5;190m● ● ● ●  \u001b[0m      \u001b[1mpokki\u001b[0m \u001b[38;5;247m0.4.0\u001b[0m\r",
     "  \u001b[38;5;190m●       ●\u001b[0m      live pages for coding agents\r",
     "  \u001b[38;5;190m●   ■   ●\u001b[0m      \u001b[38;5;247msigned in as\u001b[0m Guest (unclaimed)\r",
     "  \u001b[38;5;190m●       ●\u001b[0m      \u001b[38;5;247mUnclaimed pokkis expire. Run `pokki login` to keep them.\u001b[0m\r",
