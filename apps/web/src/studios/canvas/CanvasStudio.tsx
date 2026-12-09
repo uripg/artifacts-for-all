@@ -1639,8 +1639,12 @@ function CanvasInner({
           )}
 
           {(selectedNode || selectedPage) && (
-            <Panel position="top-center">
-              <SelectionActionBar className="afa-canvas-selection-actions">
+            // Full width, so the bar wraps inside a narrow pane instead of being clipped on both sides.
+            <Panel
+              position="top-center"
+              className="!right-0 !left-0 flex justify-center ![transform:none] !pointer-events-none"
+            >
+              <SelectionActionBar className="afa-canvas-selection-actions max-w-full flex-wrap justify-center">
                 <Badge variant="secondary" className="max-w-44 justify-start">
                   <span className="truncate">
                     {selectedNode
