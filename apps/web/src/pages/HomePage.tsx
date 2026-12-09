@@ -14,6 +14,7 @@ import {
   formatBytesShort,
   useCopy,
 } from '@/components/brand/site';
+import { MotionStage } from '@/components/MotionStage';
 import { KINDS } from '../lib/kinds.js';
 import { createBillingCheckout, createBillingPortal, getMe, listPlans } from '../lib/api.js';
 import { getRecentArtifacts, getSignedInHint } from '../lib/storage.js';
@@ -26,6 +27,45 @@ interface HomePageProps {
 }
 
 const INSTALL = 'curl -fsSL https://pokki.me/install.sh | sh';
+
+const WHY = [
+  {
+    label: '01 · NO LOCK-IN',
+    scene: 1,
+    title: 'Artifacts are great. Lock-in isn\'t.',
+    text: 'Claude Code, Codex, Cursor, OpenCode and Antigravity all make the same link from the terminal. The code is MIT licensed, and you can run the whole thing on your own Cloudflare account.',
+  },
+  {
+    label: '02 · EFFICIENCY, DEEP CANVASES',
+    scene: 2,
+    title: 'A canvas 1,000 pages deep, still cheap to read',
+    text: 'An agent asks a 1,000-child canvas what it is for 46 tokens, searches it for 497, and never reads past a token budget. A Claude artifact is one HTML page that has to be read whole.',
+  },
+  {
+    label: '03 · EFFICIENCY, MARKDOWN',
+    scene: 3,
+    title: 'Every pokki reads as Markdown',
+    text: 'Run pokki get or fetch /p/<id>.md: compact Markdown with stable addresses and comments quoted where they were made. Agents read and edit it directly, without wading through HTML.',
+  },
+  {
+    label: '04 · EFFICIENCY, TOKEN SAVINGS',
+    scene: 4,
+    title: 'Change one line for 28 tokens',
+    text: 'pokki patch swaps a line without resending the page. Reading back and resending the same 40-step page as HTML is about 28 times that.',
+  },
+  {
+    label: '05 · MORE OPTIONS',
+    scene: 5,
+    title: `${KINDS.length} kinds of page, not one`,
+    text: 'Docs, sheets, decks, apps, dashboards, boards, forms, reviews and design systems, each with its own editor. Any of them can sit inside a canvas.',
+  },
+  {
+    label: '06 · EASIER TO SHARE',
+    scene: 6,
+    title: 'A private link, edited together',
+    text: 'The same command that makes the page makes its link. Send it and viewers see every change as it happens, and can comment right on the page.',
+  },
+];
 
 const STEPS = [
   { n: '01', title: 'Install once', code: INSTALL, text: 'For you, or for agents like Claude Code, Codex and Cursor.' },
@@ -137,16 +177,18 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
 
         <section className="-mt-16 flex flex-col gap-7 rounded-[32px] bg-dots-signal p-7 sm:p-14 dark:border dark:border-border">
           <div className="flex flex-wrap gap-2">
-            <HeroBadge dot>FOR CODING AGENTS &amp; PEOPLE</HeroBadge>
+            <HeroBadge dot>FULLY OPEN SOURCE · MIT</HeroBadge>
+            <HeroBadge>ANY CODING AGENT</HeroBadge>
             <HeroBadge>{KINDS.length} KINDS OF LIVE PAGE</HeroBadge>
           </div>
-          <h1 className="font-display text-[52px] leading-[0.98] font-black tracking-[-0.01em] text-signal-foreground sm:text-[92px]">
-            Turn your agent's work into a live page.
-          </h1>
+          <h1 className="sr-only">Artifacts are great. Lock-in is not.</h1>
+          <div className="overflow-hidden rounded-3xl border border-border bg-[#0b0c0e]">
+            <MotionStage index={0} />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-7">
             <p className="max-w-[580px] min-w-0 flex-[1_1_420px] text-[18px] leading-[28px] text-foreground/85">
-              A Pokki is a shareable page your coding agent makes from the terminal: a doc, sheet, slide deck,
-              dashboard, task board, poll and more. Send the private link and everyone sees changes live.
+              Open-source live pages for any coding agent. One command makes a doc, sheet, deck, dashboard or canvas, edits
+              cost a fraction of the tokens, and everyone with the private link sees changes as they happen.
             </p>
             <div className="flex max-w-full flex-wrap gap-3">
               <Button size="xl" onClick={startCreate}>Create a Pokki</Button>
@@ -158,6 +200,26 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
               </div>
             </div>
           </div>
+        </section>
+
+        <section id="why" className="flex scroll-mt-8 flex-col gap-10">
+          <SectionHead label="WHY POKKI" title="Efficiency first. Open all the way." />
+          {WHY.map((w, i) => (
+            <div key={w.title} className="grid items-center gap-6 md:grid-cols-2 md:gap-12">
+              <div className={cn('flex min-w-0 flex-col gap-3', i % 2 === 1 && 'md:order-2')}>
+                <div className="font-mono text-[12px] text-muted-foreground">{w.label}</div>
+                <h3 className="text-[28px] leading-[1.1] font-semibold tracking-[-0.01em]">{w.title}</h3>
+                <p className="max-w-[460px] text-[16px] leading-[25px] text-foreground/80">{w.text}</p>
+              </div>
+              <div className="min-w-0 overflow-hidden rounded-3xl border border-border bg-[#0b0c0e]">
+                <MotionStage index={w.scene} />
+              </div>
+            </div>
+          ))}
+          <p className="font-mono text-[12px] leading-5 text-muted-foreground">
+            Pokki figures are measured on a local dev server on 2026-12-08 (tokens ≈ bytes ÷ 4). Claude artifact figures are
+            estimates by the same rule.
+          </p>
         </section>
 
         <section id="how" className="flex scroll-mt-8 flex-col gap-7">
