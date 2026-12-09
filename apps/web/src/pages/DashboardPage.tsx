@@ -304,6 +304,7 @@ export function DashboardPage({ theme, onToggleTheme, onNavigate }: DashboardPag
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <a href="https://docs.pokki.me" target="_blank" rel="noreferrer" className="px-2 text-[14px] font-semibold text-muted-foreground hover:text-foreground">Docs</a>
             <Button size="lg" onClick={() => setNewOpen(true)}>New Pokki</Button>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             <DropdownMenu>

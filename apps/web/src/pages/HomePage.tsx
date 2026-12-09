@@ -159,6 +159,7 @@ export function HomePage({ theme, initialSection, onToggleTheme, onNavigate }: H
             <a href="#how" className="hidden px-1 hover:text-muted-foreground sm:inline">How it works</a>
             <a href="#kinds" className="hidden px-1 hover:text-muted-foreground sm:inline">Kinds</a>
             <a href="#cli" className="hidden px-1 hover:text-muted-foreground md:inline">CLI</a>
+            <a href="https://docs.pokki.me" className="px-1 hover:text-muted-foreground">Docs</a>
             <a href="/pricing" onClick={(e) => { e.preventDefault(); onNavigate('/pricing'); }} className="hidden px-1 hover:text-muted-foreground md:inline">Pricing</a>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             {signedIn ? (
