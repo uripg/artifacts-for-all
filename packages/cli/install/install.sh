@@ -83,4 +83,5 @@ case ":$PATH:" in
     ;;
 esac
 echo
-echo "Next, sign in: $cmd login"
+echo "Next, make a page (no account needed): $cmd create doc --title \"Hello\""
+echo "To keep your pages, sign in: $cmd login"

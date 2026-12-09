@@ -44,5 +44,6 @@
     Write-Host "Added $dir to your user PATH; new terminals will find pokki."
   }
   Write-Host ''
-  Write-Host 'Next, sign in: pokki login'
+  Write-Host 'Next, make a page (no account needed): pokki create doc --title "Hello"'
+  Write-Host 'To keep your pages, sign in: pokki login'
 }
